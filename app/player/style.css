@@ -117,6 +117,23 @@ output { font-variant-numeric: tabular-nums; color: var(--text); margin-left: 6p
 .play[aria-pressed="true"] { background: var(--stop); }
 .play[aria-pressed="true"] .icon-play { display: none; }
 .play[aria-pressed="true"] .icon-stop { display: block; }
+/* Loop pause: the stop button shows the seconds left instead of the square (a click still stops) */
+.play .count { display: none; grid-area: 1 / 1; font: 700 1.9rem/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; }
+.play.counting .count { display: block; }
+.play.counting .icon-stop { display: none; }
+/* Film-leader look: crosshair, inner ring and a radial wipe sweeping once per second (--n sweeps, set by countdown(),
+   so the animation ends with the pause: no infinite animation, see "No infinite CSS animation" in ARCHITECTURE). */
+@property --sweep { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes sweep { to { --sweep: 360deg; } }
+.play .sweep {
+  display: none; grid-area: 1 / 1; width: 100%; height: 100%; border-radius: 50%; pointer-events: none;
+  background:
+    linear-gradient(rgb(255 255 255 / .35), rgb(255 255 255 / .35)) center / 1px 100% no-repeat,
+    linear-gradient(rgb(255 255 255 / .35), rgb(255 255 255 / .35)) center / 100% 1px no-repeat,
+    radial-gradient(circle closest-side, transparent 72%, rgb(255 255 255 / .45) 73% 76%, transparent 77%),
+    conic-gradient(rgb(0 0 0 / .28) var(--sweep), transparent 0);
+}
+.play.counting .sweep { display: block; animation: sweep 1s linear var(--n, 1); }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .row-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
@@ -341,6 +358,16 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .zoom-reset { position: absolute; top: 6px; right: 6px; min-height: 0; height: 24px; padding: 0 8px; border-radius: 12px; font-size: .75rem; background: #000a; color: #fff; font-variant-numeric: tabular-nums; }
 
 .skip .ico { width: 20px; height: 20px; display: block; }
+#metroLink .ico { width: 26px; height: 26px; margin: -3px; }   /* 30% bigger than the other transport icons; the margin keeps the button size */
+#metroLink .needle-l, #metroLink.swing .needle-r { display: none; }   /* tap tempo: the needle swings on each tap */
+#metroLink.swing .needle-l { display: inline; }
+/* tap tempo: each tap shows the button on, then it fades back to off in 1 s (LINK_TAP_MS); restarted by every tap */
+@keyframes tapFade {
+  from { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+  to { background: var(--panel); border-color: var(--line); color: var(--text); }
+}
+#metroLink.tapping { animation: tapFade 1s linear forwards; }
+#metroLink[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 
 /* toggle button: stays pressed (accent) while on */
 .toggle { padding: 0 14px; }
@@ -382,6 +409,12 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 /* small devices (phones, portrait or landscape): play button 30% smaller (72px -> ~50px) */
 @media (max-width: 600px), (max-height: 480px) {
   .play { width: calc(72px * 0.7); height: calc(72px * 0.7); }
+  .play .count { font-size: 1.35rem; }
+}
+/* phones: five transport buttons (metronome link, rewind, pause, play, marker) on one line, down to 320 px */
+@media (max-width: 600px) {
+  .transport { gap: 8px; }
+  .skip { min-width: 52px; padding: 0 10px; }
 }
 
 /* Select (arm loop drag) button, touch devices only */
@@ -395,8 +428,25 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 
 /* Loop pause: label + output on the left, slider on the right */
 .loop-pause { display: flex; align-items: center; gap: 12px; }
-.loop-pause label { flex: 0 0 auto; min-width: 7.5ch; }
+.loop-pause label { flex: 0 0 auto; }
+.loop-pause output { flex: 0 0 auto; min-width: 7ch; margin: 0 12px 0 -6px; text-align: left; font-variant-numeric: tabular-nums; }   /* close to the slider (6px), more room before the intro button (24px); fixed room for "10 s" / "none" ("nessuna"), so the slider does not resize */
 .loop-pause input[type="range"] { flex: 1 1 auto; }
+.loop-pause .intro { flex: 0 0 auto; min-height: 0; height: 28px; padding: 0 10px; font-size: .8rem; }   /* tiny toggle; the label is the same in every language */
+@media (min-width: 601px) { .loop-pause .intro { width: var(--loop-toggle-w, auto); } }   /* as wide as the Start/Stop Loop button (width measured in app.js) */
+.intro[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+/* Intro dialog: one section per mode, each opened by its radio; the other sections are dimmed and disabled */
+#introDialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 0; width: min(92vw, 400px); }
+#introDialog::backdrop { background: var(--backdrop); }
+.intro-body { align-items: stretch; }
+.intro-body .rec-title { justify-content: center; }
+.intro-opt { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.intro-opt:has(input[type="radio"]:checked) { border-color: var(--accent); }
+.intro-opt:not(:has(input[type="radio"]:checked)) > :not(label) { opacity: .4; }
+.intro-opt .hint { margin: 0; }
+.intro-row { display: flex; align-items: center; gap: 12px; }
+.intro-row input[type="range"] { flex: 1 1 auto; }
+.intro-row output { flex: 0 0 auto; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 
 
 /* Shift held: the pointer is a capital I with serifs (loop selector). Panning (grabbing) still wins while dragging the view. */

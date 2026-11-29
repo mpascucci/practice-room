@@ -47,6 +47,9 @@
     </section>
 
     <section class="transport" aria-label="Transport" data-i18n-attr="aria-label:transport">
+      <button type="button" class="skip" id="metroLink" aria-pressed="false" hidden aria-label="Metronome with the player" title="Metronome with the player (C): starts and stops with the player. Tap it repeatedly to set the tempo." data-i18n-attr="aria-label:metroLinkAria title:metroLinkTitle">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l4 18H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g class="needle-r"><path d="M12 17 16 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="14.7" cy="10" r="1.6" fill="currentColor"/></g><g class="needle-l"><path d="M12 17 8 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9.3" cy="10" r="1.6" fill="currentColor"/></g></svg>
+      </button>
       <button type="button" class="skip" id="rewind" aria-label="Back to the beginning" title="Back to the beginning" data-i18n-attr="aria-label:rewind title:rewind" disabled>
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 6v12l-9-6z" fill="currentColor"/></svg>
       </button>
@@ -56,6 +59,8 @@
       <button class="play" id="play" type="button" aria-pressed="false" aria-label="Play" disabled>
         <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
         <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+        <span class="sweep" aria-hidden="true"></span>
+        <span class="count" id="playCount" aria-hidden="true"></span>
       </button>
       <button type="button" class="skip" id="addMarker" aria-label="Add a marker at the playback start" title="Add a marker at the playback start (M)" data-i18n-attr="aria-label:addMarkerAria title:addMarkerTitle" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.500L7 20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
     </section>
@@ -112,8 +117,10 @@
         </button>
       </div>
       <div class="loop-pause">
-        <label for="loopPause" data-i18n="loopPause">Pause <output id="loopPauseOut"></output></label>
-        <input id="loopPause" type="range" min="0" max="10" step="0.5" value="0" aria-label="Pause before replaying the loop, in seconds" data-i18n-attr="aria-label:loopPauseAria">
+        <label for="loopPause" data-i18n="loopPause">Pause</label>
+        <input id="loopPause" type="range" min="0" max="10" step="1" value="0" aria-label="Pause before replaying the loop, in seconds" data-i18n-attr="aria-label:loopPauseAria">
+        <output id="loopPauseOut" for="loopPause"></output>
+        <button type="button" class="intro" id="loopIntro" aria-haspopup="dialog" aria-pressed="false">intro</button>
       </div>
     </section>
     </div>
@@ -148,6 +155,32 @@
         <dt data-i18n="gMove">Move a marker</dt><dd data-mouse="drag its label" data-touch="drag its label" data-i18n-attr="data-mouse:gDragLabel data-touch:gDragLabel"></dd>
       </dl>
       <button type="button" id="infoClose" data-i18n="close">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="introDialog" aria-labelledby="introTitle">
+    <div class="rec-body intro-body">
+      <p class="rec-title" id="introTitle">Intro</p>
+      <div class="intro-opt">
+        <label class="check"><input type="radio" name="introMode" value="off" checked><span data-i18n="introOff">Off</span></label>
+      </div>
+      <div class="intro-opt">
+        <label class="check"><input type="radio" name="introMode" value="rewind"><span data-i18n="introRewind">Rewind</span></label>
+        <div class="intro-row">
+          <input id="introRewind" type="range" min="1" max="10" step="0.5" value="2" aria-label="Rewind time, in seconds" data-i18n-attr="aria-label:introRewindAria">
+          <output id="introRewindOut">2 s</output>
+        </div>
+        <p class="hint" id="introRewindHint"></p>
+      </div>
+      <div class="intro-opt">
+        <label class="check"><input type="radio" name="introMode" value="metronome"><span data-i18n="introMetronome">Metronome</span></label>
+        <p class="hint" data-i18n="introMetronomeHint">Play your current metronome measures once, then start the loop.</p>
+      </div>
+      <div class="intro-opt">
+        <label class="check"><input type="radio" name="introMode" value="rewindMetronome"><span data-i18n="introRewindMetronome">Rewind by metronome</span></label>
+        <p class="hint" data-i18n="introRewindMetronomeHint">Start the loop before the "A" marker, by the length of your current metronome measures.</p>
+      </div>
+      <button type="button" id="introClose" data-i18n="close">Close</button>
     </div>
   </dialog>
 

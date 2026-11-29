@@ -13,7 +13,7 @@ const el = {
   speed: $('speed'), speedOut: $('speedOut'), speedDown: $('speedDown'), speedUp: $('speedUp'), speedReset: $('speedReset'), speedTick: $('speedTick'),
   transpose: $('transpose'), transposeOut: $('transposeOut'), transposeInt: $('transposeInt'), transposeDown: $('transposeDown'), transposeUp: $('transposeUp'), transposeReset: $('transposeReset'), transposeFine: $('transposeFine'),
   loopOn: $('loopOn'), loopOut: $('loopOut'), setA: $('setA'), setB: $('setB'), clearLoop: $('clearLoop'),
-  wave: $('wave'), armLoop: $('armLoop'), loopPause: $('loopPause'), loopPauseOut: $('loopPauseOut'), zoomReset: $('zoomReset'), progressView: $('progressView'), progress: $('progress'), progressHandle: $('progressHandle'), progressWave: $('progressWave'), progressMarks: $('progressMarks'),
+  playCount: $('playCount'), metroLink: $('metroLink'), wave: $('wave'), armLoop: $('armLoop'), loopPause: $('loopPause'), loopPauseOut: $('loopPauseOut'), zoomReset: $('zoomReset'), progressView: $('progressView'), progress: $('progress'), progressHandle: $('progressHandle'), progressWave: $('progressWave'), progressMarks: $('progressMarks'),
   rec: $('rec'), recLabel: $('recLabel'), recMsg: $('recMsg'), takeDownload: $('takeDownload'),
   meter: $('meter'), meterFill: $('meterFill'), meterPeak: $('meterPeak'),
   confirmDialog: $('confirmDialog'), confirmOk: $('confirmOk'), confirmCancel: $('confirmCancel'),
@@ -22,7 +22,7 @@ const el = {
   normalize: $('normalize'), normDialog: $('normDialog'), normForm: $('normForm'), normCanvas: $('normCanvas'), normLimit: $('normLimit'), normInfo: $('normInfo'), normCancel: $('normCancel'), normOk: $('normOk'),
 };
 
-const state = { speed: 100, transpose: 0, transposeFine: false, loop: true, loopPause: 0 };   // loop = the A-B loop toggle; remembered even when no A-B is set
+const state = { speed: 100, transpose: 0, transposeFine: false, loop: true, loopPause: 0, introMode: 'off', introRewind: 2 };   // loop = the A-B loop toggle; remembered even when no A-B is set
 let trackName = '';
 let url = null;
 let loaded = false;
@@ -48,10 +48,12 @@ function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s && typeof s.loop === 'boolean') state.loop = s.loop;
-    if (s && Number.isFinite(s.loopPause)) state.loopPause = Math.min(10, Math.max(0, Math.round(s.loopPause * 2) / 2));
+    if (s && Number.isFinite(s.loopPause)) state.loopPause = Math.min(10, Math.max(0, Math.round(s.loopPause)));
     if (s && Number.isFinite(s.speed)) state.speed = Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(s.speed)));
     if (s && Number.isFinite(s.transpose)) state.transpose = Math.min(TRANSPOSE_MAX, Math.max(TRANSPOSE_MIN, Math.round(s.transpose * 2) / 2));
     if (s && typeof s.transposeFine === 'boolean') state.transposeFine = s.transposeFine;
+    if (s && INTRO_MODES.includes(s.introMode)) state.introMode = s.introMode;
+    if (s && Number.isFinite(s.introRewind)) state.introRewind = Math.min(10, Math.max(1, Math.round(s.introRewind * 2) / 2));
   } catch {}
 }
 function save() {
@@ -253,19 +255,21 @@ function viewToMark() {
   afterZoom();
 }
 
-// First play of an A-B loop: put the start mark at A and zoom so that A-B fills the window (with a little margin), since the window then
-// stays still. Later plays of the same loop leave the mark and the view alone.
+// First play of an A-B loop: put the start mark at A and zoom so that the played part (A-B, from the intro start
+// when an intro rewinds before A) fills the window (with a little margin), since the window then stays still. Later
+// plays of the same loop and intro leave the mark and the view alone.
 let preparedLoop = '';
 function prepareLoop() {
   const d = audio.duration || 0;
   if (!d || !hasLoop() || !state.loop) { preparedLoop = ''; return; }
-  const key = `${loopA}-${loopB}`;
+  const from = introFrom();
+  const key = `${loopA}-${loopB}-${from}`;
   if (key === preparedLoop) return;
   preparedLoop = key;
   startMark = loopA;
-  const pad = (loopB - loopA) * 0.05;
-  viewStart = (loopA - pad) / d;
-  viewSpan = (loopB - loopA + 2 * pad) / d;
+  const pad = (loopB - from) * 0.05;
+  viewStart = (from - pad) / d;
+  viewSpan = (loopB - from + 2 * pad) / d;
   afterZoom();
 }
 
@@ -764,32 +768,170 @@ function renderEnabled() {
 // ---------- Playback ----------
 // Loop pause: when the loop reaches B the audio is paused for state.loopPause seconds (real time, not scaled by
 // the speed) with the playhead already back on A, then plays on from A. `playing` stays true during the wait.
+// loopWaitTimer is also set while the audio waits for a metronome count-in (see Intro).
 let loopWaitTimer = 0;
-function loopWaitCancel() { clearTimeout(loopWaitTimer); loopWaitTimer = 0; }
+function loopWaitCancel() { clearTimeout(loopWaitTimer); loopWaitTimer = 0; countInCancel(); countdownStop(); }
+
+// Loop pause countdown: the stop button shows the whole seconds left (N … 1) instead of its square.
+let countdownTimer = 0;
+function countdown(sec) {
+  const end = performance.now() + sec * 1000;
+  el.play.style.setProperty('--n', sec);   // one radial sweep per second (CSS)
+  el.play.classList.remove('counting'); void el.play.offsetWidth;   // restart the sweep animation
+  const show = () => {
+    const left = end - performance.now(), n = Math.ceil(left / 1000 - 0.01);
+    if (n <= 0) { countdownStop(); return; }
+    el.playCount.textContent = n;
+    el.play.classList.add('counting');
+    countdownTimer = setTimeout(show, left - (n - 1) * 1000);
+  };
+  show();
+}
+function countdownStop() { clearTimeout(countdownTimer); countdownTimer = 0; el.play.classList.remove('counting'); }
+function resume() { loopWaitTimer = 0; countIn = 0; if (playing) audio.play().catch(() => stop()); }
+
+// At B: back to the start of the next pass (A, or before A with a rewind intro), then the loop pause, then the
+// metronome count-in if that is the intro.
+function loopWrap() {
+  const metro = introActive() && state.introMode === 'metronome';
+  audio.currentTime = introFrom();
+  if (state.loopPause <= 0 && !metro) return;
+  audio.pause();
+  const then = () => (metro ? beginCountIn() : resume());
+  if (state.loopPause > 0) {
+    // The metronome is silent during the pause too: quietly ended if the intro started it (no "interrupted"),
+    // stopped if linked; the count-in, or the link when the audio resumes, starts it again from beat 1.
+    if (metroOwned) { toShell('cancel'); metroOwned = false; }
+    else if (metroLink) toShell('stop');
+    countdown(state.loopPause);
+    loopWaitTimer = setTimeout(() => {
+      loopWaitTimer = 0;
+      countdownStop();
+      then();
+      if (!metro && metroLink && !tapMuted) toShell('play');   // not during a tap series
+    }, state.loopPause * 1000);
+  }
+  else then();
+}
 
 function tick() {
-  if (hasLoop() && state.loop && !loopWaitTimer && audio.currentTime >= loopB) {
-    audio.currentTime = loopA;
-    if (state.loopPause > 0) {
-      audio.pause();
-      loopWaitTimer = setTimeout(() => {
-        loopWaitTimer = 0;
-        if (playing) audio.play().catch(() => stop());
-      }, state.loopPause * 1000);
-    }
-  }
+  if (hasLoop() && state.loop && !loopWaitTimer && audio.currentTime >= loopB) loopWrap();
   renderTime();
 }
+
+// ---------- Intro ----------
+// Played before every pass of an active A-B loop (also the first one, on Play when the start mark is on A):
+// rewind = start introRewind seconds of track before A; rewindMetronome = start before A by the length of the
+// metronome's measures (real time x speed, so it lasts exactly those measures); metronome = wait on A while the
+// metronome app plays its measures once (asked through the shell, which shows the Metronome tab meanwhile).
+const INTRO_MODES = ['off', 'rewind', 'metronome', 'rewindMetronome'];
+const introActive = () => hasLoop() && state.loop && state.introMode !== 'off';
+// Real duration of one pass of the metronome's measures, from its saved settings (same origin).
+function metronomeMeasuresSec() {
+  let bpm = 120, mult = 1, beats = 4;
+  try {
+    const s = JSON.parse(localStorage.getItem('metronome:v2'));
+    if (Number.isFinite(s?.bpm) && s.bpm > 0) bpm = s.bpm;
+    if (Number.isFinite(s?.mult) && s.mult > 0) mult = s.mult;
+    if (Array.isArray(s?.measures) && s.measures.length) {
+      const n = s.measures[0]?.length || 4;
+      beats = s.measures.reduce((sum, _, i) => sum + (Number.isInteger(s.lens?.[i]) ? Math.min(n, Math.max(1, s.lens[i])) : n), 0);
+    }
+  } catch {}
+  return beats * 60 / (bpm * mult);
+}
+// Where a pass of the loop starts.
+function introFrom() {
+  if (!introActive()) return loopA;
+  if (state.introMode === 'rewind') return Math.max(0, loopA - state.introRewind);
+  if (state.introMode === 'rewindMetronome') return Math.max(0, loopA - metronomeMeasuresSec() * audio.playbackRate);
+  return loopA;
+}
+// Count-in: 0 = none, 1 = asked (fallback timer running), 2 = the metronome answered (timer until its last beat ends).
+// With the metronome link on, the metronome is not stopped after the count-in (keep): it plays on until the player
+// stops (metroOwned). With the link off it plays the count-in only and stops when the track starts.
+let countIn = 0, metroOwned = false;
+const toShell = (action, extra) => { if (EMBEDDED) parent.postMessage({ type: 'intro', app: 'player', action, ...extra }, '*'); };
+function beginCountIn() {
+  countIn = 1;
+  metroOwned = true;
+  toShell('countin', { keep: metroLink });
+  loopWaitTimer = setTimeout(resume, EMBEDDED ? 1000 : 0);   // standalone page, or no answer: just play
+}
+function countInEnd(at) {   // at: epoch ms (performance.timeOrigin based, comparable across frames)
+  if (countIn !== 1) return;
+  countIn = 2;
+  clearTimeout(loopWaitTimer);
+  loopWaitTimer = setTimeout(resume, Math.max(0, at - (performance.timeOrigin + performance.now())));
+}
+function countInCancel() {   // the player stops: stop the metronome it started for the intro (and the linked one)
+  if (countIn || metroOwned) toShell('cancel');
+  else if (metroLink) toShell('stop');
+  countIn = 0;
+  metroOwned = false;
+}
+
+// Metronome link (transport button left of rewind; only inside the app shell): when on, the player's start / stop
+// also start / stop the metronome. Not saved. Stopped, a click toggles it.
+// While the player plays, clicks are taps: the metronome is silenced at the first one, and each tap shows the button
+// on and fades it back to off over LINK_TAP_MS (.tapping, restarted by every tap). From the second tap the average of
+// the last intervals sets the metronome tempo (like its own Tap: multiplier reset to 1) and the needle of the icon
+// swings to the other side. LINK_TAP_MS after the last tap: a single click turns the link (and the metronome) off;
+// two taps or more turn it on and start the metronome from beat 1 at the new tempo, in time with the taps: its first
+// beat falls k beats after the last tap, k the smallest whole number of beats longer than LINK_TAP_MS.
+const LINK_TAP_MS = 1000, LINK_TAP_MAX = 9;   // 9 taps = 8 intervals, as in the metronome
+let metroLink = false, linkTaps = [], tapCount = 0, linkTapTimer = 0, tapMuted = false, tapBpm = 0;
+const EMBEDDED_PAGE = window.parent !== window;
+el.metroLink.hidden = !EMBEDDED_PAGE;
+function setLink(on) { metroLink = on; el.metroLink.setAttribute('aria-pressed', on); }
+function endTaps() {
+  clearTimeout(linkTapTimer);
+  el.metroLink.classList.remove('swing', 'tapping');
+  if (tapMuted) {
+    setLink(tapCount >= 2);
+    if (metroLink && playing) {
+      const beatMs = 60000 / tapBpm, k = Math.floor(LINK_TAP_MS / beatMs) + 1;
+      toShell('play', { at: performance.timeOrigin + linkTaps.at(-1) + k * beatMs });   // epoch ms, see countInEnd
+    }
+  }
+  linkTaps = [];
+  tapCount = 0;
+  tapMuted = false;
+}
+el.metroLink.addEventListener('click', () => {
+  const now = performance.now();
+  if (!playing) { endTaps(); setLink(!metroLink); return; }
+  if (!tapMuted) {   // first tap of a series: silence the metronome
+    if (metroOwned) { toShell('cancel'); metroOwned = false; }   // quietly (no "interrupted"); from now on it runs for the link
+    else toShell('stop');
+    tapMuted = true;
+  }
+  tapCount++;
+  linkTaps.push(now);
+  if (linkTaps.length > LINK_TAP_MAX) linkTaps.shift();
+  if (linkTaps.length >= 2) {
+    tapBpm = Math.min(300, Math.max(20, Math.round(60000 / ((linkTaps.at(-1) - linkTaps[0]) / (linkTaps.length - 1)))));   // as the metronome rounds and clamps it
+    toShell('tempo', { bpm: tapBpm });
+    el.metroLink.classList.toggle('swing');
+  }
+  el.metroLink.classList.remove('tapping'); void el.metroLink.offsetWidth; el.metroLink.classList.add('tapping');   // restart the fade
+  clearTimeout(linkTapTimer);
+  linkTapTimer = setTimeout(endTaps, LINK_TAP_MS);
+});
 
 async function start() {
   if (!loaded || playing) return;
   prepareLoop();
+  // Starting on A with an intro: begin the first pass like the others (before A, or after a count-in). The start mark stays on A.
+  const intro = introActive() && startMark != null && Math.abs(startMark - loopA) < 0.01;
+  const countFirst = intro && state.introMode === 'metronome';
+  const from = intro ? introFrom() : startMark;
   // Only seek when needed: assigning currentTime, even to the same value, flushes the media pipeline and delays the start.
-  if (startMark != null) { if (Math.abs(audio.currentTime - startMark) > 0.01) audio.currentTime = startMark; }
+  if (from != null) { if (Math.abs(audio.currentTime - from) > 0.01) audio.currentTime = from; }
   else startMark = audio.currentTime;
   try {
     if (state.transpose !== 0) await ensurePitch();
-    await audio.play();
+    if (!countFirst) await audio.play();
   } catch (err) {
     if (err.name === 'NotAllowedError') blocked();
     return;
@@ -797,6 +939,8 @@ async function start() {
   ppCT = audio.currentTime; ppRunning = false;   // wait for the audio to really move before extrapolating
   playing = true;
   timer = setInterval(tick, 40);
+  if (countFirst) beginCountIn();
+  else if (metroLink) toShell('play');
   startFramesWhenRunning();
   acquireWake();
   renderPlay();
@@ -1299,6 +1443,31 @@ function renderLoopPause() {
   fill(el.loopPause, state.loopPause, 0, 10);
   el.loopPauseOut.textContent = state.loopPause ? `${state.loopPause} s` : t('none');
 }
+// Intro button (loop settings): opens the Intro dialog (behaviour: see Intro). The radio picks the active section;
+// the controls of the other sections are disabled. Its width follows the Start/Stop Loop button (CSS, above 600 px only).
+new ResizeObserver(() => $('loopIntro').style.setProperty('--loop-toggle-w', el.loopOn.offsetWidth + 'px')).observe(el.loopOn);
+const introDialog = $('introDialog'), introRewind = $('introRewind');
+function renderIntro() {
+  const radio = introDialog.querySelector(`input[name="introMode"][value="${state.introMode}"]`);
+  if (radio) radio.checked = true;
+  introRewind.value = state.introRewind;
+  introRewind.disabled = state.introMode !== 'rewind';
+  fill(introRewind, state.introRewind, 1, 10);
+  $('introRewindOut').textContent = `${state.introRewind} s`;
+  $('introRewindHint').textContent = t('introRewindHint', { n: state.introRewind });
+  if (!introDialog.open) $('loopIntro').setAttribute('aria-pressed', state.introMode !== 'off');   // updated on close while the dialog is open
+}
+introDialog.addEventListener('change', (e) => {
+  if (e.target.name === 'introMode') { state.introMode = e.target.value; renderIntro(); save(); }
+});
+introRewind.addEventListener('input', () => { state.introRewind = +introRewind.value; renderIntro(); save(); });
+$('loopIntro').addEventListener('click', () => { renderIntro(); introDialog.showModal(); });
+$('introClose').addEventListener('click', () => introDialog.close());
+introDialog.addEventListener('close', () => {   // any way of closing (button, backdrop, Esc): the button is "on" unless Off is selected
+  renderIntro();
+  if (!playing) prepareLoop();   // zoom to the new intro + loop right away
+});
+introDialog.addEventListener('click', (e) => { if (e.target === introDialog) introDialog.close(); });   // backdrop click
 el.loopPause.addEventListener('input', () => {
   state.loopPause = +el.loopPause.value;
   renderLoopPause();
@@ -1565,7 +1734,7 @@ el.clearLoop.addEventListener('click', () => { loopA = loopB = null; renderLoop(
 const toggleLoop = () => { state.loop = !state.loop; prepareLoop(); save(); renderLoop(); };   // Start Loop: fit the view to A-B at once
 el.loopOn.addEventListener('click', toggleLoop);
 
-// Keyboard: Space play/pause, arrows seek, [ ] set A/B, L loop on/off.
+// Keyboard: Space play/pause, arrows seek, [ ] set A/B, L loop on/off, C metronome link button (tap tempo while playing).
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const openDialog = document.querySelector('dialog[open]');
@@ -1581,6 +1750,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === '[' && loaded) setA();
   else if (e.key === ']' && loaded) setB();
   else if (e.key === 'l' || e.key === 'L') toggleLoop();
+  else if ((e.key === 'c' || e.key === 'C') && !e.repeat && !el.metroLink.hidden) el.metroLink.click();   // metronome link / tap tempo
   else return;
   e.preventDefault();
 });
@@ -1625,6 +1795,7 @@ window.addEventListener('message', (e) => {
   else if (a === 'play') start();
   else if (a === 'stop') stop();
   else if (a === 'ping') report();
+  else if (a === 'countinEnd' && Number.isFinite(e.data.at)) countInEnd(e.data.at);
   else if (a === 'volume' && Number.isFinite(e.data.value)) audio.volume = Math.min(1, Math.max(0, e.data.value));   // ignored by iOS Safari
 });
 
@@ -1636,6 +1807,7 @@ I18N.onChange(() => {
   renderLoop();
   renderTranspose();
   renderLoopPause();
+  renderIntro();
   speedStep();
   markerKey = '';   // relabel the markers
   drawWave();
@@ -1658,6 +1830,7 @@ load();
 speedStep();
 renderTranspose();
 renderLoopPause();
+renderIntro();
 renderEnabled();
 renderTime();
 renderPlay();

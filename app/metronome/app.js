@@ -354,6 +354,7 @@ function click(time, accent, dur = (60 / effBpm()) * state.noteLen) {
 function scheduler() {
   const horizon = ctx.currentTime + LOOKAHEAD;
   while (nextTime < horizon) {
+    if (countInEnd && nextTime >= countInEnd - 1e-6) break;   // count-in: one pass of the measures only
     // Counts may have changed since the last tick.
     if (nextMeasure >= state.measures.length) nextMeasure = 0;
     if (nextBeat >= lenOf(nextMeasure)) nextBeat = 0;
@@ -380,6 +381,24 @@ function draw() {
 }
 
 // ---------- Transport ----------
+// Count-in (asked by the player's Metronome intro, through the shell): play the measures once from beat 1, then stop.
+// countInEnd is the ctx time where that pass ends; the reply gives it as epoch ms, comparable across frames.
+// keep: don't stop after the pass, play on until the player stops it (countinCancel). countInOwned: running for
+// the player's intro, so a stop by the user here is reported ("interrupted") and stops the player too.
+let countInEnd = 0, countInTimer = 0, countInWanted = false, countInOwned = false, startAtEpoch = 0;
+// Ends a count-in without the "interrupted" notice (normal end, or cancelled by the player).
+function endCountIn() { if (!countInOwned) return; countInOwned = false; countInEnd = 0; stop(); }
+function countIn(keep) {
+  if (state.playing) { countInOwned = false; countInEnd = 0; stop(); }   // restart from beat 1, quietly
+  countInWanted = true;
+  start();
+  const at = performance.timeOrigin + performance.now() + (countInEnd - ctx.currentTime) * 1000;
+  countInOwned = true;
+  if (keep) countInEnd = 0;   // no cap on the scheduler
+  else countInTimer = setTimeout(endCountIn, (countInEnd - ctx.currentTime) * 1000);
+  if (EMBEDDED) parent.postMessage({ type: 'countin', app: 'metronome', at }, '*');
+}
+
 function start() {
   ensureAudio();
   state.playing = true;
@@ -387,6 +406,15 @@ function start() {
   nextBeat = 0;
   queue = [];
   nextTime = ctx.currentTime + 0.06;
+  if (startAtEpoch) {   // first beat at a given time (the player's tap tempo), epoch ms comparable across frames;
+    // too close or already past (message delay): the next beat of that grid, so it stays in time with the taps
+    let t = ctx.currentTime + (startAtEpoch - (performance.timeOrigin + performance.now())) / 1000;
+    while (t < ctx.currentTime + 0.03) t += 60 / effBpm();
+    nextTime = t;
+    startAtEpoch = 0;
+  }
+  countInEnd = countInWanted ? nextTime + state.measures.reduce((s, _, m) => s + lenOf(m), 0) * 60 / effBpm() : 0;
+  countInWanted = false;
   scheduler();
   worker.postMessage('start');
   rafId = requestAnimationFrame(draw);
@@ -399,6 +427,11 @@ function start() {
 
 function stop() {
   state.playing = false;
+  // Stopped by the user during a count-in: the shell stops the player too and goes back to its tab.
+  if (countInOwned && EMBEDDED) parent.postMessage({ type: 'countin', app: 'metronome', action: 'interrupted' }, '*');
+  countInOwned = false;
+  countInEnd = 0;
+  clearTimeout(countInTimer);
   worker?.postMessage('stop');
   cancelAnimationFrame(rafId);
   queue = [];
@@ -653,9 +686,12 @@ window.addEventListener('message', (e) => {
   if (e.source !== window.parent || e.data?.type !== 'cmd') return;
   const a = e.data.action;
   if (a === 'toggle') toggle();
-  else if (a === 'play' && !state.playing) start();
+  else if (a === 'play' && !state.playing) { if (Number.isFinite(e.data.at)) startAtEpoch = e.data.at; start(); }
   else if (a === 'stop' && state.playing) stop();
   else if (a === 'ping') report();
+  else if (a === 'countin') countIn(e.data.keep === true);
+  else if (a === 'countinCancel') endCountIn();
+  else if (a === 'tempo' && Number.isFinite(e.data.bpm)) { setMult(1); setTempo(e.data.bpm); syncInputs(); }   // tap tempo on the player's metronome button
   else if (a === 'volume' && Number.isFinite(e.data.value)) {
     shellVol = Math.min(1, Math.max(0, e.data.value));
     if (out) out.gain.setTargetAtTime(shellVol, ctx.currentTime, 0.02);
