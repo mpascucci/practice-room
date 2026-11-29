@@ -350,7 +350,8 @@ let markerEditing = null;   // index of the marker being renamed / removed, or n
 const shownMarkers = () => markers.map((m, i) => (markerDrag && markerDrag.index === i ? markerDrag.t : m.t));
 const clearMarkers = () => { markers = []; markerSeq = 1; beatGrid = null; };   // the tap-tempo beat grid belongs to the track too
 const BEAT_COLORS = { silent: '#8a8a8a', normal: '#6aa8ff', accent: '#ffb020' };   // the metronome's lit disk colours
-let beatGrid = null;   // {t0, step} in track seconds, set by the metronome button's tap tempo; drawn as ticks on the waveform axis
+let beatGrid = null;
+let gridDragN = null;   // index of the beat tick being dragged (drawn as a dashed line across the waveform), or null   // {t0, step} in track seconds, set by the metronome button's tap tempo; drawn as ticks on the waveform axis
 
 // The bookmark button / M key places a marker named with an increasing integer. Clicking its label opens a dialog to rename or remove it.
 function addMarker() {
@@ -576,23 +577,34 @@ function drawWave() {
   // metronome beats (tap-tempo grid): small ticks rising from the bottom edge, taller on the first beat of each measure
   if (beatGrid && metroLink && d) {   // only while the metronome button is on (the grid itself stays saved)
     // Colours of the metronome's lit beat disks (metronome/style.css: --silent-lit, --normal-lit, --accent-lit).
-    // The pass of the measures starts (beat 1) on the grid beat closest to the start mark.
+    // The pass of the measures starts (beat 1) on tick 0, the first beat after the last tap.
     // Zoomed out (beats under 4 px apart): only the first beat of each measure, while those are at least 4 px apart.
     const { t0, step } = beatGrid, pxPerBeat = step / d / viewSpan * w;
     const { lens, states } = metroSettings(), total = states.length, firsts = new Set();
     for (let i = 0, k = 0; i < lens.length; k += lens[i++]) firsts.add(k);
-    const n1 = startMark != null ? Math.round((startMark - t0) / step) : 0;   // grid index of beat 1
     const allBeats = pxPerBeat >= 4;
     if (allBeats || pxPerBeat * total / lens.length >= 4) {
       for (let n = Math.ceil((viewStart * d - t0) / step), nEnd = Math.floor(((viewStart + viewSpan) * d - t0) / step); n <= nEnd; n++) {
         const t = t0 + n * step;
         if (t < 0 || t > d) continue;
-        const i = (((n - n1) % total) + total) % total, first = firsts.has(i);
+        const i = gridBeat(n), first = firsts.has(i);   // beat 1 on tick 0 (the first beat after the last tap)
         if (!first && !allBeats) continue;
         g.fillStyle = BEAT_COLORS[states[i]];
         const th = first ? 16 : 8;
         g.fillRect(Math.round(xOf(t)) - 0.5, h - th, 1.5, th);
       }
+    }
+    if (gridDragN != null) {   // the tick being dragged: a dashed line up to the top edge, in its beat colour
+      const x = Math.round(xOf(t0 + gridDragN * step)) + 0.25;
+      g.save();
+      g.setLineDash([4, 4]);
+      g.strokeStyle = BEAT_COLORS[states[gridBeat(gridDragN)]];
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(x, h);
+      g.lineTo(x, 0);
+      g.stroke();
+      g.restore();
     }
   }
 
@@ -853,12 +865,11 @@ function restartTogether() {
 }
 
 // Beat grid (tap tempo) and the metronome: gridBeat(n) is the beat of the measures (index in one pass) that grid tick
-// n shows (beat 1 on the tick closest to the start mark, as drawn); metroOnGrid() starts the metronome on the first
-// tick at or after track position pos, which the audio reaches at epoch ms e, with that tick's beat.
+// n shows (beat 1 on tick 0, the first beat after the last tap, as drawn); metroOnGrid() starts the metronome on
+// the first tick at or after track position pos, which the audio reaches at epoch ms e, with that tick's beat.
 function gridBeat(n) {
   const total = metroSettings().states.length;
-  const n1 = startMark != null ? Math.round((startMark - beatGrid.t0) / beatGrid.step) : 0;
-  return (((n - n1) % total) + total) % total;
+  return ((n % total) + total) % total;
 }
 function metroOnGrid(action, pos, e) {
   const { t0, step } = beatGrid, n = Math.ceil((pos - t0) / step - 1e-6);
@@ -951,13 +962,14 @@ function countInCancel() {   // the player stops: stop the metronome it started 
 // Metronome link (transport button left of rewind; only inside the app shell): when on, the player's start / stop
 // also start / stop the metronome. Not saved. Stopped, a click toggles it.
 // While the player plays, clicks are taps: the metronome is silenced at the first one, and each tap shows the button
-// on and fades it back to off over LINK_TAP_MS (.tapping, restarted by every tap). From the second tap the average of
-// the last intervals sets the metronome tempo (like its own Tap: multiplier reset to 1); every tap (the first one
-// too) swings the needle of the icon to the other side. LINK_TAP_MS after the last tap: a single click toggles the link (off -> on and the
-// metronome starts at its current tempo; on -> off, the metronome stays off);
-// two taps or more turn it on and start the metronome from beat 1 at the new tempo, in time with the taps: its first
-// beat falls k beats after the last tap, k the smallest whole number of beats longer than LINK_TAP_MS.
-const LINK_TAP_MS = 1000, LINK_TAP_MAX = 9;   // 9 taps = 8 intervals, as in the metronome
+// on and fades it back to off over LINK_TAP_MS (.tapping, restarted by every tap). From the third tap (TAP_MIN) the
+// average of the last intervals sets the metronome tempo (like its own Tap: multiplier reset to 1); every tap (the
+// first one too) swings the needle of the icon to the other side. LINK_TAP_MS after the last tap: a single click
+// toggles the link (off -> on and the metronome starts at its current tempo; on -> off, the metronome stays off);
+// two clicks change nothing (the link and the metronome go back to how they were); TAP_MIN taps or more turn it on
+// and start the metronome at the new tempo, in time with the taps: its first beat falls k beats after the last tap,
+// k the smallest whole number of beats longer than LINK_TAP_MS.
+const LINK_TAP_MS = 1000, LINK_TAP_MAX = 9, TAP_MIN = 3;   // 9 taps = 8 intervals, as in the metronome; a tempo needs 3 taps
 let metroLink = false, linkTaps = [], tapCount = 0, linkTapTimer = 0, tapMuted = false, tapBpm = 0, linkBefore = false;
 const EMBEDDED_PAGE = window.parent !== window;
 el.metroLink.hidden = !EMBEDDED_PAGE;
@@ -966,19 +978,21 @@ function endTaps() {
   clearTimeout(linkTapTimer);
   el.metroLink.classList.remove('swing', 'tapping');
   if (tapMuted) {
-    setLink(tapCount >= 2 || !linkBefore);
-    if (metroLink && playing && tapCount < 2) {   // single click: start it now, at its current tempo, on the grid if any
+    const tapped = tapCount >= TAP_MIN;
+    setLink(tapped || (tapCount === 1 ? !linkBefore : linkBefore));   // 1 click: toggle; 2: as before
+    if (metroLink && playing && !tapped) {   // start it now, at its current tempo, on the grid if any
       if (beatGrid) metroOnGrid('play', playPos(), performance.timeOrigin + performance.now());
       else toShell('play');
     }
     else if (metroLink && playing) {
       const beatMs = 60000 / tapBpm, k = Math.floor(LINK_TAP_MS / beatMs) + 1;
       const at = performance.timeOrigin + linkTaps.at(-1) + k * beatMs;   // epoch ms, see countInEnd
-      // Beat grid on the waveform: a tick at the track position where the metronome starts, one beat (in track
-      // seconds, so at the current speed) apart, over the whole track. The metronome starts on that tick's beat.
-      const r = audio.playbackRate || 1;
-      beatGrid = { t0: playPos() + (at - (performance.timeOrigin + performance.now())) / 1000 * r, step: beatMs / 1000 * r };
-      toShell('play', { at, beat: gridBeat(0) });
+      // Beat grid on the waveform: tick 0 (beat 1) is the first beat after the last tap, then one beat (in track
+      // seconds, so at the current speed) apart, over the whole track. The metronome starts k beats after the last
+      // tap, so on tick k - 1, with that tick's beat.
+      const r = audio.playbackRate || 1, nowE = performance.timeOrigin + performance.now();
+      beatGrid = { t0: playPos() + (performance.timeOrigin + linkTaps.at(-1) + beatMs - nowE) / 1000 * r, step: beatMs / 1000 * r };
+      toShell('play', { at, beat: gridBeat(k - 1) });
       drawWave();
     }
   }
@@ -998,7 +1012,7 @@ el.metroLink.addEventListener('click', () => {
   tapCount++;
   linkTaps.push(now);
   if (linkTaps.length > LINK_TAP_MAX) linkTaps.shift();
-  if (linkTaps.length >= 2) {
+  if (linkTaps.length >= TAP_MIN) {
     tapBpm = Math.min(300, Math.max(20, Math.round(60000 / ((linkTaps.at(-1) - linkTaps[0]) / (linkTaps.length - 1)))));   // as the metronome rounds and clamps it
     toShell('tempo', { bpm: tapBpm });
   }
@@ -1632,6 +1646,37 @@ function hitBar(clientX) {
   if (loopB != null) consider({ type: 'limit', which: 'B' }, loopB);
   return best;
 }
+// Beat ticks (tap-tempo grid, shown while the metronome link is on): the strip along the bottom edge of the waveform
+// can be dragged left / right to move the whole grid (its offset t0), with a mouse or a finger. Shift+drag changes
+// the tempo: the ticks stretch around the tick before the grabbed one, which stays put, so the grabbed tick follows the
+// pointer; on release the scale = distance of those two ticks after / before the drag divides the metronome bpm.
+const GRID_PX = 20;
+function hitGrid(clientY) {
+  if (!beatGrid || !metroLink || !loaded) return false;
+  const r = el.wave.getBoundingClientRect();
+  return clientY >= r.bottom - GRID_PX && clientY <= r.bottom;
+}
+// The grabbed tick (gridDragN) and the origin of a tempo drag (pivotN): the nearest drawn tick to the pointer (a
+// beat, or only the measure starts when zoomed out, see drawWave) and the major tick (first beat of a measure) before
+// it: the start of its measure, or of the previous measure if the grabbed tick is a measure start.
+function gridGrab(x) {
+  const { t0, step } = beatGrid, n = Math.round((timeAtX(x) - t0) / step);
+  const pxPerBeat = step / audio.duration / viewSpan * box.getBoundingClientRect().width;
+  const { lens } = metroSettings(), total = lens.reduce((a, b) => a + b, 0), firsts = new Set();
+  for (let i = 0, k = 0; i < lens.length; k += lens[i++]) firsts.add(k);
+  const isFirst = (m) => firsts.has(gridBeat(m));
+  let g = n;
+  if (pxPerBeat < 4) for (let d = 0; d <= total; d++) { if (isFirst(n - d)) { g = n - d; break; } if (isFirst(n + d)) { g = n + d; break; } }
+  let p = g - 1;
+  while (!isFirst(p) && p > g - total) p--;
+  return [g, p];
+}
+// Start (or restart, when Shift is pressed or released mid-drag) a drag of the beat ticks from pointer x: the grid
+// as it is now, and for a tempo drag the grabbed tick and the origin (the drawn tick before it), which stays put.
+function gridDragBase(s, x) {
+  const { t0, step } = beatGrid;
+  Object.assign(s, { gx: x, g0: t0, step0: step, tg: t0 + gridDragN * step, pivot: t0 + s.pivotN * step });
+}
 function setLoopLimits(a, b) {
   const aMoved = loopA !== a;
   loopA = a;
@@ -1646,11 +1691,22 @@ function setLoopLimits(a, b) {
 }
 function seekAtX(clientX) {
   if (!loaded || !audio.duration) return;
-  // Magnetic markers: a click within SNAP_PX of a marker line puts the start mark exactly on it.
+  // Magnetic markers and major beat ticks (first beat of each measure, while the beat grid is shown): a click within
+  // SNAP_PX of one puts the start mark exactly on it (the nearest wins).
   let t = timeAtX(clientX), best = SNAP_PX + 1;
-  for (const m of markers) {
-    const dist = Math.abs(clientX - xOfTime(m.t));
-    if (dist < best) { best = dist; t = m.t; }
+  const near = (tt) => {
+    const dist = Math.abs(clientX - xOfTime(tt));
+    if (dist < best) { best = dist; t = tt; }
+  };
+  for (const m of markers) near(m.t);
+  if (beatGrid && metroLink) {
+    const { t0, step } = beatGrid, { lens } = metroSettings(), firsts = new Set();
+    for (let i = 0, k = 0; i < lens.length; k += lens[i++]) firsts.add(k);
+    const tol = SNAP_PX / box.getBoundingClientRect().width * viewSpan * audio.duration, t1 = timeAtX(clientX);
+    for (let n = Math.floor((t1 - tol - t0) / step), nEnd = Math.ceil((t1 + tol - t0) / step); n <= nEnd; n++) {
+      const tt = t0 + n * step;
+      if (firsts.has(gridBeat(n)) && tt >= 0 && tt <= audio.duration) near(tt);
+    }
   }
   seekTo(t, true);
 }
@@ -1699,10 +1755,13 @@ box.addEventListener('pointerdown', (e) => {
     gestureHadPinch = false;
     // Mouse: drag a loop limit bar if the pointer is on one; else drag = translate the view, Shift+drag = select a
     // loop region. Touch: drag = move the start mark, or select a loop region when the Select button is on.
+    // The beat-tick strip at the bottom (grid shown): drag = move the beat grid.
     const hit = e.pointerType !== 'touch' ? hitBar(e.clientX) : null;
-    const mode = hit ? hit.type : e.pointerType === 'touch' ? (armLoop ? 'loop' : 'scrub') : (e.shiftKey ? 'loop' : 'pan');
+    const grid = !hit && !armLoop && hitGrid(e.clientY);
+    const mode = hit ? hit.type : grid ? (e.shiftKey ? 'gridTempo' : 'grid') : e.pointerType === 'touch' ? (armLoop ? 'loop' : 'scrub') : (e.shiftKey ? 'loop' : 'pan');
     sel = { x0: e.clientX, t0: timeAtX(e.clientX), active: false, mode, which: hit?.which, start: viewStart };
-    if (hit) box.classList.add('dragging-limit');
+    if (grid) { [gridDragN, sel.pivotN] = gridGrab(e.clientX); gridDragBase(sel, e.clientX); sel.stepStart = beatGrid.step; }
+    if (hit || grid) box.classList.add('dragging-limit');
   } else if (ptrs.size === 2) startPinch();
 });
 box.addEventListener('pointermove', (e) => {
@@ -1710,7 +1769,7 @@ box.addEventListener('pointermove', (e) => {
   ptrs.set(e.pointerId, e.clientX);
   if (pinch && ptrs.size >= 2) applyPinch();
   else if (sel && ptrs.size === 1 && !gestureHadPinch) {
-    if (!sel.active && Math.abs(e.clientX - sel.x0) > (sel.mode === 'limit' ? 2 : DRAG_PX)) {
+    if (!sel.active && Math.abs(e.clientX - sel.x0) > (['limit', 'grid', 'gridTempo'].includes(sel.mode) ? 2 : DRAG_PX)) {
       sel.active = true;
       if (sel.mode === 'pan') box.classList.add('panning');
     }
@@ -1722,6 +1781,17 @@ box.addEventListener('pointermove', (e) => {
       a = Math.max(0, a);
       if (b != null) b = Math.min(d, b);
       dragRange = [a, b];
+      drawWave();
+    } else if (sel.active && (sel.mode === 'grid' || sel.mode === 'gridTempo')) {
+      const mode = e.shiftKey ? 'gridTempo' : 'grid';   // Shift is read live: pressing / releasing it switches mid-drag
+      if (mode !== sel.mode) { sel.mode = mode; gridDragBase(sel, e.clientX); }
+      const dt = (e.clientX - sel.gx) / box.getBoundingClientRect().width * viewSpan * audio.duration;
+      if (mode === 'grid') beatGrid.t0 = sel.g0 + dt;
+      else {   // the tick before the grabbed one stays, the grabbed one follows the pointer: k = new / old distance of the two
+        const k = Math.min(5 / sel.step0, Math.max(0.05 / sel.step0, (sel.tg + dt - sel.pivot) / (sel.tg - sel.pivot)));   // beat kept within 0.05..5 s
+        beatGrid.step = sel.step0 * k;
+        beatGrid.t0 = sel.pivot + (sel.g0 - sel.pivot) * k;
+      }
       drawWave();
     } else if (sel.active && sel.mode === 'pan') {
       viewStart = sel.start - (e.clientX - sel.x0) / box.getBoundingClientRect().width * viewSpan;
@@ -1742,6 +1812,11 @@ function endPointer(e) {
   if (ptrs.size > 0) return;   // other fingers still down
   if (s && s.mode === 'limit' && e.type === 'pointerup') {
     if (dragRange) setLoopLimits(dragRange[0], dragRange[1]);   // a plain click on a limit bar changes nothing
+  } else if (s && (s.mode === 'grid' || s.mode === 'gridTempo') && s.active) {
+    // grid moved or stretched (saved with the file by persistTrack): the metronome takes the new tempo, and a playing
+    // linked one jumps onto the grid
+    if (beatGrid.step !== s.stepStart) toShell('tempo', { bpm: 60 / metroSettings().beat * s.stepStart / beatGrid.step });   // metronome bpm / scale (scale = distance of the two ticks after / before)
+    if (playing && metroLink && !loopWaitTimer && !tapMuted) metroOnGrid('restart', playPos(), performance.timeOrigin + performance.now());
   } else if (s && e.type === 'pointerup' && !gestureHadPinch) {
     const t = timeAtX(e.clientX), lo = Math.min(s.t0, t), hi = Math.max(s.t0, t);
     if (s.mode === 'loop' && s.active) {
@@ -1751,6 +1826,7 @@ function endPointer(e) {
     } else if (!(s.mode === 'pan' && s.active)) seekAtX(e.clientX);   // click / tap / scrub end: start mark (a pan drag only moves the view)
   }
   sel = dragRange = null;
+  gridDragN = null;
   box.classList.remove('panning', 'dragging-limit');
   interacting = false;
   drawWave();
@@ -1762,8 +1838,9 @@ window.addEventListener('keyup', (e) => { if (e.key === 'Shift') setShiftCursor(
 window.addEventListener('blur', () => setShiftCursor(false));
 box.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch') return;
-  setShiftCursor(e.shiftKey);
-  if (!sel) box.classList.toggle('over-limit', !!hitBar(e.clientX));   // resize cursor while hovering a loop limit bar
+  const overGrid = !armLoop && hitGrid(e.clientY);
+  setShiftCursor(e.shiftKey && !overGrid);
+  if (!sel) box.classList.toggle('over-limit', !!hitBar(e.clientX) || overGrid);   // resize cursor over a loop limit bar or the beat ticks (Shift: tempo)
 });
 box.addEventListener('pointerleave', () => box.classList.remove('over-limit'));   // stays right even if the key event went elsewhere
 // The Select button only makes sense with a touch screen.
@@ -1832,9 +1909,8 @@ window.addEventListener('keydown', (e) => {
   const openDialog = document.querySelector('dialog[open]');
   if (openDialog && openDialog !== el.recDialog) return;   // no shortcuts behind a help / confirm dialog
   const t = e.target;
-  const onControl = t instanceof HTMLButtonElement || t instanceof HTMLLabelElement || (t instanceof HTMLInputElement && t.type === 'checkbox');
   const onRange = t instanceof HTMLInputElement && t.type === 'range';
-  if (e.key === ' ' && !onControl) toggle();
+  if (e.key === ' ') { if (!e.repeat) toggle(); }   // Space only starts / stops, whatever has the focus (never presses a focused button)
   else if (e.key === 'ArrowLeft' && !onRange) seekTo(audio.currentTime - SEEK_STEP);
   else if (e.key === 'ArrowRight' && !onRange) seekTo(audio.currentTime + SEEK_STEP);
   else if ((e.key === 'r' || e.key === 'R') && canRecord) (recording ? stopRec() : startRec());
@@ -1847,6 +1923,13 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 
+// A focused button is pressed by Space on keyup (Firefox): cancel that too, Space is only start / stop.
+window.addEventListener('keyup', (e) => {
+  if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const openDialog = document.querySelector('dialog[open]');
+  if (openDialog && openDialog !== el.recDialog) return;
+  e.preventDefault();
+});
 if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('play', start);
   navigator.mediaSession.setActionHandler('pause', stop);
