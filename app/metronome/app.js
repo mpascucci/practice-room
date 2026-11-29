@@ -360,8 +360,13 @@ function scheduler() {
     if (nextBeat >= lenOf(nextMeasure)) nextBeat = 0;
 
     const s = state.measures[nextMeasure][nextBeat];
-    if (s !== 'silent') click(nextTime, s === 'accent');
-    queue.push({ m: nextMeasure, i: nextBeat, t: nextTime });
+    // The player's loop ends at loopEnd: the last beat before it (and any after) is not played, so it does not
+    // crowd the beat 1 that restarts with the loop (30 ms tolerance: a loop of whole beats puts it exactly one beat before B).
+    const cut = loopEnd && nextTime >= loopEnd - 60 / effBpm() - 0.03;
+    if (!cut) {
+      if (s !== 'silent') click(nextTime, s === 'accent');
+      queue.push({ m: nextMeasure, i: nextBeat, t: nextTime });
+    }
 
     nextTime += 60 / effBpm();
     if (++nextBeat >= lenOf(nextMeasure)) {
@@ -385,7 +390,8 @@ function draw() {
 // countInEnd is the ctx time where that pass ends; the reply gives it as epoch ms, comparable across frames.
 // keep: don't stop after the pass, play on until the player stops it (countinCancel). countInOwned: running for
 // the player's intro, so a stop by the user here is reported ("interrupted") and stops the player too.
-let countInEnd = 0, countInTimer = 0, countInWanted = false, countInOwned = false, startAtEpoch = 0;
+let countInEnd = 0, countInTimer = 0, countInWanted = false, countInOwned = false, startAtEpoch = 0, startAtBeat = 0;   // startAtBeat: index in one pass of the measures
+let loopEnd = 0;   // ctx time where the player's linked loop pass reaches B (0 = none); cleared by start / stop
 // Ends a count-in without the "interrupted" notice (normal end, or cancelled by the player).
 function endCountIn() { if (!countInOwned) return; countInOwned = false; countInEnd = 0; stop(); }
 function countIn(keep) {
@@ -406,15 +412,21 @@ function start() {
   nextBeat = 0;
   queue = [];
   nextTime = ctx.currentTime + 0.06;
-  if (startAtEpoch) {   // first beat at a given time (the player's tap tempo), epoch ms comparable across frames;
-    // too close or already past (message delay): the next beat of that grid, so it stays in time with the taps
-    let t = ctx.currentTime + (startAtEpoch - (performance.timeOrigin + performance.now())) / 1000;
-    while (t < ctx.currentTime + 0.03) t += 60 / effBpm();
+  if (startAtEpoch) {   // first beat at a given time and on a given beat (the player's beat grid), epoch ms comparable
+    // across frames; too close or already past (message delay): the next beat of that grid, so it stays in time
+    let t = ctx.currentTime + (startAtEpoch - (performance.timeOrigin + performance.now())) / 1000, b = startAtBeat;
+    while (t < ctx.currentTime + 0.03) { t += 60 / effBpm(); b++; }
     nextTime = t;
+    const total = state.measures.reduce((s, _, m) => s + lenOf(m), 0);
+    b %= total;
+    while (b >= lenOf(nextMeasure)) b -= lenOf(nextMeasure++);
+    nextBeat = b;
     startAtEpoch = 0;
+    startAtBeat = 0;
   }
   countInEnd = countInWanted ? nextTime + state.measures.reduce((s, _, m) => s + lenOf(m), 0) * 60 / effBpm() : 0;
   countInWanted = false;
+  loopEnd = 0;
   scheduler();
   worker.postMessage('start');
   rafId = requestAnimationFrame(draw);
@@ -427,6 +439,7 @@ function start() {
 
 function stop() {
   state.playing = false;
+  loopEnd = 0;
   // Stopped by the user during a count-in: the shell stops the player too and goes back to its tab.
   if (countInOwned && EMBEDDED) parent.postMessage({ type: 'countin', app: 'metronome', action: 'interrupted' }, '*');
   countInOwned = false;
@@ -686,7 +699,13 @@ window.addEventListener('message', (e) => {
   if (e.source !== window.parent || e.data?.type !== 'cmd') return;
   const a = e.data.action;
   if (a === 'toggle') toggle();
-  else if (a === 'play' && !state.playing) { if (Number.isFinite(e.data.at)) startAtEpoch = e.data.at; start(); }
+  else if (a === 'play' && !state.playing) { if (Number.isFinite(e.data.at)) { startAtEpoch = e.data.at; startAtBeat = Number.isInteger(e.data.beat) && e.data.beat >= 0 ? e.data.beat : 0; } start(); }
+  else if (a === 'loopEnd' && state.playing) loopEnd = Number.isFinite(e.data.at) ? ctx.currentTime + (e.data.at - (performance.timeOrigin + performance.now())) / 1000 : 0;   // epoch ms, 0 / missing = none
+  else if (a === 'restart') {   // the player's loop wraps: beat 1 again, at e.data.at, together with the audio
+    if (state.playing) { countInOwned = false; countInEnd = 0; stop(); }   // quietly
+    if (Number.isFinite(e.data.at)) { startAtEpoch = e.data.at; startAtBeat = Number.isInteger(e.data.beat) && e.data.beat >= 0 ? e.data.beat : 0; }
+    start();
+  }
   else if (a === 'stop' && state.playing) stop();
   else if (a === 'ping') report();
   else if (a === 'countin') countIn(e.data.keep === true);

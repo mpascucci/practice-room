@@ -140,7 +140,7 @@ window.addEventListener('message', (e) => {
       clearTimeout(introBack);
       metro({ action: 'countinCancel' });
       backToPlayer();
-    } else if (d.action === 'play' || d.action === 'stop') metro({ action: d.action, at: d.at });   // metronome link button (play: optional start time)
+    } else if (['play', 'stop', 'restart', 'loopEnd'].includes(d.action)) metro({ action: d.action, at: d.at, beat: d.beat });   // metronome link button (play: optional start time)
     else if (d.action === 'tempo' && Number.isFinite(d.bpm)) metro({ action: 'tempo', bpm: d.bpm });   // its tap tempo
   } else if (d.type === 'countin' && d.app === 'metronome' && d.action === 'interrupted') {
     // The user stopped the metronome during a count-in: stop the player as well and show it.

@@ -13,7 +13,7 @@ const el = {
   speed: $('speed'), speedOut: $('speedOut'), speedDown: $('speedDown'), speedUp: $('speedUp'), speedReset: $('speedReset'), speedTick: $('speedTick'),
   transpose: $('transpose'), transposeOut: $('transposeOut'), transposeInt: $('transposeInt'), transposeDown: $('transposeDown'), transposeUp: $('transposeUp'), transposeReset: $('transposeReset'), transposeFine: $('transposeFine'),
   loopOn: $('loopOn'), loopOut: $('loopOut'), setA: $('setA'), setB: $('setB'), clearLoop: $('clearLoop'),
-  playCount: $('playCount'), metroLink: $('metroLink'), wave: $('wave'), armLoop: $('armLoop'), loopPause: $('loopPause'), loopPauseOut: $('loopPauseOut'), zoomReset: $('zoomReset'), progressView: $('progressView'), progress: $('progress'), progressHandle: $('progressHandle'), progressWave: $('progressWave'), progressMarks: $('progressMarks'),
+  playCount: $('playCount'), metroLink: $('metroLink'), metroBpm: $('metroBpm'), wave: $('wave'), armLoop: $('armLoop'), loopPause: $('loopPause'), loopPauseOut: $('loopPauseOut'), zoomReset: $('zoomReset'), progressView: $('progressView'), progress: $('progress'), progressHandle: $('progressHandle'), progressWave: $('progressWave'), progressMarks: $('progressMarks'),
   rec: $('rec'), recLabel: $('recLabel'), recMsg: $('recMsg'), takeDownload: $('takeDownload'),
   meter: $('meter'), meterFill: $('meterFill'), meterPeak: $('meterPeak'),
   confirmDialog: $('confirmDialog'), confirmOk: $('confirmOk'), confirmCancel: $('confirmCancel'),
@@ -98,7 +98,8 @@ async function fingerprint(file) {
 
 function trackSnapshot() {
   const num = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
-  return { markers: markers.map((m) => ({ t: num(m.t), name: m.name })), seq: markerSeq, a: num(loopA), b: num(loopB), start: startMark > 0 ? num(startMark) : null };
+  const grid = beatGrid && { t0: num(beatGrid.t0), step: Math.round(beatGrid.step * 1e6) / 1e6 };   // tap-tempo beat grid: offset and beat, track seconds
+  return { markers: markers.map((m) => ({ t: num(m.t), name: m.name })), seq: markerSeq, a: num(loopA), b: num(loopB), start: startMark > 0 ? num(startMark) : null, grid };
 }
 // Called every second, when the page is hidden and before the track is replaced: writes only if something changed.
 function persistTrack() {
@@ -108,7 +109,7 @@ function persistTrack() {
   if (json === lastSnap) return;
   lastSnap = json;
   const files = readFiles();
-  if (!s.markers.length && s.a == null && s.start == null) delete files[trackKey];
+  if (!s.markers.length && s.a == null && s.start == null && !s.grid) delete files[trackKey];
   else files[trackKey] = { ...s, name: trackName, used: Date.now() };
   writeFiles(files);
 }
@@ -127,6 +128,7 @@ function syncTrack() {
     markerKey = '';
     if (ok(r.a) && ok(r.b) && r.b > r.a) { loopA = r.a; loopB = r.b; }
     if (ok(r.start) && r.start > 0) seekTo(r.start, true);
+    if (Number.isFinite(r.grid?.t0) && Number.isFinite(r.grid?.step) && r.grid.step >= 0.05 && r.grid.step <= 5) beatGrid = { t0: r.grid.t0, step: r.grid.step };
     r.used = Date.now();   // opening a file counts as using it
     writeFiles(files);
     renderLoop();
@@ -346,7 +348,9 @@ let markerKey = '';    // what the labels were last laid out for
 let markerDrag = null; // {index, t} while a marker is being dragged with the mouse (preview, applied on release)
 let markerEditing = null;   // index of the marker being renamed / removed, or null when adding a new one
 const shownMarkers = () => markers.map((m, i) => (markerDrag && markerDrag.index === i ? markerDrag.t : m.t));
-const clearMarkers = () => { markers = []; markerSeq = 1; };
+const clearMarkers = () => { markers = []; markerSeq = 1; beatGrid = null; };   // the tap-tempo beat grid belongs to the track too
+const BEAT_COLORS = { silent: '#8a8a8a', normal: '#6aa8ff', accent: '#ffb020' };   // the metronome's lit disk colours
+let beatGrid = null;   // {t0, step} in track seconds, set by the metronome button's tap tempo; drawn as ticks on the waveform axis
 
 // The bookmark button / M key places a marker named with an increasing integer. Clicking its label opens a dialog to rename or remove it.
 function addMarker() {
@@ -566,6 +570,29 @@ function drawWave() {
     if (x >= 0 && x <= w) {
       g.fillStyle = colors.mark;
       g.fillRect(Math.min(w - 2, Math.max(0, x - 1)), 0, 2, h);
+    }
+  }
+
+  // metronome beats (tap-tempo grid): small ticks rising from the bottom edge, taller on the first beat of each measure
+  if (beatGrid && metroLink && d) {   // only while the metronome button is on (the grid itself stays saved)
+    // Colours of the metronome's lit beat disks (metronome/style.css: --silent-lit, --normal-lit, --accent-lit).
+    // The pass of the measures starts (beat 1) on the grid beat closest to the start mark.
+    // Zoomed out (beats under 4 px apart): only the first beat of each measure, while those are at least 4 px apart.
+    const { t0, step } = beatGrid, pxPerBeat = step / d / viewSpan * w;
+    const { lens, states } = metroSettings(), total = states.length, firsts = new Set();
+    for (let i = 0, k = 0; i < lens.length; k += lens[i++]) firsts.add(k);
+    const n1 = startMark != null ? Math.round((startMark - t0) / step) : 0;   // grid index of beat 1
+    const allBeats = pxPerBeat >= 4;
+    if (allBeats || pxPerBeat * total / lens.length >= 4) {
+      for (let n = Math.ceil((viewStart * d - t0) / step), nEnd = Math.floor(((viewStart + viewSpan) * d - t0) / step); n <= nEnd; n++) {
+        const t = t0 + n * step;
+        if (t < 0 || t > d) continue;
+        const i = (((n - n1) % total) + total) % total, first = firsts.has(i);
+        if (!first && !allBeats) continue;
+        g.fillStyle = BEAT_COLORS[states[i]];
+        const th = first ? 16 : 8;
+        g.fillRect(Math.round(xOf(t)) - 0.5, h - th, 1.5, th);
+      }
     }
   }
 
@@ -791,13 +818,15 @@ function countdownStop() { clearTimeout(countdownTimer); countdownTimer = 0; el.
 function resume() { loopWaitTimer = 0; countIn = 0; if (playing) audio.play().catch(() => stop()); }
 
 // At B: back to the start of the next pass (A, or before A with a rewind intro), then the loop pause, then the
-// metronome count-in if that is the intro.
+// metronome count-in if that is the intro. A linked metronome (no Metronome intro) restarts from beat 1 together
+// with the audio (restartTogether).
 function loopWrap() {
   const metro = introActive() && state.introMode === 'metronome';
+  const linked = !metro && metroLink && !tapMuted && EMBEDDED;   // not during a tap series
   audio.currentTime = introFrom();
-  if (state.loopPause <= 0 && !metro) return;
+  if (state.loopPause <= 0 && !metro && !linked) return;
   audio.pause();
-  const then = () => (metro ? beginCountIn() : resume());
+  const then = () => (metro ? beginCountIn() : linked ? restartTogether() : resume());
   if (state.loopPause > 0) {
     // The metronome is silent during the pause too: quietly ended if the intro started it (no "interrupted"),
     // stopped if linked; the count-in, or the link when the audio resumes, starts it again from beat 1.
@@ -808,15 +837,50 @@ function loopWrap() {
       loopWaitTimer = 0;
       countdownStop();
       then();
-      if (!metro && metroLink && !tapMuted) toShell('play');   // not during a tap series
     }, state.loopPause * 1000);
   }
   else then();
 }
 
+// The audio waits RESTART_LEAD_MS (paused, already on the new position, so its seek is done) and the metronome is
+// told to restart from beat 1 at that same moment (epoch ms, see countInEnd), so both start together.
+const RESTART_LEAD_MS = 120;
+function restartTogether() {
+  const at = performance.timeOrigin + performance.now() + RESTART_LEAD_MS;
+  if (beatGrid) metroOnGrid('restart', audio.currentTime, at);   // on the tap-tempo grid
+  else toShell('restart', { at });
+  loopWaitTimer = setTimeout(resume, RESTART_LEAD_MS);
+}
+
+// Beat grid (tap tempo) and the metronome: gridBeat(n) is the beat of the measures (index in one pass) that grid tick
+// n shows (beat 1 on the tick closest to the start mark, as drawn); metroOnGrid() starts the metronome on the first
+// tick at or after track position pos, which the audio reaches at epoch ms e, with that tick's beat.
+function gridBeat(n) {
+  const total = metroSettings().states.length;
+  const n1 = startMark != null ? Math.round((startMark - beatGrid.t0) / beatGrid.step) : 0;
+  return (((n - n1) % total) + total) % total;
+}
+function metroOnGrid(action, pos, e) {
+  const { t0, step } = beatGrid, n = Math.ceil((pos - t0) / step - 1e-6);
+  toShell(action, { at: e + (t0 + n * step - pos) / (audio.playbackRate || 1) * 1000, beat: gridBeat(n) });
+}
+
 function tick() {
   if (hasLoop() && state.loop && !loopWaitTimer && audio.currentTime >= loopB) loopWrap();
+  sendLoopEnd();
   renderTime();
+}
+// Linked metronome while looping: tell it when this pass reaches B (epoch ms), so it leaves out the last beat before
+// B. Sent again only when the estimate moves by more than 10 ms (new pass, seek, speed change).
+let sentLoopEnd = 0;
+function sendLoopEnd() {
+  if (playing && (loopWaitTimer || audio.paused)) return;   // waiting at A: keep the cut until the metronome restarts (which clears it)
+  let at = 0;
+  if (metroLink && playing && hasLoop() && state.loop) {
+    const pos = playPos();
+    if (pos < loopB) at = performance.timeOrigin + performance.now() + (loopB - pos) / (audio.playbackRate || 1) * 1000;
+  }
+  if (at ? Math.abs(at - sentLoopEnd) > 10 : sentLoopEnd) { sentLoopEnd = at; toShell('loopEnd', { at }); }
 }
 
 // ---------- Intro ----------
@@ -827,18 +891,31 @@ function tick() {
 const INTRO_MODES = ['off', 'rewind', 'metronome', 'rewindMetronome'];
 const introActive = () => hasLoop() && state.loop && state.introMode !== 'off';
 // Real duration of one pass of the metronome's measures, from its saved settings (same origin).
-function metronomeMeasuresSec() {
-  let bpm = 120, mult = 1, beats = 4;
+// The metronome's saved settings (same origin): beat length in s and active beats per measure. Cached, refreshed
+// by the storage event when the metronome saves (tempo, tap, measures).
+let metroCfg = null;
+function metroSettings() {
+  if (metroCfg) return metroCfg;
+  let bpm = 120, mult = 1, lens = [4], states = ['accent', 'normal', 'normal', 'normal'];
   try {
     const s = JSON.parse(localStorage.getItem('metronome:v2'));
     if (Number.isFinite(s?.bpm) && s.bpm > 0) bpm = s.bpm;
     if (Number.isFinite(s?.mult) && s.mult > 0) mult = s.mult;
     if (Array.isArray(s?.measures) && s.measures.length) {
       const n = s.measures[0]?.length || 4;
-      beats = s.measures.reduce((sum, _, i) => sum + (Number.isInteger(s.lens?.[i]) ? Math.min(n, Math.max(1, s.lens[i])) : n), 0);
+      lens = s.measures.map((_, i) => (Number.isInteger(s.lens?.[i]) ? Math.min(n, Math.max(1, s.lens[i])) : n));
+      states = s.measures.flatMap((m, i) => Array.from({ length: lens[i] }, (_, k) => (['silent', 'normal', 'accent'].includes(m?.[k]) ? m[k] : 'normal')));
     }
   } catch {}
-  return beats * 60 / (bpm * mult);
+  // states: every beat of one pass of the measures (silent / normal / accent), in order
+  return (metroCfg = { beat: 60 / (bpm * mult), lens, states });
+}
+window.addEventListener('storage', (e) => { if (e.key === 'metronome:v2' || e.key === null) { metroCfg = null; drawWave(); renderMetroBpm(); } });
+// The metronome tempo (bpm x multiplier) above the icon of the metronome link button.
+function renderMetroBpm() { el.metroBpm.textContent = Math.round(60 / metroSettings().beat); }
+function metronomeMeasuresSec() {
+  const { beat, lens } = metroSettings();
+  return lens.reduce((a, b) => a + b, 0) * beat;
 }
 // Where a pass of the loop starts.
 function introFrom() {
@@ -875,23 +952,34 @@ function countInCancel() {   // the player stops: stop the metronome it started 
 // also start / stop the metronome. Not saved. Stopped, a click toggles it.
 // While the player plays, clicks are taps: the metronome is silenced at the first one, and each tap shows the button
 // on and fades it back to off over LINK_TAP_MS (.tapping, restarted by every tap). From the second tap the average of
-// the last intervals sets the metronome tempo (like its own Tap: multiplier reset to 1) and the needle of the icon
-// swings to the other side. LINK_TAP_MS after the last tap: a single click turns the link (and the metronome) off;
+// the last intervals sets the metronome tempo (like its own Tap: multiplier reset to 1); every tap (the first one
+// too) swings the needle of the icon to the other side. LINK_TAP_MS after the last tap: a single click toggles the link (off -> on and the
+// metronome starts at its current tempo; on -> off, the metronome stays off);
 // two taps or more turn it on and start the metronome from beat 1 at the new tempo, in time with the taps: its first
 // beat falls k beats after the last tap, k the smallest whole number of beats longer than LINK_TAP_MS.
 const LINK_TAP_MS = 1000, LINK_TAP_MAX = 9;   // 9 taps = 8 intervals, as in the metronome
-let metroLink = false, linkTaps = [], tapCount = 0, linkTapTimer = 0, tapMuted = false, tapBpm = 0;
+let metroLink = false, linkTaps = [], tapCount = 0, linkTapTimer = 0, tapMuted = false, tapBpm = 0, linkBefore = false;
 const EMBEDDED_PAGE = window.parent !== window;
 el.metroLink.hidden = !EMBEDDED_PAGE;
-function setLink(on) { metroLink = on; el.metroLink.setAttribute('aria-pressed', on); }
+function setLink(on) { metroLink = on; el.metroLink.setAttribute('aria-pressed', on); drawWave(); }   // redraw: the beat ticks follow it
 function endTaps() {
   clearTimeout(linkTapTimer);
   el.metroLink.classList.remove('swing', 'tapping');
   if (tapMuted) {
-    setLink(tapCount >= 2);
-    if (metroLink && playing) {
+    setLink(tapCount >= 2 || !linkBefore);
+    if (metroLink && playing && tapCount < 2) {   // single click: start it now, at its current tempo, on the grid if any
+      if (beatGrid) metroOnGrid('play', playPos(), performance.timeOrigin + performance.now());
+      else toShell('play');
+    }
+    else if (metroLink && playing) {
       const beatMs = 60000 / tapBpm, k = Math.floor(LINK_TAP_MS / beatMs) + 1;
-      toShell('play', { at: performance.timeOrigin + linkTaps.at(-1) + k * beatMs });   // epoch ms, see countInEnd
+      const at = performance.timeOrigin + linkTaps.at(-1) + k * beatMs;   // epoch ms, see countInEnd
+      // Beat grid on the waveform: a tick at the track position where the metronome starts, one beat (in track
+      // seconds, so at the current speed) apart, over the whole track. The metronome starts on that tick's beat.
+      const r = audio.playbackRate || 1;
+      beatGrid = { t0: playPos() + (at - (performance.timeOrigin + performance.now())) / 1000 * r, step: beatMs / 1000 * r };
+      toShell('play', { at, beat: gridBeat(0) });
+      drawWave();
     }
   }
   linkTaps = [];
@@ -902,6 +990,7 @@ el.metroLink.addEventListener('click', () => {
   const now = performance.now();
   if (!playing) { endTaps(); setLink(!metroLink); return; }
   if (!tapMuted) {   // first tap of a series: silence the metronome
+    linkBefore = metroLink;
     if (metroOwned) { toShell('cancel'); metroOwned = false; }   // quietly (no "interrupted"); from now on it runs for the link
     else toShell('stop');
     tapMuted = true;
@@ -912,8 +1001,8 @@ el.metroLink.addEventListener('click', () => {
   if (linkTaps.length >= 2) {
     tapBpm = Math.min(300, Math.max(20, Math.round(60000 / ((linkTaps.at(-1) - linkTaps[0]) / (linkTaps.length - 1)))));   // as the metronome rounds and clamps it
     toShell('tempo', { bpm: tapBpm });
-    el.metroLink.classList.toggle('swing');
   }
+  el.metroLink.classList.toggle('swing');   // every tap, the first one too, swings the needle
   el.metroLink.classList.remove('tapping'); void el.metroLink.offsetWidth; el.metroLink.classList.add('tapping');   // restart the fade
   clearTimeout(linkTapTimer);
   linkTapTimer = setTimeout(endTaps, LINK_TAP_MS);
@@ -940,7 +1029,10 @@ async function start() {
   playing = true;
   timer = setInterval(tick, 40);
   if (countFirst) beginCountIn();
-  else if (metroLink) toShell('play');
+  else if (metroLink) {   // linked: on the beat grid if any (the audio is playing from playPos() now)
+    if (beatGrid) metroOnGrid('play', playPos(), performance.timeOrigin + performance.now());
+    else toShell('play');
+  }
   startFramesWhenRunning();
   acquireWake();
   renderPlay();
@@ -1441,10 +1533,10 @@ function setTranspose(v) {
 function renderLoopPause() {
   el.loopPause.value = state.loopPause;
   fill(el.loopPause, state.loopPause, 0, 10);
-  el.loopPauseOut.textContent = state.loopPause ? `${state.loopPause} s` : t('none');
+  el.loopPauseOut.textContent = `${state.loopPause} s`;
 }
 // Intro button (loop settings): opens the Intro dialog (behaviour: see Intro). The radio picks the active section;
-// the controls of the other sections are disabled. Its width follows the Start/Stop Loop button (CSS, above 600 px only).
+// the controls of the other sections are disabled. Its width follows the Start/Stop Loop button (CSS).
 new ResizeObserver(() => $('loopIntro').style.setProperty('--loop-toggle-w', el.loopOn.offsetWidth + 'px')).observe(el.loopOn);
 const introDialog = $('introDialog'), introRewind = $('introRewind');
 function renderIntro() {
@@ -1831,6 +1923,7 @@ speedStep();
 renderTranspose();
 renderLoopPause();
 renderIntro();
+renderMetroBpm();
 renderEnabled();
 renderTime();
 renderPlay();

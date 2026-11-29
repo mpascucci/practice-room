@@ -358,7 +358,9 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .zoom-reset { position: absolute; top: 6px; right: 6px; min-height: 0; height: 24px; padding: 0 8px; border-radius: 12px; font-size: .75rem; background: #000a; color: #fff; font-variant-numeric: tabular-nums; }
 
 .skip .ico { width: 20px; height: 20px; display: block; }
+#metroLink { flex-direction: column-reverse; gap: 4px; }   /* the tempo above the icon */
 #metroLink .ico { width: 26px; height: 26px; margin: -3px; }   /* 30% bigger than the other transport icons; the margin keeps the button size */
+#metroLink .bpm { font: 600 9px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; opacity: .8; }   /* the metronome tempo, above the icon */
 #metroLink .needle-l, #metroLink.swing .needle-r { display: none; }   /* tap tempo: the needle swings on each tap */
 #metroLink.swing .needle-l { display: inline; }
 /* tap tempo: each tap shows the button on, then it fades back to off in 1 s (LINK_TAP_MS); restarted by every tap */
@@ -429,10 +431,10 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 /* Loop pause: label + output on the left, slider on the right */
 .loop-pause { display: flex; align-items: center; gap: 12px; }
 .loop-pause label { flex: 0 0 auto; }
-.loop-pause output { flex: 0 0 auto; min-width: 7ch; margin: 0 12px 0 -6px; text-align: left; font-variant-numeric: tabular-nums; }   /* close to the slider (6px), more room before the intro button (24px); fixed room for "10 s" / "none" ("nessuna"), so the slider does not resize */
+.loop-pause output { flex: 0 0 auto; min-width: 4.5ch; margin-left: -6px; text-align: left; font-variant-numeric: tabular-nums; }   /* close to the slider (6px), no extra room after it (just the row gap); fixed room for "10 s", so the slider does not resize */
 .loop-pause input[type="range"] { flex: 1 1 auto; }
 .loop-pause .intro { flex: 0 0 auto; min-height: 0; height: 28px; padding: 0 10px; font-size: .8rem; }   /* tiny toggle; the label is the same in every language */
-@media (min-width: 601px) { .loop-pause .intro { width: var(--loop-toggle-w, auto); } }   /* as wide as the Start/Stop Loop button (width measured in app.js) */
+.loop-pause .intro { width: var(--loop-toggle-w, auto); }   /* as wide as the Start/Stop Loop button, at every screen size (width measured in app.js) */
 .intro[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 
 /* Intro dialog: one section per mode, each opened by its radio; the other sections are dimmed and disabled */
