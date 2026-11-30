@@ -582,11 +582,36 @@ function drawWave() {
     g.fillRect(0, mid - 1, w, 2);
   }
 
-  // A-B line: a horizontal line on the waveform's centre from A to B, same colour as the bars (both limits set)
+  // A-B line: a dashed horizontal line on the waveform's centre from A to B, same colour as the bars (both limits set).
+  // The dashes start on A (not on the view's edge), so they move with the loop instead of crawling while panning.
   if (la != null && lb != null && d) {
-    const xa = Math.max(0, xOf(la)), xb = Math.min(w, xOf(lb));
+    const xa = Math.max(-8, xOf(la)), xb = Math.min(w, xOf(lb));
     g.fillStyle = live ? colors.text : '#6f7c78';
-    if (xb > xa) g.fillRect(xa, mid - 0.5, xb - xa, 1);
+    if (xb > xa) {
+      g.save();
+      g.strokeStyle = g.fillStyle;
+      g.lineWidth = 1;
+      g.setLineDash([4, 4]);
+      g.lineDashOffset = xa - xOf(la);   // dash phase as if drawn from A
+      g.beginPath();
+      g.moveTo(xa, mid);
+      g.lineTo(xb, mid);
+      g.stroke();
+      g.restore();
+    }
+    // handle: a rounded segment, 4x as thick, in the middle of the A-B line (shorter than the loop when it is narrow)
+    const xm = (xOf(la) + xOf(lb)) / 2, len = Math.min(24, (xOf(lb) - xOf(la)) / 2);
+    if (len > 3 && xm > -len && xm < w + len) {
+      g.save();
+      g.strokeStyle = g.fillStyle;
+      g.lineWidth = 4;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(xm - len / 2, mid);
+      g.lineTo(xm + len / 2, mid);
+      g.stroke();
+      g.restore();
+    }
   }
 
   // A / B bars (only when inside the view)
