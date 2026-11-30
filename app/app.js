@@ -301,7 +301,7 @@ if (navigator.share) {
   shareNative.hidden = false;
   shareNative.addEventListener('click', async () => {
     try {
-      await navigator.share({ title: 'Practice Room', text: t('shareText'), url: SHARE_URL });
+      await navigator.share({ title: 'One Practice Room', text: t('shareText'), url: SHARE_URL });
     } catch (e) { /* cancelled */ }
   });
 }

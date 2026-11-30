@@ -1,4 +1,4 @@
-# Practice Room
+# One Practice Room
 
 A small, installable web app for music practice: a **metronome**, a **tuner**, a harmonic **drone** and an audio **player**, side by side. They can run at the same time, and the app works offline.
 
@@ -53,7 +53,7 @@ It is completely free and its source code is available (non-commercial license, 
 1. Open the app: <https://mpascucci.github.io/practice-room/app>
 2. Click the install button in the footer of the application, or add it to your home screen from the browser menu.
 
-Once installed, Practice Room will work offline and you can use it without an internet connection.
+Once installed, One Practice Room will work offline and you can use it without an internet connection.
 
 ## Credits
 

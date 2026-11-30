@@ -12,7 +12,7 @@ const el = {
   rewind: $('rewind'), pause: $('pause'), play: $('play'), addMarker: $('addMarker'), markerStrip: $('markerStrip'), markerDialog: $('markerDialog'), markerName: $('markerName'), markerCancel: $('markerCancel'), markerTitle: $('markerTitle'), markerOk: $('markerOk'), markerRemove: $('markerRemove'),
   speed: $('speed'), speedOut: $('speedOut'), speedDown: $('speedDown'), speedUp: $('speedUp'), speedReset: $('speedReset'), speedTick: $('speedTick'),
   transpose: $('transpose'), transposeOut: $('transposeOut'), transposeInt: $('transposeInt'), transposeDown: $('transposeDown'), transposeUp: $('transposeUp'), transposeReset: $('transposeReset'), transposeFine: $('transposeFine'),
-  loopOn: $('loopOn'), loopOut: $('loopOut'), setA: $('setA'), setB: $('setB'), clearLoop: $('clearLoop'),
+  loopOn: $('loopOn'), setA: $('setA'), setB: $('setB'), clearLoop: $('clearLoop'),
   playCount: $('playCount'), metroLink: $('metroLink'), metroBpm: $('metroBpm'), wave: $('wave'), armLoop: $('armLoop'), loopPause: $('loopPause'), loopPauseOut: $('loopPauseOut'), zoomReset: $('zoomReset'), progressView: $('progressView'), progress: $('progress'), progressHandle: $('progressHandle'), progressStart: $('progressStart'), progressWave: $('progressWave'), progressMarks: $('progressMarks'),
   rec: $('rec'), recLabel: $('recLabel'), recMsg: $('recMsg'), takeDownload: $('takeDownload'), takeShare: $('takeShare'),
   dlDialog: $('dlDialog'), dlOk: $('dlOk'), dlCancel: $('dlCancel'), dlAudioHint: $('dlAudioHint'),
@@ -924,8 +924,6 @@ function renderLoop() {
   el.loopOn.title = `${label} (L)`;
   el.loopOn.querySelector('.txt').textContent = label;
   el.clearLoop.disabled = loopA == null && loopB == null;
-  const a = loopA == null ? '–' : fmt(loopA), b = loopB == null ? '–' : fmt(loopB);
-  el.loopOut.textContent = loopA == null && loopB == null ? t('off') : `${a} → ${b}${hasLoop() && !state.loop ? ` (${t('loopOff')})` : ''}`;
 }
 function renderTime() {
   const d = audio.duration || 0;
@@ -1612,7 +1610,7 @@ function ready() {
   renderEnabled();
   renderTime();
   if ('mediaSession' in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: trackName, artist: 'Practice Room' });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: trackName, artist: 'One Practice Room' });
   }
   report();
   syncTrack();
@@ -1631,15 +1629,15 @@ audio.addEventListener('durationchange', () => {
 
 async function openChecked(file) {
   if (!file || !(await okToReplace())) return;
-  if (/\.prf$/i.test(file.name)) openPrf(file);
+  if (/\.1pr$/i.test(file.name)) openPrf(file);
   else openFile(file);
 }
 el.file.addEventListener('change', () => { openChecked(el.file.files[0]); el.file.value = ''; });
 
-// ---------- Download / .prf ----------
-// The Download button (shown whenever a track is loaded) asks for the format: the audio alone, or a Practice Room file
-// (.prf) to share the track with its practice data. .prf layout: "PRF1" · header length (uint32 LE) · UTF-8 JSON header
-// { v, name, type, track: trackSnapshot() } · the audio bytes. Opening a .prf writes its data into the per-file memory
+// ---------- Download / .1pr ----------
+// The Download button (shown whenever a track is loaded) asks for the format: the audio alone, or a One Practice Room file
+// (.1pr) to share the track with its practice data. .1pr layout: "PRF1" · header length (uint32 LE) · UTF-8 JSON header
+// { v, name, type, track: trackSnapshot() } · the audio bytes. Opening a .1pr writes its data into the per-file memory
 // under the audio's fingerprint, then opens the audio: syncTrack restores (and validates) it like for any known file.
 const PRF_MAGIC = 'PRF1';
 const PRF_KEYS = ['markers', 'seq', 'a', 'b', 'start', 'grid', 'metro'];
@@ -1696,25 +1694,25 @@ el.takeDownload.addEventListener('click', () => {
   el.dlDialog.showModal();
   el.dlOk.focus();
 });
-// Share: the device's share sheet with the track as a .prf (audio + markers, loop, settings), like the Download dialog's
-// .prf choice. Hidden where the browser refuses to share a .prf file (checked once on an empty one).
+// Share: the device's share sheet with the track as a .1pr (audio + markers, loop, settings), like the Download dialog's
+// .1pr choice. Hidden where the browser refuses to share a .1pr file (checked once on an empty one).
 function canSharePrf() {   // a function (hoisted): renderEnabled() can run before this point at startup
-  try { return !!navigator.canShare?.({ files: [new File([], 'x.prf', { type: 'application/octet-stream' })] }); } catch { return false; }
+  try { return !!navigator.canShare?.({ files: [new File([], 'x.1pr', { type: 'application/octet-stream' })] }); } catch { return false; }
 }
 el.takeShare.addEventListener('click', async () => {
   if (!curFile || !canSharePrf()) return;
-  const name = `${trackName || 'track'}.prf`;
+  const name = `${trackName || 'track'}.1pr`;
   const file = new File([packPrf(curFile)], name, { type: 'application/octet-stream' });
   try {
     await navigator.share({ files: [file], title: name });
-    takeUnsaved = false;   // the .prf contains the audio
+    takeUnsaved = false;   // the .1pr contains the audio
   } catch { /* cancelled */ }
 });
 el.dlOk.addEventListener('click', () => {
   const prf = el.dlDialog.querySelector('input[name="dlFormat"]:checked')?.value === 'prf';
   el.dlDialog.close();
   if (!curFile) return;
-  if (prf) saveBlob(packPrf(curFile), `${trackName || 'track'}.prf`);
+  if (prf) saveBlob(packPrf(curFile), `${trackName || 'track'}.1pr`);
   else saveBlob(curFile, curFile.name);
   takeUnsaved = false;   // both formats contain the audio
 });

@@ -22,7 +22,7 @@
         <button type="button" class="btn" id="takeDownload" hidden aria-haspopup="dialog" title="Download the track" aria-label="Download the track" data-i18n-attr="title:downloadTitle aria-label:downloadAria">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="label" data-i18n="download">Download</span>
         </button>
-        <button type="button" class="btn icon-only" id="takeShare" hidden title="Share the track (.prf)" aria-label="Share the track (.prf)" data-i18n-attr="title:shareTitle aria-label:shareTitle">
+        <button type="button" class="btn icon-only" id="takeShare" hidden title="Share the track (.1pr)" aria-label="Share the track (.1pr)" data-i18n-attr="title:shareTitle aria-label:shareTitle">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.600 13.500l6.800 4M15.400 6.500l-6.800 4"/></g></svg>
         </button>
         <button type="button" class="rec" id="rec" aria-pressed="false" aria-label="Record a take" title="Record a take with the microphone (R)" data-i18n-attr="title:recTitle aria-label:recordTake">
@@ -31,7 +31,7 @@
         <label class="open" for="file" title="Open an audio file" aria-label="Open audio file" data-i18n-attr="title:openTitle aria-label:openAria">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="label" data-i18n="openFile">Open audio file…</span>
         </label>
-        <input id="file" type="file" accept="audio/*,video/mp4,video/quicktime,video/webm,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm,.mp4,.m4v,.mov,.prf,application/octet-stream" hidden>
+        <input id="file" type="file" accept="audio/*,video/mp4,video/quicktime,video/webm,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm,.mp4,.m4v,.mov,.1pr,application/octet-stream" hidden>
       </div>
     </header>
 
@@ -105,9 +105,9 @@
 
     </div>
 
-    <section class="panel" aria-label="Loop" data-i18n-attr="aria-label:loop">
+    <section class="panel" id="loopPanel" aria-label="Loop" data-i18n-attr="aria-label:loop">
       <div class="row-head">
-        <span class="lbl"><span class="lt" data-i18n="loopAB">Loop A–B</span> <output id="loopOut">off</output></span>
+        <span class="lbl"><span class="lt" data-i18n="loopAB">Loop A–B</span></span>
       </div>
       <div class="loop-btns">
         <button type="button" id="setA" disabled aria-label="Set loop start (A)" title="Set loop start (A, [)" data-i18n-attr="aria-label:setAAria title:setATitle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M9 12h11M13 8l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="txt" data-i18n="setA">Set A</span></button>
@@ -115,7 +115,7 @@
         <button type="button" class="arm" id="armLoop" hidden disabled aria-pressed="false" aria-label="Select a loop region" title="Select a loop region: tap, then drag on the waveform" data-i18n-attr="aria-label:selectLoopAria title:selectLoopTitle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5v14M8 12h8M8 12l2.500-2.500M8 12l2.500 2.500M16 12l-2.500-2.500M16 12l-2.500 2.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="txt" data-i18n="select">Select</span></button>
         <button type="button" id="clearLoop" disabled aria-label="Clear loop" title="Clear loop" data-i18n-attr="aria-label:clearLoop title:clearLoop"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5l4 4a1.5 1.5 0 0 1 0 2.1L10.700 19.500H6.300l-2.500-2.500a1.500 1.500 0 0 1 0-2.100L13.400 4.500a1.500 1.500 0 0 1 2.100 0zM8 10l6 6M11 19.500h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="txt" data-i18n="clear">Clear</span></button>
         <button type="button" class="toggle" id="loopOn" data-on="true" aria-label="Stop loop" title="Stop loop (L)">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="strike" d="M4 20 20 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="txt">Stop Loop</span>
         </button>
       </div>
@@ -198,7 +198,7 @@
         <p class="hint" id="dlAudioHint"></p>
       </div>
       <div class="intro-opt">
-        <label class="check"><input type="radio" name="dlFormat" value="prf"><span data-i18n="dlPrf">Practice Room file (.prf)</span></label>
+        <label class="check"><input type="radio" name="dlFormat" value="prf"><span data-i18n="dlPrf">One Practice Room file (.1pr)</span></label>
         <p class="hint" data-i18n="dlPrfHint">The audio with its markers, loop, start, beat grid and metronome settings. Open it in the Player.</p>
       </div>
       <div class="confirm-btns">

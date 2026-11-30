@@ -1,4 +1,4 @@
-// Practice Room colour theme, shared by the home page and the three apps.
+// One Practice Room colour theme, shared by the home page and the three apps.
 // Loaded synchronously in <head> (not `defer`), before the stylesheet, so the page never flashes the wrong theme.
 //
 // 'practice-room:theme' in localStorage: 'light' | 'dark', written only when the user clicks the footer button

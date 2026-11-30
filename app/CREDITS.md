@@ -9,7 +9,7 @@ Sharing it with other musicians was a natural consequence, as, in most cases, ou
 
 I do not aim to enrich this application with complex features, but rather to keep it simple and effective.
 
-I created Practice Room with the help of Claude Code. Almost all the code was AI generated, my contribution comes mainly from my personal human experience, manifested as some design ideas. Highest credit goes to all the developers whose code was used to train the AI model.
+I created One Practice Room with the help of Claude Code. Almost all the code was AI generated, my contribution comes mainly from my personal human experience, manifested as some design ideas. Highest credit goes to all the developers whose code was used to train the AI model.
 
 ## Special thanks
 - [BalkanLabOrchestra](https://www.instagram.com/balkanlaborchestra/) and its musicians, motivated the collapse of a long standing idea into a real application.

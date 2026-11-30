@@ -285,13 +285,14 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
   .tune .panel { min-width: 0; }
   .tune .hint { display: none; }
   .app > .controls { width: max(min(100%, 720px), calc(100% - 172px)); }   /* same width as the waveform */
-  .controls > .panel { width: min(100%, 792px); margin-inline: auto; }   /* loop: column width + 10%, centred */
+  .controls > .panel { width: fit-content; min-width: min(100%, 792px); max-width: 100%; margin-inline: auto; }   /* loop: column width + 10%, wider when its labels need it (fr, es), up to the waveform's width; centred */
 }
-/* tablets, portrait or landscape: the loop label sits on the same row as the buttons (saves a row of height); the pause slider takes the row below */
+/* tablets, portrait or landscape: the loop label sits on the same row as the buttons (saves a row of height); the pause slider takes the row below.
+   Selected by id: the aria-label is translated. */
 @media (min-width: 601px) {
-  .controls > .panel[aria-label="Loop"] { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; }
-  .controls > .panel[aria-label="Loop"] .row-head { min-height: 0; }
-  .controls > .panel[aria-label="Loop"] .loop-pause { grid-column: 1 / -1; }
+  #loopPanel { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; }
+  #loopPanel .row-head { min-height: 0; white-space: nowrap; }   /* "Loop A–B" on one line, left of the buttons */
+  #loopPanel .loop-pause { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) {
   .controls { display: flex; flex-direction: column; gap: inherit; }
@@ -391,7 +392,6 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .toggle { padding: 0 14px; }
 .toggle .ico { width: 20px; height: 20px; }
 .toggle[data-on="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
-.toggle[data-on="false"] .strike { display: none; }   /* slash = "stop" */
 
 .wave.panning { cursor: grabbing; }
 

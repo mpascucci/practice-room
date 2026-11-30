@@ -1,4 +1,4 @@
-// Practice Room translations, shared by the home page and the three apps.
+// One Practice Room translations, shared by the home page and the three apps.
 // Each page loads, in this order (all `defer`): ../i18n.js, its own strings.js, its app.js.
 //
 // Language: 'practice-room:lang' in localStorage, written only when the user picks one (footer of the home

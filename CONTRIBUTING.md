@@ -1,10 +1,10 @@
 # Contributing
 
-Thanks for your interest in Practice Room! Bug reports, suggestions and pull requests are welcome. The app is meant to stay simple, so please open an issue to discuss larger features before writing code.
+Thanks for your interest in One Practice Room! Bug reports, suggestions and pull requests are welcome. The app is meant to stay simple, so please open an issue to discuss larger features before writing code.
 
 ## License of contributions
 
-Practice Room is released under the [PolyForm Noncommercial License 1.0.0](LICENSE) and the author also offers separate commercial licenses.
+One Practice Room is released under the [PolyForm Noncommercial License 1.0.0](LICENSE) and the author also offers separate commercial licenses.
 
 By submitting a contribution (pull request, patch or any other code, text or asset), you agree that:
 

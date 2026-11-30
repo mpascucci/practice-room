@@ -1106,7 +1106,7 @@ document.addEventListener('click', async (e) => {
       setTimeout(reject, 1000);
     });
   } catch { /* no service worker (e.g. plain http): keep '?' */ }
-  versionEl.textContent = `Practice Room ${v} (click to hide)`;
+  versionEl.textContent = `One Practice Room ${v} (click to hide)`;
   versionEl.hidden = false;
 });
 
