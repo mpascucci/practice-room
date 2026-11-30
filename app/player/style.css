@@ -504,6 +504,13 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .marker-label { cursor: grab; touch-action: none; }
 .marker-label.dragging { cursor: grabbing; z-index: 1; }
 
+/* Fixed first beat of the beat grid: a "1" disk above its tick, in the tick's colour (set inline) */
+.first-beat {
+  position: absolute; top: 0; transform: translateX(-50%); width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; color: #10141a; font: 700 .72rem system-ui, sans-serif; pointer-events: none;
+}
+.first-beat[hidden] { display: none; }
+
 #markerRemove { color: var(--warn); border-color: var(--danger-line); }
 #markerDialog .confirm-btns { flex-wrap: wrap; }
 #markerOk { background: #e040fb; border-color: #e040fb; color: #1a0620; }

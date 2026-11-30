@@ -826,7 +826,11 @@ for (const [noteSel, octSel] of Object.values(noteSels)) {
     `<option value="${MIN_OCT + i}">${MIN_OCT + i}</option>`).join('');
 }
 renderNoteNames();
-window.addEventListener('storage', (e) => { if (e.key === NOTATION_KEY) renderNoteNames(); });
+window.addEventListener('storage', (e) => {
+  if (e.key === NOTATION_KEY) renderNoteNames();
+  // The player loaded a track with saved metronome settings (tempo, multiplier, measures): take them.
+  if (e.key === STORAGE_KEY && e.newValue) { load(); renderBeats(); syncInputs(); report(); }
+});
 function syncNoteSelects() {
   settingsForm.elements.timbre.value = state.timbre;
   for (const kind of ['normal', 'accent']) {

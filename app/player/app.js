@@ -98,8 +98,29 @@ async function fingerprint(file) {
 
 function trackSnapshot() {
   const num = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
-  const grid = beatGrid && { t0: num(beatGrid.t0), step: Math.round(beatGrid.step * 1e6) / 1e6 };   // tap-tempo beat grid: offset and beat, track seconds
-  return { markers: markers.map((m) => ({ t: num(m.t), name: m.name })), seq: markerSeq, a: num(loopA), b: num(loopB), start: startMark > 0 ? num(startMark) : null, grid };
+  const grid = beatGrid && { t0: num(beatGrid.t0), step: Math.round(beatGrid.step * 1e6) / 1e6, ...(beatGrid.fixed && { fixed: true }) };   // tap-tempo beat grid: offset and beat, track seconds; fixed: t0 is the fixed first beat
+  return { markers: markers.map((m) => ({ t: num(m.t), name: m.name })), seq: markerSeq, a: num(loopA), b: num(loopB), start: startMark > 0 ? num(startMark) : null, grid, metro: metroTune() };
+}
+// The metronome settings of the tune (tempo, multiplier, measures and their lengths; not its sound), saved with the
+// track and given back to the metronome when the same track is loaded again. Read from / written to the metronome's
+// own saved settings (same origin): the metronome reloads them on the storage event.
+const METRO_KEY = 'metronome:v2';
+function metroTune() {
+  try {
+    const s = JSON.parse(localStorage.getItem(METRO_KEY));
+    if (!Number.isFinite(s?.bpm) || !Array.isArray(s.measures) || !s.measures.length) return null;
+    return { bpm: s.bpm, mult: s.mult ?? 1, measures: s.measures, lens: s.lens };
+  } catch { return null; }
+}
+function setMetroTune(m) {
+  if (!Number.isFinite(m?.bpm) || !Array.isArray(m.measures) || !m.measures.length) return;
+  try {
+    const s = JSON.parse(localStorage.getItem(METRO_KEY)) || {};
+    localStorage.setItem(METRO_KEY, JSON.stringify({ ...s, bpm: m.bpm, mult: m.mult ?? 1, measures: m.measures, lens: m.lens }));
+  } catch { return; }
+  metroCfg = null;   // no storage event in this page for its own write
+  trackBeat = 0;
+  renderMetroBpm();
 }
 // Called every second, when the page is hidden and before the track is replaced: writes only if something changed.
 function persistTrack() {
@@ -128,7 +149,8 @@ function syncTrack() {
     markerKey = '';
     if (ok(r.a) && ok(r.b) && r.b > r.a) { loopA = r.a; loopB = r.b; }
     if (ok(r.start) && r.start > 0) seekTo(r.start, true);
-    if (Number.isFinite(r.grid?.t0) && Number.isFinite(r.grid?.step) && r.grid.step >= 0.05 && r.grid.step <= 5) beatGrid = { t0: r.grid.t0, step: r.grid.step };
+    if (Number.isFinite(r.grid?.t0) && Number.isFinite(r.grid?.step) && r.grid.step >= 0.05 && r.grid.step <= 5) beatGrid = { t0: r.grid.t0, step: r.grid.step, fixed: r.grid.fixed === true };
+    if (r.metro) setMetroTune(r.metro);
     r.used = Date.now();   // opening a file counts as using it
     writeFiles(files);
     renderLoop();
@@ -633,6 +655,23 @@ function drawWave() {
     }
   }
 
+  // fixed first beat: a dashed line across the whole waveform in its tick colour, shown even with the metronome
+  // toggle off (the "1" disk above it too, see placeFirstBeat)
+  if (beatGrid?.fixed && d) {
+    const x = Math.round(xOf(beatGrid.t0)) + 0.25;
+    if (x >= -2 && x <= w + 2) {
+      g.save();
+      g.setLineDash([5, 4]);
+      g.strokeStyle = BEAT_COLORS[metroSettings().states[0]];
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, h);
+      g.stroke();
+      g.restore();
+    }
+  }
+
   // markers
   if (markers.length && d) {
     g.save();
@@ -659,6 +698,7 @@ function drawWave() {
     }
   }
   renderMarkerLabels(w);
+  placeFirstBeat(d);
   renderProgress();
 }
 // Full-track progress bar: visible window (zoom) + playback position
@@ -853,7 +893,19 @@ function countdown(sec) {
   show();
 }
 function countdownStop() { clearTimeout(countdownTimer); countdownTimer = 0; el.play.classList.remove('counting'); }
-function resume() { loopWaitTimer = 0; countIn = 0; if (playing) audio.play().catch(() => stop()); }
+function resume() {
+  const afterCountIn = countIn;
+  loopWaitTimer = 0;
+  countIn = 0;
+  if (!playing) return;
+  if (afterCountIn && metroLink && beatGrid?.fixed) {   // the count-in stopped on its own: the metronome goes on on the grid
+    metroOwned = false;
+    metroOnGrid('restart', audio.currentTime, performance.timeOrigin + performance.now() + RESTART_LEAD_MS);
+    loopWaitTimer = setTimeout(resume, RESTART_LEAD_MS);
+    return;
+  }
+  audio.play().catch(() => stop());
+}
 
 // At B: back to the start of the next pass (A, or before A with a rewind intro), then the loop pause, then the
 // metronome count-in if that is the intro. A linked metronome (no Metronome intro) restarts from beat 1 together
@@ -1005,11 +1057,11 @@ function beginCountIn() {
   countIn = 1;
   countInStart = performance.timeOrigin + performance.now();
   metroOwned = true;
-  toShell('countin', { keep: metroLink });
+  toShell('countin', { keep: metroLink && !beatGrid?.fixed });   // fixed first beat: it restarts on the grid after (resume)
   metroT0 = loopA;   // kept on after the count-in: beat 1 again on A
   // Linked: the metronome plays on from the count-in, so the beat grid becomes the count-in's: beat 1 on A, at the
   // metronome tempo (its ticks before A are then exactly the count-in ticks, drawn only once, see drawWave).
-  if (metroLink && audio.duration) beatGrid = { t0: loopA, step: metroSettings().beat * (audio.playbackRate || 1) };
+  if (metroLink && audio.duration && !beatGrid?.fixed) beatGrid = { t0: loopA, step: metroSettings().beat * (audio.playbackRate || 1) };
   loopWaitTimer = setTimeout(resume, EMBEDDED ? 1000 : 0);   // standalone page, or no answer: just play
 }
 function countInEnd(at) {   // at: epoch ms (performance.timeOrigin based, comparable across frames)
@@ -1043,7 +1095,7 @@ el.metroLink.hidden = !EMBEDDED_PAGE;
 function setLink(on) {
   // Switched on with the A-B loop on and the Metronome intro: a new grid from the metronome, beat 1 on A (where the
   // count-in leads to), replacing any other.
-  if (on && !metroLink && introActive() && state.introMode === 'metronome' && loaded && audio.duration) beatGrid = { t0: loopA, step: metroSettings().beat * (audio.playbackRate || 1) };
+  if (on && !metroLink && introActive() && state.introMode === 'metronome' && loaded && audio.duration && !beatGrid?.fixed) beatGrid = { t0: loopA, step: metroSettings().beat * (audio.playbackRate || 1) };
   metroLink = on;
   if (on) ensureGrid();
   el.metroLink.setAttribute('aria-pressed', on);
@@ -1074,8 +1126,13 @@ function endTaps() {
       // seconds, so at the current speed) apart, over the whole track. The metronome starts k beats after the last
       // tap, so on tick k - 1, with that tick's beat.
       const r = audio.playbackRate || 1, nowE = performance.timeOrigin + performance.now();
-      beatGrid = { t0: playPos() + (performance.timeOrigin + linkTaps.at(-1) + beatMs - nowE) / 1000 * r, step: beatMs / 1000 * r };
-      toShell('play', { at, beat: gridBeat(k - 1) });
+      if (beatGrid?.fixed) {   // fixed first beat: the taps give the tempo only
+        beatGrid.step = beatMs / 1000 * r;
+        metroOnGrid('play', playPos(), nowE);
+      } else {
+        beatGrid = { t0: playPos() + (performance.timeOrigin + linkTaps.at(-1) + beatMs - nowE) / 1000 * r, step: beatMs / 1000 * r };
+        toShell('play', { at, beat: gridBeat(k - 1) });
+      }
       drawWave();
     }
   }
@@ -1770,6 +1827,31 @@ function gridDragEnd(s) {
   if (beatGrid.step !== s.stepStart) toShell('tempo', { bpm: 60 / metroSettings().beat * s.stepStart / beatGrid.step });   // metronome bpm / scale (scale = distance of the two ticks after / before)
   if (playing && metroLink && !loopWaitTimer && !tapMuted) metroOnGrid('restart', playPos(), performance.timeOrigin + performance.now());
 }
+// Fixed first beat: a double click / double tap (DBL_MS) on a beat tick makes it beat 1 of the tune: the grid
+// is renumbered from it (t0 = that tick, beatGrid.fixed). Then it is always the reference: grid resets (metronome
+// toggle on with the Metronome intro, count-in) keep it, taps change the tempo only, tempo drags stretch around it,
+// and a plain drag moves it with the grid. A double click / tap on it again clears it (the grid stays as it is). Shown with
+// a "1" disk above the waveform, in its tick colour (placeFirstBeat).
+const DBL_MS = 400;
+let lastGridTap = null;   // {at, n}: the last plain click / tap on the ticks, to catch the second one
+function toggleFirstBeat(n) {
+  if (beatGrid.fixed && n === 0) beatGrid.fixed = false;
+  else beatGrid = { t0: beatGrid.t0 + n * beatGrid.step, step: beatGrid.step, fixed: true };
+  gridDragN = null;
+  navigator.vibrate?.(15);
+  if (playing && metroLink && !loopWaitTimer && !tapMuted) metroOnGrid('restart', playPos(), performance.timeOrigin + performance.now());   // beats renumbered
+  drawWave();
+}
+let firstBeatEl = null;
+function placeFirstBeat(d) {
+  if (!firstBeatEl) { firstBeatEl = document.createElement('div'); firstBeatEl.className = 'first-beat'; firstBeatEl.textContent = '1'; firstBeatEl.setAttribute('aria-hidden', 'true'); }
+  if (!firstBeatEl.isConnected) el.markerStrip.append(firstBeatEl);   // the strip is rebuilt with the marker labels
+  const f = beatGrid?.fixed && d ? (beatGrid.t0 / d - viewStart) / viewSpan : -1;
+  firstBeatEl.hidden = f < -0.01 || f > 1.01;
+  if (firstBeatEl.hidden) return;
+  firstBeatEl.style.left = `${f * 100}%`;
+  firstBeatEl.style.background = BEAT_COLORS[metroSettings().states[0]];
+}
 function setLoopLimits(a, b) {
   const aMoved = loopA !== a;
   loopA = a;
@@ -1792,6 +1874,7 @@ function seekAtX(clientX) {
     if (dist < best) { best = dist; t = tt; }
   };
   for (const m of markers) near(m.t);
+  if (beatGrid?.fixed) near(beatGrid.t0);   // the fixed first beat is magnetic too, with or without the metronome toggle
   if (beatGrid && metroLink) {
     const { t0, step } = beatGrid, { lens } = metroSettings(), firsts = new Set();
     for (let i = 0, k = 0; i < lens.length; k += lens[i++]) firsts.add(k);
@@ -1854,7 +1937,13 @@ box.addEventListener('pointerdown', (e) => {
     const grid = !hit && !armLoop && hitGrid(e.clientY);
     const mode = hit ? hit.type : grid ? (e.shiftKey ? 'gridTempo' : 'grid') : e.pointerType === 'touch' ? (armLoop ? 'loop' : 'scrub') : (e.shiftKey ? 'loop' : 'pan');
     sel = { x0: e.clientX, t0: timeAtX(e.clientX), active: false, mode, which: hit?.which, start: viewStart };
-    if (grid) { [gridDragN, sel.pivotN] = gridGrab(e.clientX); gridDragBase(sel, e.clientX); sel.stepStart = beatGrid.step; }
+    if (grid) {
+      [gridDragN, sel.pivotN] = gridGrab(e.clientX);
+      if (beatGrid.fixed) sel.pivotN = 0;   // a tempo drag stretches around the fixed first beat
+      gridDragBase(sel, e.clientX);
+      sel.stepStart = beatGrid.step;
+      sel.n = gridDragN;
+    }
     if (hit || grid) box.classList.add('dragging-limit');
   } else if (ptrs.size === 2) {
     if (sel?.mode === 'grid' && e.pointerType === 'touch' && hitGrid(e.clientY)) startTouchTempo(e);
@@ -1865,7 +1954,7 @@ box.addEventListener('pointerdown', (e) => {
 // second finger, also put down on the strip, drags another tick; the held tick stays put and the ticks stretch around
 // it so the dragged one follows the second finger. Any other two-finger gesture is a pinch.
 function startTouchTempo(e) {
-  const pivotN = gridDragN;   // the first finger's tick
+  const pivotN = beatGrid.fixed ? 0 : gridDragN;   // the first finger's tick (the fixed first beat if any)
   let [n] = gridGrab(e.clientX);
   if (n === pivotN) n += timeAtX(e.clientX) >= beatGrid.t0 + pivotN * beatGrid.step ? 1 : -1;   // not the held tick itself
   if (!sel.active) beatGrid.t0 = sel.g0;   // the first finger's few px before the second one: undo
@@ -1877,6 +1966,7 @@ function startTouchTempo(e) {
 // Grid drag to pointer x: 'grid' moves the ticks, 'gridTempo' stretches them around the pivot tick (k = new / old
 // distance of the grabbed tick to the pivot) so that the grabbed tick follows the pointer.
 function gridDragTo(x) {
+  if (sel.mode === 'gridTempo' && sel.tg === sel.pivot) return;   // grabbed the pivot itself (the fixed first beat): nothing to stretch
   const dt = (x - sel.gx) / box.getBoundingClientRect().width * viewSpan * audio.duration;
   if (sel.mode === 'grid') beatGrid.t0 = sel.g0 + dt;
   else {
@@ -1892,7 +1982,7 @@ box.addEventListener('pointermove', (e) => {
   if (pinch && ptrs.size >= 2) applyPinch();
   else if (sel?.tempoId != null) { if (e.pointerId === sel.tempoId) gridDragTo(e.clientX); }   // two-finger tempo drag: only the second finger moves the ticks
   else if (sel && ptrs.size === 1 && !gestureHadPinch) {
-    if (!sel.active && Math.abs(e.clientX - sel.x0) > (['limit', 'grid', 'gridTempo'].includes(sel.mode) ? 2 : DRAG_PX)) {
+    if (!sel.active && Math.abs(e.clientX - sel.x0) > (['limit', 'grid', 'gridTempo'].includes(sel.mode) && e.pointerType !== 'touch' ? 2 : DRAG_PX)) {
       sel.active = true;
       if (sel.mode === 'pan') box.classList.add('panning');
     }
@@ -1936,7 +2026,11 @@ function endPointer(e) {
   if (s && s.mode === 'limit' && e.type === 'pointerup') {
     if (dragRange) setLoopLimits(dragRange[0], dragRange[1]);   // a plain click on a limit bar changes nothing
   } else if (s && (s.mode === 'grid' || s.mode === 'gridTempo') && s.active) gridDragEnd(s);
-  else if (s && e.type === 'pointerup' && !gestureHadPinch) {
+  else if (s && s.mode === 'grid' && e.type === 'pointerup' && !gestureHadPinch) {   // a click / tap on the ticks: start mark; the second of a double one on the same tick: first beat
+    const now = performance.now();
+    if (lastGridTap && now - lastGridTap.at < DBL_MS && lastGridTap.n === s.n) { lastGridTap = null; toggleFirstBeat(s.n); }
+    else { lastGridTap = { at: now, n: s.n }; seekAtX(e.clientX); }
+  } else if (s && e.type === 'pointerup' && !gestureHadPinch) {
     const t = timeAtX(e.clientX), lo = Math.min(s.t0, t), hi = Math.max(s.t0, t);
     if (s.mode === 'loop' && s.active) {
       if (hi - lo >= MIN_LOOP) setLoopRegion(lo, hi);   // drag: loop region
@@ -1987,7 +2081,7 @@ box.addEventListener('wheel', (e) => {
   viewStart = anchor - (e.clientX - r.left) / r.width * viewSpan;
   afterZoom();
 }, { passive: false });
-box.addEventListener('dblclick', resetView);
+box.addEventListener('dblclick', (e) => { if (!hitGrid(e.clientY)) resetView(); });   // on the ticks it sets the first beat (endPointer)
 el.zoomReset.addEventListener('click', resetView);
 
 el.seek.addEventListener('input', () => {
