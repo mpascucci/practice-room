@@ -29,6 +29,7 @@ let url = null;
 let loaded = false;
 let playing = false;
 let loopA = null, loopB = null;
+const LOOP_Y = 0.75;   // height of the A-B line and of the loop handles on the waveform, as a fraction from the top (1/4 from the bottom)
 let startMark = null;   // seconds: where the next play starts (set by clicking the waveform)
 let timer = 0;
 let loadToken = 0;
@@ -686,10 +687,12 @@ function drawWave() {
   }
 
   // Loop marks, above the bookmarks and the fixed first beat (the shaded loop region stays under the waveform).
-  // Handles: rounded segments 4 px thick (4x the A-B line) centred at mid height, in the colour of the A / B bars:
+  // Handles: rounded segments 4 px thick (4x the A-B line), in the colour of the A / B bars (the horizontal one at the
+  // A-B line's height ly, LOOP_Y; the vertical ones at mid height):
   // a horizontal one in the middle of the A-B line (up to 24 px, half the loop width when it is narrow) and a vertical
   // one along each bar (24 px).
   const handleLen = la != null && lb != null && d ? Math.min(24, (xOf(lb) - xOf(la)) / 2) : 24;
+  const ly = h * LOOP_Y;
   const drawHandle = (x, len, vertical = false) => {
     if (x < -len || x > w + len) return;
     g.save();
@@ -697,13 +700,13 @@ function drawWave() {
     g.lineWidth = 4;
     g.lineCap = 'round';
     g.beginPath();
-    if (vertical) { g.moveTo(x, mid - len / 2); g.lineTo(x, mid + len / 2); }
-    else { g.moveTo(x - len / 2, mid); g.lineTo(x + len / 2, mid); }
+    if (vertical) { g.moveTo(x, mid - len / 2); g.lineTo(x, mid + len / 2); }   // bar handles: at mid height
+    else { g.moveTo(x - len / 2, ly); g.lineTo(x + len / 2, ly); }
     g.stroke();
     g.restore();
   };
 
-  // A-B line: a dashed horizontal line on the waveform's centre from A to B, same colour as the bars (both limits set).
+  // A-B line: a dashed horizontal line at 1/4 of the waveform's height from the bottom (LOOP_Y), from A to B, same colour as the bars (both limits set).
   // The dashes start on A (not on the view's edge), so they move with the loop instead of crawling while panning.
   if (la != null && lb != null && d) {
     const xa = Math.max(-8, xOf(la)), xb = Math.min(w, xOf(lb));
@@ -715,8 +718,8 @@ function drawWave() {
       g.setLineDash([4, 4]);
       g.lineDashOffset = xa - xOf(la);   // dash phase as if drawn from A
       g.beginPath();
-      g.moveTo(xa, mid);
-      g.lineTo(xb, mid);
+      g.moveTo(xa, ly);
+      g.lineTo(xb, ly);
       g.stroke();
       g.restore();
     }
@@ -1993,12 +1996,12 @@ function hitBarHandle(clientX, clientY) {
   }
   return best;
 }
-// The A-B line (horizontal, on the waveform's centre, between the bars): dragging it moves A and B together, keeping
+// The A-B line (horizontal, 1/4 of the height from the bottom, between the bars): dragging it moves A and B together, keeping
 // the loop length (mouse and touch; previewed in dragRange and applied on release, like a limit bar).
 function hitLoopLine(clientX, clientY, tol) {
   if (!loaded || !audio.duration || loopA == null || loopB == null) return false;
   const r = box.getBoundingClientRect();
-  return Math.abs(clientY - (r.top + r.height / 2)) <= tol && clientX > xOfTime(loopA) && clientX < xOfTime(loopB);
+  return Math.abs(clientY - (r.top + r.height * LOOP_Y)) <= tol && clientX > xOfTime(loopA) && clientX < xOfTime(loopB);
 }
 // Beat ticks (tap-tempo grid, shown while the metronome link is on): the strip along the bottom edge of the waveform
 // can be dragged left / right to move the whole grid (its offset t0), with a mouse or a finger. Shift+drag changes
