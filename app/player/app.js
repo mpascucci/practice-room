@@ -350,6 +350,7 @@ let markerDrag = null; // {index, t} while a marker is being dragged with the mo
 let markerEditing = null;   // index of the marker being renamed / removed, or null when adding a new one
 const shownMarkers = () => markers.map((m, i) => (markerDrag && markerDrag.index === i ? markerDrag.t : m.t));
 const clearMarkers = () => { markers = []; markerSeq = 1; beatGrid = null; };   // the tap-tempo beat grid belongs to the track too
+const TICK_H1 = 16 * 1.3, TICK_H = 8 * 1.3, TICK_W = 3 * 0.7;   // metronome ticks (px): height on the first beat of a measure, on the other beats; width
 const BEAT_COLORS = { silent: '#8a8a8a', normal: '#6aa8ff', accent: '#ffb020' };   // the metronome's lit disk colours
 let beatGrid = null;
 let gridDragN = null;   // index of the beat tick being dragged (drawn as a dashed line across the waveform), or null   // {t0, step} in track seconds, set by the metronome button's tap tempo; drawn as ticks on the waveform axis
@@ -595,8 +596,8 @@ function drawWave() {
         const i = gridBeat(n), first = firsts.has(i);   // beat 1 on tick 0 (the first beat after the last tap)
         if (!first && !allBeats) continue;
         g.fillStyle = BEAT_COLORS[states[i]];
-        const th = first ? 16 : 8;
-        g.fillRect(Math.round(xOf(t)) - 0.5, h - th, 1.5, th);
+        const th = first ? TICK_H1 : TICK_H;
+        g.fillRect(Math.round(xOf(t)) - TICK_W / 2, h - th, TICK_W, th);
       }
     }
     if (gridDragN != null) {   // the tick being dragged: a dashed line up to the top edge, in its beat colour
@@ -623,11 +624,11 @@ function drawWave() {
     for (let k = 0; k < states.length; k++) {
       const t = loopA - (states.length - k) * stepT;
       if (t < 0) continue;
-      const x = Math.round(xOf(t)) - 0.5;
+      const x = Math.round(xOf(t));
       if (x < -2 || x > w + 2) continue;
-      const th = k === cur ? h : firsts.has(k) ? 16 : 8;
+      const th = k === cur ? h : firsts.has(k) ? TICK_H1 : TICK_H;
       g.fillStyle = BEAT_COLORS[states[k]];
-      g.fillRect(k === cur ? x - 0.75 : x, h - th, k === cur ? 3 : 1.5, th);   // the beat being played: twice as thick, same centre
+      g.fillRect(k === cur ? x - TICK_W : x - TICK_W / 2, h - th, k === cur ? 2 * TICK_W : TICK_W, th);   // the beat being played: twice as thick, same centre
     }
   }
 
@@ -1034,7 +1035,15 @@ const LINK_TAP_MS = 1000, LINK_TAP_MAX = 9, TAP_MIN = 3;   // 9 taps = 8 interva
 let metroLink = false, linkTaps = [], tapCount = 0, linkTapTimer = 0, tapMuted = false, tapBpm = 0, linkBefore = false;
 const EMBEDDED_PAGE = window.parent !== window;
 el.metroLink.hidden = !EMBEDDED_PAGE;
-function setLink(on) { metroLink = on; el.metroLink.setAttribute('aria-pressed', on); drawWave(); }   // redraw: the beat ticks follow it
+function setLink(on) { metroLink = on; if (on) ensureGrid(); el.metroLink.setAttribute('aria-pressed', on); drawWave(); }   // redraw: the beat ticks follow it
+// No beat grid yet when the link is on (switched on, or a track played with it on): make one from the metronome's
+// current tempo (bpm x multiplier) and measures, beat 1 on the playback start position (the start mark). Saved
+// with the track like a tapped one; taps replace it.
+function ensureGrid() {
+  const d = audio.duration || 0;
+  if (beatGrid || !loaded || !d) return;
+  beatGrid = { t0: startMark ?? audio.currentTime, step: metroSettings().beat * (audio.playbackRate || 1) };
+}
 function endTaps() {
   clearTimeout(linkTapTimer);
   el.metroLink.classList.remove('swing', 'tapping');
@@ -1103,6 +1112,7 @@ async function start() {
   ppCT = audio.currentTime; ppRunning = false;   // wait for the audio to really move before extrapolating
   playing = true;
   timer = setInterval(tick, 40);
+  if (metroLink) ensureGrid();
   if (countFirst) beginCountIn();
   else if (metroLink) {   // linked: on the beat grid if any (the audio is playing from playPos() now)
     if (beatGrid) metroOnGrid('play', playPos(), performance.timeOrigin + performance.now());
