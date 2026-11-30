@@ -361,6 +361,9 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 #metroLink { flex-direction: column-reverse; gap: 4px; }   /* the tempo above the icon */
 #metroLink .ico { width: 26px; height: 26px; margin: -3px; }   /* 30% bigger than the other transport icons; the margin keeps the button size */
 #metroLink .bpm { font: 600 9px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; opacity: .8; }   /* the metronome tempo, above the icon */
+#metroLink .icons { display: flex; align-items: center; }
+#metroLink .ico.tap { display: none; }   /* while playing, clicks are taps: a hand left of the metronome */
+#metroLink.live .ico.tap { display: inline; }
 #metroLink .needle-l, #metroLink.swing .needle-r { display: none; }   /* tap tempo: the needle swings on each tap */
 #metroLink.swing .needle-l { display: inline; }
 /* tap tempo: each tap shows the button on, then it fades back to off in 1 s (LINK_TAP_MS); restarted by every tap */
