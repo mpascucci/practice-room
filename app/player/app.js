@@ -582,6 +582,13 @@ function drawWave() {
     g.fillRect(0, mid - 1, w, 2);
   }
 
+  // A-B line: a horizontal line on the waveform's centre from A to B, same colour as the bars (both limits set)
+  if (la != null && lb != null && d) {
+    const xa = Math.max(0, xOf(la)), xb = Math.min(w, xOf(lb));
+    g.fillStyle = live ? colors.text : '#6f7c78';
+    if (xb > xa) g.fillRect(xa, mid - 0.5, xb - xa, 1);
+  }
+
   // A / B bars (only when inside the view)
   g.font = '700 11px system-ui, sans-serif';
   g.textBaseline = 'top';
@@ -1874,7 +1881,7 @@ let pinch = null, gestureHadPinch = false;
 let sel = null;          // drag in progress: {x0, t0, active, mode, start}  mode: 'loop' (select a region), 'scrub' (touch: move the start mark) or 'pan' (mouse: translate the view)
 let armLoop = false;     // touch devices: the Select button is on, so the next drag selects a loop region
 let dragRange = null;    // [lo, hi] seconds while dragging out a loop region (preview only, applied on release)
-const MIN_LOOP = 0.2, DRAG_PX = 6, LIMIT_PX = 6, SNAP_PX = 10;
+const MIN_LOOP = 0.2, DRAG_PX = 6, LIMIT_PX = 6, LINE_TOUCH_PX = 12, SNAP_PX = 10;
 
 function timeAtX(clientX) {
   const r = box.getBoundingClientRect();
@@ -1897,6 +1904,13 @@ function hitBar(clientX) {
   if (loopA != null) consider({ type: 'limit', which: 'A' }, loopA);
   if (loopB != null) consider({ type: 'limit', which: 'B' }, loopB);
   return best;
+}
+// The A-B line (horizontal, on the waveform's centre, between the bars): dragging it moves A and B together, keeping
+// the loop length (mouse and touch; previewed in dragRange and applied on release, like a limit bar).
+function hitLoopLine(clientX, clientY, tol) {
+  if (!loaded || !audio.duration || loopA == null || loopB == null) return false;
+  const r = box.getBoundingClientRect();
+  return Math.abs(clientY - (r.top + r.height / 2)) <= tol && clientX > xOfTime(loopA) && clientX < xOfTime(loopB);
 }
 // Beat ticks (tap-tempo grid, shown while the metronome link is on): the strip along the bottom edge of the waveform
 // can be dragged left / right to move the whole grid (its offset t0), with a mouse or a finger. Shift+drag changes
@@ -2054,8 +2068,9 @@ box.addEventListener('pointerdown', (e) => {
     // The beat-tick strip at the bottom (grid shown): drag = move the beat grid, Shift+drag = change the tempo (touch:
     // hold a tick with one finger and drag another one with a second finger, see startTouchTempo).
     const hit = e.pointerType !== 'touch' ? hitBar(e.clientX) : null;
-    const grid = !hit && !armLoop && hitGrid(e.clientY);
-    const mode = hit ? hit.type : grid ? (e.shiftKey ? 'gridTempo' : 'grid') : e.pointerType === 'touch' ? (armLoop ? 'loop' : 'scrub') : (e.shiftKey ? 'loop' : 'pan');
+    const line = !hit && !armLoop && hitLoopLine(e.clientX, e.clientY, e.pointerType === 'touch' ? LINE_TOUCH_PX : LIMIT_PX);
+    const grid = !hit && !line && !armLoop && hitGrid(e.clientY);
+    const mode = hit ? hit.type : line ? 'loopMove' : grid ? (e.shiftKey ? 'gridTempo' : 'grid') : e.pointerType === 'touch' ? (armLoop ? 'loop' : 'scrub') : (e.shiftKey ? 'loop' : 'pan');
     sel = { x0: e.clientX, t0: timeAtX(e.clientX), active: false, mode, which: hit?.which, start: viewStart };
     if (grid) {
       [gridDragN, sel.pivotN] = gridGrab(e.clientX);
@@ -2065,6 +2080,7 @@ box.addEventListener('pointerdown', (e) => {
       sel.n = gridDragN;
     }
     if (hit || grid) box.classList.add('dragging-limit');
+    if (line) box.classList.add('dragging-line');
   } else if (ptrs.size === 2) {
     if (sel?.mode === 'grid' && e.pointerType === 'touch' && hitGrid(e.clientY)) startTouchTempo(e);
     else startPinch();
@@ -2102,18 +2118,29 @@ box.addEventListener('pointermove', (e) => {
   if (pinch && ptrs.size >= 2) applyPinch();
   else if (sel?.tempoId != null) { if (e.pointerId === sel.tempoId) gridDragTo(e.clientX); }   // two-finger tempo drag: only the second finger moves the ticks
   else if (sel && ptrs.size === 1 && !gestureHadPinch) {
-    if (!sel.active && Math.abs(e.clientX - sel.x0) > (['limit', 'grid', 'gridTempo'].includes(sel.mode) && e.pointerType !== 'touch' ? 2 : DRAG_PX)) {
+    if (!sel.active && Math.abs(e.clientX - sel.x0) > (['limit', 'loopMove', 'grid', 'gridTempo'].includes(sel.mode) && e.pointerType !== 'touch' ? 2 : DRAG_PX)) {
       sel.active = true;
       if (sel.mode === 'pan') box.classList.add('panning');
     }
     if (sel.active && sel.mode === 'limit') {
       const t = timeAtX(e.clientX), d = audio.duration;
-      let a = loopA, b = loopB;
-      if (sel.which === 'A') a = Math.min(t, b != null ? b - MIN_LOOP : d);
-      else b = Math.max(t, (a ?? 0) + MIN_LOOP);
+      // The dragged bar can cross the other one: A and B then swap (the range is always [lo, hi], at least MIN_LOOP).
+      const other = sel.which === 'A' ? loopB : (loopA ?? 0);
+      let a, b;
+      if (other == null) { a = Math.min(t, d); b = null; }   // A alone (no B yet): just move it
+      else {
+        a = Math.min(t, other); b = Math.max(t, other);
+        if (b - a < MIN_LOOP) { if (t >= other) b = other + MIN_LOOP; else a = other - MIN_LOOP; }
+      }
       a = Math.max(0, a);
       if (b != null) b = Math.min(d, b);
       dragRange = [a, b];
+      drawWave();
+    } else if (sel.active && sel.mode === 'loopMove') {
+      const d = audio.duration, len = loopB - loopA;
+      const dt = (e.clientX - sel.x0) / box.getBoundingClientRect().width * viewSpan * d;
+      const a = Math.min(d - len, Math.max(0, loopA + dt));   // the whole loop stays inside the track
+      dragRange = [a, a + len];
       drawWave();
     } else if (sel.active && (sel.mode === 'grid' || sel.mode === 'gridTempo')) {
       const mode = e.shiftKey ? 'gridTempo' : 'grid';   // Shift is read live: pressing / releasing it switches mid-drag
@@ -2143,8 +2170,10 @@ function endPointer(e) {
     drawWave();
   }
   if (ptrs.size > 0) return;   // other fingers still down
-  if (s && s.mode === 'limit' && e.type === 'pointerup') {
-    if (dragRange) setLoopLimits(dragRange[0], dragRange[1]);   // a plain click on a limit bar changes nothing
+  if (s && (s.mode === 'limit' || s.mode === 'loopMove') && e.type === 'pointerup') {
+    if (dragRange) setLoopLimits(dragRange[0], dragRange[1]);
+    else if (s.mode === 'limit') { const t = s.which === 'A' ? loopA : loopB; if (t != null) seekTo(t, true); }   // a plain click on a limit bar: start mark exactly on it
+    else if (!gestureHadPinch) seekAtX(e.clientX);   // a plain click / tap on the A-B line: like anywhere else on the wave
   } else if (s && (s.mode === 'grid' || s.mode === 'gridTempo') && s.active) gridDragEnd(s);
   else if (s && s.mode === 'grid' && e.type === 'pointerup' && !gestureHadPinch) {   // a click / tap on the ticks: start mark; the second of a double one on the same tick: first beat
     const now = performance.now();
@@ -2160,7 +2189,7 @@ function endPointer(e) {
   }
   sel = dragRange = null;
   gridDragN = null;
-  box.classList.remove('panning', 'dragging-limit');
+  box.classList.remove('panning', 'dragging-limit', 'dragging-line');
   interacting = false;
   drawWave();
 }
@@ -2173,9 +2202,11 @@ box.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch') return;
   const overGrid = !armLoop && hitGrid(e.clientY);
   setShiftCursor(e.shiftKey && !overGrid);
-  if (!sel) box.classList.toggle('over-limit', !!hitBar(e.clientX) || overGrid);   // resize cursor over a loop limit bar or the beat ticks (Shift: tempo)
+  const overBar = !!hitBar(e.clientX);
+  if (!sel) box.classList.toggle('over-limit', overBar || overGrid);   // resize cursor over a loop limit bar or the beat ticks (Shift: tempo)
+  if (!sel) box.classList.toggle('over-line', !overBar && !armLoop && hitLoopLine(e.clientX, e.clientY, LIMIT_PX));   // move cursor over the A-B line
 });
-box.addEventListener('pointerleave', () => box.classList.remove('over-limit'));   // stays right even if the key event went elsewhere
+box.addEventListener('pointerleave', () => box.classList.remove('over-limit', 'over-line'));   // stays right even if the key event went elsewhere
 // The Select button only makes sense with a touch screen.
 el.armLoop.hidden = !matchMedia('(any-pointer: coarse)').matches;
 el.armLoop.addEventListener('click', () => setArm(!armLoop));

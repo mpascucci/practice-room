@@ -478,6 +478,9 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 
 /* Hovering or dragging a loop limit bar (mouse) */
 .wave.over-limit, .wave.dragging-limit { cursor: ew-resize; }
+/* Hovering or dragging the A-B line (moves the whole loop) */
+.wave.over-line { cursor: grab; }
+.wave.dragging-line { cursor: grabbing; }
 
 /* Markers: labels sit in a strip above the waveform (outside it); the dashed lines are drawn on the canvas */
 .marker-strip { position: relative; height: 22px; flex: none; }
