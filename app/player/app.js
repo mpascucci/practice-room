@@ -2155,11 +2155,60 @@ function fillInfo() {
   const fine = matchMedia('(any-pointer: fine)').matches, coarse = matchMedia('(any-pointer: coarse)').matches;
   const both = fine === coarse;
   for (const dd of el.infoDialog.querySelectorAll('dd')) {
-    dd.textContent = [(fine || both) && dd.dataset.mouse, (coarse || both) && dd.dataset.touch].filter(Boolean).join(' / ');
-    dd.hidden = dd.previousElementSibling.hidden = !dd.textContent;   // rows that don't apply to this device
+    const text = [(fine || both) && dd.dataset.mouse, (coarse || both) && dd.dataset.touch].filter(Boolean).join(' / ');
+    // {select}: the icon of the Select button, inline in the text
+    dd.replaceChildren(...text.split('{select}').flatMap((part, i) => {
+      if (!i) return [part];
+      const ico = el.armLoop.querySelector('svg').cloneNode(true);
+      ico.classList.add('inline-ico');
+      return [ico, part];
+    }));
+    dd.hidden = dd.previousElementSibling.hidden = !text;   // rows that don't apply to this device
   }
 }
-el.infoBtn.addEventListener('click', () => { fillInfo(); el.infoDialog.showModal(); el.infoClose.focus(); });
+// The (i) button blinks blue until the help has been opened in its current version (remembered in this browser), and
+// then the rows that are new or changed since the last opening are shown in blue (that time only). Each row (dt + dd,
+// named by its label's i18n key) has a hash of its text: the label and both mouse / touch texts, in the current
+// language (not the dd text fillInfo writes). Kept per language: { lang: { key: hash } }; a language with nothing
+// stored yet, when another one has been seen, takes the current rows as seen (a language switch alone is not an edit).
+const INFO_SEEN_KEY = 'player:infoSeen';
+function infoRows() {   // { key: [dt, dd, hash] }
+  const rows = {};
+  for (const dt of el.infoDialog.querySelectorAll('dt')) {
+    const dd = dt.nextElementSibling, s = `${dt.textContent}|${dd.dataset.mouse ?? ''}|${dd.dataset.touch ?? ''}`;
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0;
+    rows[dt.dataset.i18n || dt.textContent] = [dt, dd, (h >>> 0).toString(36)];
+  }
+  return rows;
+}
+function infoSeen() {
+  try { const v = JSON.parse(localStorage.getItem(INFO_SEEN_KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+const infoLang = () => document.documentElement.lang || 'en';
+function infoChanged() {   // keys of the rows new or changed since the help was last opened in this language
+  const seen = infoSeen()[infoLang()];
+  const old = seen && typeof seen === 'object' ? seen : {};   // an older format (one hash for all): every row counts as new
+  return Object.entries(infoRows()).filter(([k, r]) => old[k] !== r[2]).map(([k]) => k);
+}
+function markInfoSeen() {
+  const rows = Object.fromEntries(Object.entries(infoRows()).map(([k, r]) => [k, r[2]]));
+  try { localStorage.setItem(INFO_SEEN_KEY, JSON.stringify({ ...infoSeen(), [infoLang()]: rows })); } catch {}
+}
+{
+  const seen = infoSeen();
+  if (!(infoLang() in seen) && Object.keys(seen).length) markInfoSeen();   // seen in another language: take this one as seen
+  else if (infoChanged().length) el.infoBtn.classList.add('blink');
+}
+el.infoBtn.addEventListener('click', () => {
+  fillInfo();
+  const changed = new Set(infoChanged()), rows = infoRows();
+  for (const [k, [dt, dd]] of Object.entries(rows)) for (const n of [dt, dd]) n.classList.toggle('new', changed.has(k));
+  el.infoDialog.showModal();
+  el.infoClose.focus();
+  el.infoBtn.classList.remove('blink');
+  markInfoSeen();
+});
 el.infoClose.addEventListener('click', () => el.infoDialog.close());
 el.infoDialog.addEventListener('click', (e) => { if (e.target === el.infoDialog) el.infoDialog.close(); });   // backdrop click
 

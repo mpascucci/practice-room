@@ -386,12 +386,18 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .title-wrap { display: flex; align-items: center; gap: 8px; }
 .info-btn { width: 26px; height: 26px; min-height: 0; padding: 0; border-radius: 50%; font: italic 700 .9rem Georgia, serif; color: var(--muted); }
 .info-btn:hover { color: var(--text); }
+.info-btn.blink { animation: infoBlink 1.2s ease-in-out infinite; }   /* until the help is opened the first time */
+@keyframes infoBlink { 50% { color: #fff; background: #3b82f6; border-color: #3b82f6; } }
 #infoDialog { border-color: var(--line); }
 .info-body { align-items: stretch; }
 .info-body .rec-title { justify-content: center; }
-.info-list { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }   /* two equal columns; the labels wrap */
-.info-list dt { overflow-wrap: anywhere; font-weight: 600; font-size: .8rem; color: var(--muted); align-self: center; }
-.info-list dd { margin: 0; }
+/* a two-column table: one row per gesture, horizontal rules only, cell content at the top */
+.info-list { margin: 0; display: grid; grid-template-columns: 1fr 2fr; border-bottom: 1px solid var(--line); }   /* labels 1/3 (they wrap), how-to 2/3 */
+.info-list dt, .info-list dd { margin: 0; padding: 8px 0; border-top: 1px solid var(--line); align-self: stretch; }   /* stretched, so each row's rule runs across both cells */
+.info-list dt { overflow-wrap: anywhere; font-weight: 600; font-size: .8rem; color: var(--muted); padding-right: 14px; }
+.info-list dd { line-height: 1.35; }
+.info-list .new { color: #3b82f6; }   /* rows new or changed since the help was last opened */
+.info-list .inline-ico { width: 1.15em; height: 1.15em; vertical-align: -.2em; margin: 0 .1em; }   /* a button icon inside the help text */
 #infoDialog { width: min(92vw, 420px); }
 
 
