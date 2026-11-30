@@ -593,6 +593,7 @@ function drawWave() {
       for (let n = Math.ceil((viewStart * d - t0) / step), nEnd = Math.floor(((viewStart + viewSpan) * d - t0) / step); n <= nEnd; n++) {
         const t = t0 + n * step;
         if (t < 0 || t > d) continue;
+        if (countIn && t < loopA - 1e-6 && t > loopA - (total + 0.5) * step) continue;   // the count-in draws these (with the beat being played)
         const i = gridBeat(n), first = firsts.has(i);   // beat 1 on tick 0 (the first beat after the last tap)
         if (!first && !allBeats) continue;
         g.fillStyle = BEAT_COLORS[states[i]];
@@ -1006,6 +1007,9 @@ function beginCountIn() {
   metroOwned = true;
   toShell('countin', { keep: metroLink });
   metroT0 = loopA;   // kept on after the count-in: beat 1 again on A
+  // Linked: the metronome plays on from the count-in, so the beat grid becomes the count-in's: beat 1 on A, at the
+  // metronome tempo (its ticks before A are then exactly the count-in ticks, drawn only once, see drawWave).
+  if (metroLink && audio.duration) beatGrid = { t0: loopA, step: metroSettings().beat * (audio.playbackRate || 1) };
   loopWaitTimer = setTimeout(resume, EMBEDDED ? 1000 : 0);   // standalone page, or no answer: just play
 }
 function countInEnd(at) {   // at: epoch ms (performance.timeOrigin based, comparable across frames)
