@@ -606,13 +606,14 @@ function drawWave() {
   if (beatGrid && metroLink && d) {   // only while the metronome button is on (the grid itself stays saved)
     // Colours of the metronome's lit beat disks (metronome/style.css: --silent-lit, --normal-lit, --accent-lit).
     // The pass of the measures starts (beat 1) on tick 0, the first beat after the last tap.
-    // Zoomed out (beats under 4 px apart): only the first beat of each measure, while those are at least 4 px apart.
+    // Zoomed out (beats under 4 px apart): only the first beat of each measure; further out, one every 4 (16, ...) passes of the measures (tickEvery).
     const { t0, step } = beatGrid, pxPerBeat = step / d / viewSpan * w;
     const { lens, states } = metroSettings(), total = states.length, firsts = new Set();
     for (let i = 0, k = 0; i < lens.length; k += lens[i++]) firsts.add(k);
-    const allBeats = pxPerBeat >= 4;
-    if (allBeats || pxPerBeat * total / lens.length >= 4) {
-      for (let n = Math.ceil((viewStart * d - t0) / step), nEnd = Math.floor(((viewStart + viewSpan) * d - t0) / step); n <= nEnd; n++) {
+    const every = tickEvery(pxPerBeat, total, lens.length), allBeats = every === 1;
+    {
+      const stride = every || 1;   // 0: measure starts only (all beats looked at); else one tick every `stride` beats
+      for (let n = Math.ceil((viewStart * d - t0) / step / stride) * stride, nEnd = Math.floor(((viewStart + viewSpan) * d - t0) / step); n <= nEnd; n += stride) {
         const t = t0 + n * step;
         if (t < 0 || t > d) continue;
         if (countIn && t < loopA - 1e-6 && t > loopA - (total + 0.5) * step) continue;   // the count-in draws these (with the beat being played)
@@ -1803,14 +1804,26 @@ function hitGrid(clientY) {
 // The grabbed tick (gridDragN) and the origin of a tempo drag (pivotN): the nearest drawn tick to the pointer (a
 // beat, or only the measure starts when zoomed out, see drawWave) and the major tick (first beat of a measure) before
 // it: the start of its measure, or of the previous measure if the grabbed tick is a measure start.
+// Which beat ticks are drawn at a zoom (pxPerBeat = px between two beats): 1 = every beat; 0 = only the first beat of
+// each measure; else one tick every that many beats (beat 1 of every 4th pass of the measures, or 16th, 64th... while
+// they would be under 4 px apart), when even the measure starts are under 4 px apart.
+function tickEvery(pxPerBeat, total, measures) {
+  if (pxPerBeat >= 4) return 1;
+  if (pxPerBeat * total / measures >= 4) return 0;
+  let every = total * 4;
+  while (pxPerBeat * every < 4) every *= 4;
+  return every;
+}
 function gridGrab(x) {
   const { t0, step } = beatGrid, n = Math.round((timeAtX(x) - t0) / step);
   const pxPerBeat = step / audio.duration / viewSpan * box.getBoundingClientRect().width;
   const { lens } = metroSettings(), total = lens.reduce((a, b) => a + b, 0), firsts = new Set();
   for (let i = 0, k = 0; i < lens.length; k += lens[i++]) firsts.add(k);
   const isFirst = (m) => firsts.has(gridBeat(m));
+  const every = tickEvery(pxPerBeat, total, lens.length);
+  if (every > 1) { const g = Math.round(n / every) * every; return [g, g - every]; }   // only every few passes drawn: the nearest, and the one before
   let g = n;
-  if (pxPerBeat < 4) for (let d = 0; d <= total; d++) { if (isFirst(n - d)) { g = n - d; break; } if (isFirst(n + d)) { g = n + d; break; } }
+  if (every === 0) for (let d = 0; d <= total; d++) { if (isFirst(n - d)) { g = n - d; break; } if (isFirst(n + d)) { g = n + d; break; } }
   let p = g - 1;
   while (!isFirst(p) && p > g - total) p--;
   return [g, p];
