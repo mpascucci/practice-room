@@ -287,7 +287,8 @@ function prepareLoop() {
   const d = audio.duration || 0;
   if (!d || !hasLoop() || !state.loop) { preparedLoop = ''; return; }
   // Metronome intro: the view also shows the count-in beats, drawn before A over the length of the measures.
-  const from = introActive() && state.introMode === 'metronome' ? Math.max(0, loopA - metronomeMeasuresSec() * audio.playbackRate) : introFrom();
+  const ci = introActive() && state.introMode === 'metronome' ? countInSpan() : null;
+  const from = ci ? Math.max(0, Math.min(loopA, ci.end - ci.len)) : introFrom();
   const key = `${loopA}-${loopB}-${from}`;
   if (key === preparedLoop) return;
   preparedLoop = key;
@@ -562,7 +563,7 @@ function drawWave() {
     // fixed bar grid over the whole track, so scrolling only translates the bars (no shimmer)
     const bw = 2, gap = 1, nTot = w / (bw + gap) / viewSpan;
     // during a Metronome intro count-in, the measures drawn before A (see the count-in ticks below)
-    const ciFrom = countIn && hasLoop() && d ? loopA - metroSettings().states.length * metroSettings().beat * (audio.playbackRate || 1) : null;
+    const ci = countInShown() && hasLoop() && d ? countInSpan() : null, ciFrom = ci ? ci.end - ci.len : null;
     for (let i = Math.floor(viewStart * nTot), iEnd = Math.ceil((viewStart + viewSpan) * nTot); i < iEnd; i++) {
       const x = (i - viewStart * nTot) * (bw + gap);
       const f0 = i / nTot, f1 = (i + 1) / nTot;
@@ -571,7 +572,7 @@ function drawWave() {
       for (let k = a; k < b && k < PEAK_BUCKETS; k++) if (peaks[k] > p) p = peaks[k];
       const bh = Math.max(2, p * (h - 12));
       g.fillStyle = (f0 + f1) / 2 <= frac ? colors.accent : colors.dim;
-      g.globalAlpha = ciFrom != null && (f0 + f1) / 2 * d >= ciFrom && (f0 + f1) / 2 * d < loopA ? 0.3 : 1;   // faint under the count-in measures
+      g.globalAlpha = ci && (f0 + f1) / 2 * d >= ciFrom && (f0 + f1) / 2 * d < ci.end ? 0.3 : 1;   // faint under the count-in measures
       g.fillRect(x, mid - bh / 2, bw, bh);
     }
     g.globalAlpha = 1;
@@ -611,12 +612,13 @@ function drawWave() {
     const { lens, states } = metroSettings(), total = states.length, firsts = new Set();
     for (let i = 0, k = 0; i < lens.length; k += lens[i++]) firsts.add(k);
     const every = tickEvery(pxPerBeat, total, lens.length), allBeats = every === 1;
+    const ciSkip = countInShown() && hasLoop() ? countInSpan() : null;
     {
       const stride = every || 1;   // 0: measure starts only (all beats looked at); else one tick every `stride` beats
       for (let n = Math.ceil((viewStart * d - t0) / step / stride) * stride, nEnd = Math.floor(((viewStart + viewSpan) * d - t0) / step); n <= nEnd; n += stride) {
         const t = t0 + n * step;
         if (t < 0 || t > d) continue;
-        if (countIn && t < loopA - 1e-6 && t > loopA - (total + 0.5) * step) continue;   // the count-in draws these (with the beat being played)
+        if (ciSkip && t < ciSkip.end - 1e-6 && t > ciSkip.end - ciSkip.len - step / 2) continue;   // the count-in draws these (with the beat being played)
         const i = gridBeat(n), first = firsts.has(i);   // beat 1 on tick 0 (the first beat after the last tap)
         if (!first && !allBeats) continue;
         g.fillStyle = BEAT_COLORS[states[i]];
@@ -638,15 +640,15 @@ function drawWave() {
     }
   }
 
-  // Metronome intro count-in: its beats as ticks rising from the bottom edge, one pass of the measures ending on A
-  // (one beat = beat length x speed in track seconds, as the Rewind-by-metronome intro). Drawn like the beat grid
-  // ticks; the beat being played rises to the full height of the waveform.
-  if (countIn && hasLoop() && d) {
-    const { beat, lens, states } = metroSettings(), stepT = beat * (audio.playbackRate || 1), firsts = new Set();
+  // Metronome intro count-in: its beats as ticks rising from the bottom edge, one pass of the measures ending on A, or
+  // with a fixed first beat on the grid's beat 1 closest to A (countInSpan). Drawn like the beat grid ticks; the beat
+  // being played rises to the full height of the waveform.
+  if (countInShown() && hasLoop() && d) {
+    const { beat, lens, states } = metroSettings(), { end, step: stepT } = countInSpan(), firsts = new Set();
     for (let i = 0, k = 0; i < lens.length; k += lens[i++]) firsts.add(k);
     const cur = Math.floor((performance.timeOrigin + performance.now() - countInStart) / 1000 / beat);
     for (let k = 0; k < states.length; k++) {
-      const t = loopA - (states.length - k) * stepT;
+      const t = end - (states.length - k) * stepT;
       if (t < 0) continue;
       const x = Math.round(xOf(t));
       if (x < -2 || x > w + 2) continue;
@@ -876,7 +878,7 @@ function renderEnabled() {
 // the speed) with the playhead already back on A, then plays on from A. `playing` stays true during the wait.
 // loopWaitTimer is also set while the audio waits for a metronome count-in (see Intro).
 let loopWaitTimer = 0;
-function loopWaitCancel() { clearTimeout(loopWaitTimer); loopWaitTimer = 0; countInCancel(); countdownStop(); }
+function loopWaitCancel() { clearTimeout(loopWaitTimer); loopWaitTimer = 0; clearTimeout(handTimer); handTimer = 0; countInShowUntil = 0; countInCancel(); countdownStop(); }
 
 // Loop pause countdown: the stop button shows the whole seconds left (N … 1) instead of its square.
 let countdownTimer = 0;
@@ -899,7 +901,7 @@ function resume() {
   loopWaitTimer = 0;
   countIn = 0;
   if (!playing) return;
-  if (afterCountIn && metroLink && beatGrid?.fixed) {   // the count-in stopped on its own: the metronome goes on on the grid
+  if (afterCountIn === 1 && metroLink && beatGrid?.fixed) {   // no answer from the metronome: start it on the grid now (else countInEnd did, on time)
     metroOwned = false;
     metroOnGrid('restart', audio.currentTime, performance.timeOrigin + performance.now() + RESTART_LEAD_MS);
     loopWaitTimer = setTimeout(resume, RESTART_LEAD_MS);
@@ -1040,6 +1042,22 @@ function metronomeMeasuresSec() {
   const { beat, lens } = metroSettings();
   return lens.reduce((a, b) => a + b, 0) * beat;
 }
+// Metronome intro: where the count-in's pass of the measures ends on the track (beat 1 that follows it), its beat and
+// whole length, in track seconds. Without a fixed first beat: on A, at the metronome tempo (x speed). With one: on the
+// grid's beat 1 of a pass of the measures closest to A, on the grid's beats; the audio then starts from A so as to be
+// there when the metronome is (countInEnd): during the count-in if that beat 1 is after A, after it if before.
+function countInSpan() {
+  const total = metroSettings().states.length;
+  if (beatGrid?.fixed) {
+    const { t0, step } = beatGrid, len = total * step;
+    return { end: t0 + Math.round((loopA - t0) / len) * len, step, len };
+  }
+  const step = metroSettings().beat * (audio.playbackRate || 1);
+  return { end: loopA, step, len: total * step };
+}
+// The count-in ticks show while it plays, until its end even if the audio has started before (countInShowUntil, epoch ms).
+let countInShowUntil = 0;
+const countInShown = () => countIn || performance.timeOrigin + performance.now() < countInShowUntil;
 // Where a pass of the loop starts.
 function introFrom() {
   if (!introActive()) return loopA;
@@ -1070,11 +1088,26 @@ function countInEnd(at) {   // at: epoch ms (performance.timeOrigin based, compa
   countIn = 2;
   countInStart = at - metronomeMeasuresSec() * 1000;
   clearTimeout(loopWaitTimer);
-  loopWaitTimer = setTimeout(resume, Math.max(0, at - (performance.timeOrigin + performance.now())));
+  const nowE = performance.timeOrigin + performance.now(), ci = countInSpan();
+  countInShowUntil = at;
+  // The audio is at the count-in's end position (A, or the grid's beat 1 closest to A) when the count-in ends.
+  const audioAt = at + (loopA - ci.end) / (audio.playbackRate || 1) * 1000;
+  if (metroLink && beatGrid?.fixed) {
+    // Fixed first beat: the metronome goes on on the grid, not from the count-in. Told a little before the count-in
+    // ends (lead: under the last count-in beat, so it is not cut), to start at its end on the grid's beat 1 there.
+    const lead = Math.min(RESTART_LEAD_MS, metroSettings().beat * 500);
+    handTimer = setTimeout(() => {
+      handTimer = 0;
+      metroOwned = false;   // from now on it runs for the link
+      metroOnGrid('restart', ci.end, at);
+    }, Math.max(0, at - nowE - lead));
+  }
+  loopWaitTimer = setTimeout(resume, Math.max(0, audioAt - nowE));
 }
+let handTimer = 0;   // the count-in hands the metronome over to the grid (countInEnd)
 function countInCancel() {   // the player stops: stop the metronome it started for the intro (and the linked one)
   if (countIn || metroOwned) toShell('cancel');
-  else if (metroLink) toShell('stop');
+  if (metroLink) toShell('stop');   // also after a cancel: the metronome may already run for the link (handed over from the count-in, see countInEnd)
   countIn = 0;
   metroOwned = false;
 }
