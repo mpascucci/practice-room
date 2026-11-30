@@ -205,7 +205,6 @@ function fmt(t) {
 function fill(input, v, min, max) { input.style.setProperty('--p', (v - min) / (max - min)); }
 const hasLoop = () => loopA != null && loopB != null;
 
-
 // ---------- Waveform ----------
 const PEAK_BUCKETS = 20000;   // fine enough to stay readable when zoomed in
 
@@ -582,51 +581,6 @@ function drawWave() {
     g.fillRect(0, mid - 1, w, 2);
   }
 
-  // A-B line: a dashed horizontal line on the waveform's centre from A to B, same colour as the bars (both limits set).
-  // The dashes start on A (not on the view's edge), so they move with the loop instead of crawling while panning.
-  if (la != null && lb != null && d) {
-    const xa = Math.max(-8, xOf(la)), xb = Math.min(w, xOf(lb));
-    g.fillStyle = live ? colors.text : '#6f7c78';
-    if (xb > xa) {
-      g.save();
-      g.strokeStyle = g.fillStyle;
-      g.lineWidth = 1;
-      g.setLineDash([4, 4]);
-      g.lineDashOffset = xa - xOf(la);   // dash phase as if drawn from A
-      g.beginPath();
-      g.moveTo(xa, mid);
-      g.lineTo(xb, mid);
-      g.stroke();
-      g.restore();
-    }
-    // handle: a rounded segment, 4x as thick, in the middle of the A-B line (shorter than the loop when it is narrow)
-    const xm = (xOf(la) + xOf(lb)) / 2, len = Math.min(24, (xOf(lb) - xOf(la)) / 2);
-    if (len > 3 && xm > -len && xm < w + len) {
-      g.save();
-      g.strokeStyle = g.fillStyle;
-      g.lineWidth = 4;
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(xm - len / 2, mid);
-      g.lineTo(xm + len / 2, mid);
-      g.stroke();
-      g.restore();
-    }
-  }
-
-  // A / B bars (only when inside the view)
-  g.font = '700 11px system-ui, sans-serif';
-  g.textBaseline = 'top';
-  for (const [t, label, left] of [[la, 'A', true], [lb, 'B', false]]) {
-    if (t == null || !d) continue;
-    const x = xOf(t);
-    if (x < -1 || x > w + 1) continue;
-    const cx = Math.min(w - 1, Math.max(1, x));
-    g.fillStyle = live ? colors.text : '#6f7c78';
-    g.fillRect(cx - 1, 0, 2, h);
-    g.fillText(label, left ? cx + 4 : cx - 4 - g.measureText(label).width, 3);
-  }
-
   // start mark (where the next play begins)
   if (startMark != null && d) {
     const x = xOf(startMark);
@@ -691,27 +645,9 @@ function drawWave() {
     }
   }
 
-  // fixed first beat: a dashed line across the whole waveform in its tick colour, shown even with the metronome
-  // toggle off (the "1" disk above it too, see placeFirstBeat)
-  if (beatGrid?.fixed && d) {
-    const x = Math.round(xOf(beatGrid.t0)) + 0.25;
-    if (x >= -2 && x <= w + 2) {
-      g.save();
-      g.setLineDash([5, 4]);
-      g.strokeStyle = BEAT_COLORS[metroSettings().states[0]];
-      g.lineWidth = 1.5;
-      g.beginPath();
-      g.moveTo(x, 0);
-      g.lineTo(x, h);
-      g.stroke();
-      g.restore();
-    }
-  }
-
-  // markers
+  // markers: continuous magenta lines
   if (markers.length && d) {
     g.save();
-    g.setLineDash([5, 4]);
     g.strokeStyle = '#e040fb';
     g.lineWidth = 1.5;
     for (const t of shownMarkers()) {
@@ -725,6 +661,89 @@ function drawWave() {
     g.restore();
   }
 
+  // fixed first beat, above the bookmarks (only the loop marks and the playhead are drawn over it): a dashed line across
+  // the whole waveform in its tick colour (shown even with the metronome toggle off) and a "1" triangle pointing down
+  const fbX = beatGrid?.fixed && d ? Math.round(xOf(beatGrid.t0)) + 0.25 : null, FB_W = 18, FB_H = 18;   // triangle: top side width, height (px)
+  if (fbX != null && fbX >= -FB_W && fbX <= w + FB_W) {
+    const x = fbX, color = BEAT_COLORS[metroSettings().states[0]];
+    g.save();
+    g.setLineDash([5, 4]);
+    g.strokeStyle = color;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x, h);
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(x - FB_W / 2, 0);
+    g.lineTo(x + FB_W / 2, 0);
+    g.lineTo(x, FB_H);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#10141a';
+    g.font = '700 10px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+    g.fillText('1', x, 2);
+    g.restore();
+  }
+
+  // Loop marks, above the bookmarks and the fixed first beat (the shaded loop region stays under the waveform).
+  // Handles: rounded segments 4 px thick (4x the A-B line) centred at mid height, in the colour of the A / B bars:
+  // a horizontal one in the middle of the A-B line (up to 24 px, half the loop width when it is narrow) and a vertical
+  // one along each bar (24 px).
+  const handleLen = la != null && lb != null && d ? Math.min(24, (xOf(lb) - xOf(la)) / 2) : 24;
+  const drawHandle = (x, len, vertical = false) => {
+    if (x < -len || x > w + len) return;
+    g.save();
+    g.strokeStyle = live ? colors.text : '#6f7c78';
+    g.lineWidth = 4;
+    g.lineCap = 'round';
+    g.beginPath();
+    if (vertical) { g.moveTo(x, mid - len / 2); g.lineTo(x, mid + len / 2); }
+    else { g.moveTo(x - len / 2, mid); g.lineTo(x + len / 2, mid); }
+    g.stroke();
+    g.restore();
+  };
+
+  // A-B line: a dashed horizontal line on the waveform's centre from A to B, same colour as the bars (both limits set).
+  // The dashes start on A (not on the view's edge), so they move with the loop instead of crawling while panning.
+  if (la != null && lb != null && d) {
+    const xa = Math.max(-8, xOf(la)), xb = Math.min(w, xOf(lb));
+    g.fillStyle = live ? colors.text : '#6f7c78';
+    if (xb > xa) {
+      g.save();
+      g.strokeStyle = g.fillStyle;
+      g.lineWidth = 1;
+      g.setLineDash([4, 4]);
+      g.lineDashOffset = xa - xOf(la);   // dash phase as if drawn from A
+      g.beginPath();
+      g.moveTo(xa, mid);
+      g.lineTo(xb, mid);
+      g.stroke();
+      g.restore();
+    }
+    // handle in the middle of the A-B line (shorter than the loop when it is narrow)
+    const xm = (xOf(la) + xOf(lb)) / 2;
+    if (handleLen > 3) drawHandle(xm, handleLen);
+  }
+
+  // A / B bars (only when inside the view), each with a vertical handle at mid height
+  g.font = '700 11px system-ui, sans-serif';
+  g.textBaseline = 'top';
+  for (const [t, label, left] of [[la, 'A', true], [lb, 'B', false]]) {
+    if (t == null || !d) continue;
+    const x = xOf(t);
+    if (x < -1 || x > w + 1) continue;
+    const cx = Math.min(w - 1, Math.max(1, x));
+    g.fillStyle = live ? colors.text : '#6f7c78';
+    g.fillRect(cx - 1, 0, 2, h);
+    g.fillText(label, left ? cx + 4 : cx - 4 - g.measureText(label).width, 3);
+    drawHandle(cx, 24, true);
+  }
+
   // playhead
   if (d) {
     const x = xOf(pos);
@@ -733,8 +752,8 @@ function drawWave() {
       g.fillRect(Math.min(w - 1, x), 0, 1, h);
     }
   }
+
   renderMarkerLabels(w);
-  placeFirstBeat(d);
   renderProgress();
 }
 // Full-track progress bar: visible window (zoom) + playback position
@@ -1334,7 +1353,6 @@ audio.addEventListener('error', () => {
   report();
 });
 
-
 // ---------- Recording a take (microphone) ----------
 // Record while the track plays (if any). The finished recording replaces the loaded track, so it gets
 // the waveform, speed and A-B loop like any file; it can also be downloaded.
@@ -1365,7 +1383,6 @@ async function micErrorText(err) {
   return t('micBlocked', { where: t(where) });
 }
 const HINT = el.recMsg.textContent;
-
 
 // Live input level: AnalyserNode on the mic stream, drawn as a bar (dB scale) with a peak hold.
 let meterCtx = null, meterRaf = 0, peakHold = 0, peakAt = 0;
@@ -1507,7 +1524,6 @@ el.rec.addEventListener('click', () => (recording ? stopRec() : startRec()));
 el.recStop.addEventListener('click', stopRec);
 el.recDialog.addEventListener('close', stopRec);   // Esc also ends the recording (it is kept)
 if (!canRecord) { el.rec.disabled = true; recMessage(t('recUnsupported')); }
-
 
 // ---------- Unsaved recording guard ----------
 // A recording only lives in memory: ask before something replaces it (until it has been downloaded).
@@ -1912,7 +1928,6 @@ el.rewind.addEventListener('click', () => {
   if (viewSpan < 0.999) { viewStart = 0; afterZoom(); }
 });
 
-
 // Waveform gestures. One finger / mouse: tap or click sets the start mark, drag-and-drop sets the A-B loop. Two fingers: pinch to zoom the time
 // axis (and pan with the midpoint). Mouse wheel (or Ctrl+wheel / trackpad pinch) zooms around the pointer, Shift+wheel pans, double-click resets. With a mouse, drag pans and Shift+drag selects the loop.
 const box = el.wave.parentElement;
@@ -2005,7 +2020,7 @@ function gridDragEnd(s) {
 // is renumbered from it (t0 = that tick, beatGrid.fixed). Then it is always the reference: grid resets (metronome
 // toggle on with the Metronome intro, count-in) keep it, taps change the tempo only, tempo drags stretch around it,
 // and a plain drag moves it with the grid. A double click / tap on it again clears it (the grid stays as it is). Shown with
-// a "1" disk above the waveform, in its tick colour (placeFirstBeat).
+// a "1" triangle pointing down from the waveform's top edge, in its tick colour (drawWave).
 const DBL_MS = 400;
 let lastGridTap = null;   // {at, n}: the last plain click / tap on the ticks, to catch the second one
 function toggleFirstBeat(n) {
@@ -2015,16 +2030,6 @@ function toggleFirstBeat(n) {
   navigator.vibrate?.(15);
   if (playing && metroLink && !loopWaitTimer && !tapMuted) metroOnGrid('restart', playPos(), performance.timeOrigin + performance.now());   // beats renumbered
   drawWave();
-}
-let firstBeatEl = null;
-function placeFirstBeat(d) {
-  if (!firstBeatEl) { firstBeatEl = document.createElement('div'); firstBeatEl.className = 'first-beat'; firstBeatEl.textContent = '1'; firstBeatEl.setAttribute('aria-hidden', 'true'); }
-  if (!firstBeatEl.isConnected) el.markerStrip.append(firstBeatEl);   // the strip is rebuilt with the marker labels
-  const f = beatGrid?.fixed && d ? (beatGrid.t0 / d - viewStart) / viewSpan : -1;
-  firstBeatEl.hidden = f < -0.01 || f > 1.01;
-  if (firstBeatEl.hidden) return;
-  firstBeatEl.style.left = `${f * 100}%`;
-  firstBeatEl.style.background = BEAT_COLORS[metroSettings().states[0]];
 }
 function setLoopLimits(a, b) {
   const aMoved = loopA !== a;
