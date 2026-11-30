@@ -302,9 +302,11 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
   .tune { display: flex; gap: 8px; }
   .tune .panel { min-height: 109px; position: relative; }   /* = the speed panel, so both boxes are the same height */
   #speedPanel { flex: 1 1 0; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; row-gap: 6px; }
-  #speedPanel .row-head, #speedPanel .steps { display: contents; }
-  #speedPanel label { grid-column: 1 / -1; grid-row: 1; }
-  #speedPanel .steps button:not(.reset) { display: none; }
+  #speedPanel .row-head { display: contents; }
+  #speedPanel label { grid-column: 1; grid-row: 1; min-width: 0; }
+  /* - / + as tiny buttons right of the value */
+  #speedPanel .steps { grid-column: 2; grid-row: 1; gap: 4px; }
+  #speedPanel .steps button:not(.reset) { min-width: 28px; min-height: 24px; height: 24px; padding: 0; border-radius: 6px; font-size: .9rem; line-height: 1; }
   #speedPanel input[type="range"] { grid-column: 1 / -1; grid-row: 2; }
   #speedPanel .reset { display: none; }   /* tap the value instead */
   /* the 100% tick under the slider is a button that resets the speed; the text stays aligned with the other ticks

@@ -1979,6 +1979,20 @@ function hitBar(clientX) {
   if (loopB != null) consider({ type: 'limit', which: 'B' }, loopB);
   return best;
 }
+// Touch: a loop limit bar is grabbed by its vertical handle (24 px at mid height), with a finger-sized margin around it.
+const HANDLE_TOUCH_X = 16, HANDLE_TOUCH_Y = 24;   // px from the bar / from the centre
+function hitBarHandle(clientX, clientY) {
+  if (!loaded || !audio.duration) return null;
+  const r = box.getBoundingClientRect();
+  if (Math.abs(clientY - (r.top + r.height / 2)) > HANDLE_TOUCH_Y) return null;
+  let best = null, bestDist = HANDLE_TOUCH_X + 1;   // the nearest bar wins, like hitBar
+  for (const [which, t] of [['A', loopA], ['B', loopB]]) {
+    if (t == null) continue;
+    const dist = Math.abs(clientX - xOfTime(t));
+    if (dist < bestDist) { best = { type: 'limit', which }; bestDist = dist; }
+  }
+  return best;
+}
 // The A-B line (horizontal, on the waveform's centre, between the bars): dragging it moves A and B together, keeping
 // the loop length (mouse and touch; previewed in dragRange and applied on release, like a limit bar).
 function hitLoopLine(clientX, clientY, tol) {
@@ -2065,7 +2079,7 @@ function setLoopLimits(a, b) {
 }
 function seekAtX(clientX) {
   if (!loaded || !audio.duration) return;
-  // Magnetic markers and major beat ticks (first beat of each measure, while the beat grid is shown): a click within
+  // Magnetic markers, loop limits (A, B) and major beat ticks (first beat of each measure, while the beat grid is shown): a click within
   // SNAP_PX of one puts the start mark exactly on it (the nearest wins).
   let t = timeAtX(clientX), best = SNAP_PX + 1;
   const near = (tt) => {
@@ -2073,6 +2087,7 @@ function seekAtX(clientX) {
     if (dist < best) { best = dist; t = tt; }
   };
   for (const m of markers) near(m.t);
+  for (const t of [loopA, loopB]) if (t != null) near(t);   // the loop limits are magnetic too
   if (beatGrid?.fixed) near(beatGrid.t0);   // the fixed first beat is magnetic too, with or without the metronome toggle
   if (beatGrid && metroLink) {
     const { t0, step } = beatGrid, { lens } = metroSettings(), firsts = new Set();
@@ -2133,7 +2148,7 @@ box.addEventListener('pointerdown', (e) => {
     // loop region. Touch: drag = move the start mark, or select a loop region when the Select button is on.
     // The beat-tick strip at the bottom (grid shown): drag = move the beat grid, Shift+drag = change the tempo (touch:
     // hold a tick with one finger and drag another one with a second finger, see startTouchTempo).
-    const hit = e.pointerType !== 'touch' ? hitBar(e.clientX) : null;
+    const hit = e.pointerType !== 'touch' ? hitBar(e.clientX) : armLoop ? null : hitBarHandle(e.clientX, e.clientY);   // touch: by the bar's handle
     const line = !hit && !armLoop && hitLoopLine(e.clientX, e.clientY, e.pointerType === 'touch' ? LINE_TOUCH_PX : LIMIT_PX);
     const grid = !hit && !line && !armLoop && hitGrid(e.clientY);
     const mode = hit ? hit.type : line ? 'loopMove' : grid ? (e.shiftKey ? 'gridTempo' : 'grid') : e.pointerType === 'touch' ? (armLoop ? 'loop' : 'scrub') : (e.shiftKey ? 'loop' : 'pan');
