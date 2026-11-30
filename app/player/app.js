@@ -23,7 +23,7 @@ const el = {
   normalize: $('normalize'), normDialog: $('normDialog'), normForm: $('normForm'), normCanvas: $('normCanvas'), normLimit: $('normLimit'), normInfo: $('normInfo'), normCancel: $('normCancel'), normOk: $('normOk'),
 };
 
-const state = { speed: 100, transpose: 0, transposeFine: false, loop: true, loopPause: 0, introMode: 'off', introRewind: 2 };   // loop = the A-B loop toggle; remembered even when no A-B is set
+const state = { speed: 100, transpose: 0, transposeFine: false, loop: true, loopPause: 0, introMode: 'off', introRewind: 2, speedUpPct: 5, speedUpEvery: 1, speedUpFrom: 50, speedUpTo: 100 };   // speedUpFrom null: the current speed   // loop = the A-B loop toggle; remembered even when no A-B is set
 let trackName = '';
 let url = null;
 let loaded = false;
@@ -46,6 +46,7 @@ audio.webkitPreservesPitch = true;
 audio.mozPreservesPitch = true;
 
 // ---------- Persistence ----------
+function clampInt(v, lo, hi) { return Math.min(hi, Math.max(lo, Math.round(v))); }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
@@ -56,6 +57,11 @@ function load() {
     if (s && typeof s.transposeFine === 'boolean') state.transposeFine = s.transposeFine;
     if (s && INTRO_MODES.includes(s.introMode)) state.introMode = s.introMode;
     if (s && Number.isFinite(s.introRewind)) state.introRewind = Math.min(10, Math.max(1, Math.round(s.introRewind * 2) / 2));
+    if (s && Number.isFinite(s.speedUpPct)) state.speedUpPct = clampInt(s.speedUpPct, 1, 50);
+    if (s && Number.isFinite(s.speedUpEvery)) state.speedUpEvery = clampInt(s.speedUpEvery, 1, 20);
+    if (s && Number.isFinite(s.speedUpFrom)) state.speedUpFrom = clampInt(s.speedUpFrom, SPEED_MIN, SPEED_MAX);
+    else if (s && s.speedUpFrom === null) state.speedUpFrom = null;   // From left empty: the current speed
+    if (s && Number.isFinite(s.speedUpTo)) state.speedUpTo = clampInt(s.speedUpTo, SPEED_MIN, SPEED_MAX);
   } catch {}
 }
 function save() {
@@ -994,6 +1000,9 @@ function resume() {
 function loopWrap() {
   const metro = introActive() && state.introMode === 'metronome';
   const linked = !metro && metroLink && !tapMuted && EMBEDDED;   // not during a tap series
+  // Speed-up: the new speed applies from this pass on, before the intro position and the restart are computed. The
+  // restart below already puts the metronome back on the beat, so the delayed resync of a speed change is not needed.
+  if (speedUpStep() && (metro || linked)) { clearTimeout(speedSyncTimer); speedSyncTimer = 0; }
   audio.currentTime = introFrom();
   if (state.loopPause <= 0 && !metro && !linked) return;
   audio.pause();
@@ -1909,6 +1918,83 @@ introDialog.addEventListener('close', () => {   // any way of closing (button, b
   if (!playing) prepareLoop();   // zoom to the new intro + loop right away
 });
 introDialog.addEventListener('click', (e) => { if (e.target === introDialog) introDialog.close(); });   // backdrop click
+
+// Speed-up button (loop row), a toggle: off, a click opens a dialog with the ramp (from F % to T %, + X % every N
+// loops; F empty = the player's current speed), saved as user settings (state.speedUpFrom / To / Pct / Every, not per
+// file), and closing it (any way) turns it on; on, a click turns it off. On / off is not saved (speedUpOn).
+// Turning it on sets the speed to From (if entered) and restarts the count; then every N passes of the A-B loop (at each
+// wrap, loopWrap) the speed goes up by X %, until it reaches To, where it stays. Turning it off leaves the speed as is.
+const speedUpDialog = $('speedUpDialog'), speedUpPct = $('speedUpPct'), speedUpEvery = $('speedUpEvery');
+const speedUpFromIn = $('speedUpFromIn'), speedUpToIn = $('speedUpToIn');
+const speedUpStart = () => state.speedUpFrom ?? state.speed;   // From, or the speed selector's value when not entered
+let speedUpOn = false, speedUpPasses = 0;
+function setSpeedUp(on) {
+  speedUpOn = on;
+  $('loopSpeedUp').setAttribute('aria-pressed', on);
+  if (!on) return;
+  speedUpPasses = 0;
+  if (state.speedUpFrom != null && state.speedUpFrom !== state.speed) setSpeed(state.speedUpFrom);
+}
+// One finished pass of the loop: every N of them, the speed goes up by X % (not beyond To). True when it changed.
+function speedUpStep() {
+  if (!speedUpOn) return false;
+  speedUpPasses++;
+  if (speedUpPasses % state.speedUpEvery || state.speed >= state.speedUpTo) return false;
+  setSpeed(Math.min(state.speedUpTo, state.speed + state.speedUpPct));
+  return true;
+}
+function renderSpeedUp() {
+  speedUpFromIn.value = state.speedUpFrom ?? '';
+  speedUpFromIn.placeholder = state.speed;   // empty: the current speed is used, shown greyed
+  speedUpToIn.value = state.speedUpTo;
+  speedUpPct.value = state.speedUpPct;
+  speedUpEvery.value = state.speedUpEvery;
+  renderSpeedUpUnit();
+}
+// The staircase: every step of the ramp from the start to To (+ X each, the last one capped at To), each bar = N loops;
+// over LADDER_MAX steps, an even sample of them is drawn (the labels stay exact).
+const LADDER_MAX = 24, LADDER_BINS = 80;
+function renderSpeedUpUnit() {   // the staircase
+  const lo = speedUpStart(), hi = Math.max(lo, state.speedUpTo), speeds = [lo];
+  while (speeds[speeds.length - 1] < hi) speeds.push(Math.min(hi, speeds[speeds.length - 1] + state.speedUpPct));
+  const shown = speeds.length <= LADDER_MAX ? speeds
+    : Array.from({ length: LADDER_MAX }, (_, k) => speeds[Math.round(k * (speeds.length - 1) / (LADDER_MAX - 1))]);
+  // each step is split into one bin per loop (N = every n loops), up to LADDER_BINS bins in all
+  const bins = Math.max(1, Math.min(state.speedUpEvery, Math.floor(LADDER_BINS / shown.length)));
+  $('speedUpBars').replaceChildren(...shown.map((v) => {
+    const step = document.createElement('span');
+    step.style.height = (hi > lo ? 30 + (v - lo) / (hi - lo) * 70 : 100) + '%';
+    step.append(...Array.from({ length: bins }, () => document.createElement('i')));
+    return step;
+  }));
+  $('ladderFrom').textContent = `${lo} %`;
+  $('ladderTo').textContent = t('speedUpAfter', { speed: `${hi} %`, n: (speeds.length - 1) * state.speedUpEvery });
+}
+for (const [input, key, lo, hi, optional] of [[speedUpFromIn, 'speedUpFrom', SPEED_MIN, SPEED_MAX, true], [speedUpToIn, 'speedUpTo', SPEED_MIN, SPEED_MAX],
+  [speedUpPct, 'speedUpPct', 1, 50], [speedUpEvery, 'speedUpEvery', 1, 20]]) {
+  input.addEventListener('input', () => {
+    if (input.value === '' && optional) { state[key] = null; save(); }   // From cleared: the current speed
+    else if (input.value !== '' && Number.isFinite(+input.value)) { state[key] = clampInt(+input.value, lo, hi); save(); }
+    renderSpeedUpUnit();
+  });
+  input.addEventListener('change', renderSpeedUp);   // on blur / Enter: show the clamped value (an empty field goes back to the saved one)
+}
+// -/+ buttons: step the field between them by data-step (1, or 5 for the speeds, like the speed slider), within its
+// min / max; an empty From steps from the current speed.
+speedUpDialog.querySelectorAll('.speedup-step').forEach((b) => b.addEventListener('click', () => {
+  const input = b.closest('.stepper').querySelector('input');
+  const base = input.value === '' ? +(input.placeholder || input.min) : +input.value;
+  input.value = clampInt(base + +b.dataset.step, +input.min, +input.max);
+  input.dispatchEvent(new Event('input'));
+}));
+$('loopSpeedUp').addEventListener('click', () => {
+  if (speedUpOn) { setSpeedUp(false); return; }
+  renderSpeedUp();
+  speedUpDialog.showModal();
+});
+$('speedUpClose').addEventListener('click', () => speedUpDialog.close());
+speedUpDialog.addEventListener('close', () => { renderSpeedUp(); setSpeedUp(true); });   // Close, Esc or backdrop: on
+speedUpDialog.addEventListener('click', (e) => { if (e.target === speedUpDialog) speedUpDialog.close(); });   // backdrop click
 el.loopPause.addEventListener('input', () => {
   state.loopPause = +el.loopPause.value;
   renderLoopPause();
@@ -2478,6 +2564,7 @@ I18N.onChange(() => {
   renderTranspose();
   renderLoopPause();
   renderIntro();
+  renderSpeedUp();
   speedStep();
   markerKey = '';   // relabel the markers
   drawWave();

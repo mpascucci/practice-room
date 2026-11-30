@@ -114,6 +114,7 @@
         <button type="button" id="setB" disabled aria-label="Set loop end (B)" title="Set loop end (B, ])" data-i18n-attr="aria-label:setBAria title:setBTitle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M15 12H4M11 8l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="txt" data-i18n="setB">Set B</span></button>
         <button type="button" class="arm" id="armLoop" hidden disabled aria-pressed="false" aria-label="Select a loop region" title="Select a loop region: tap, then drag on the waveform" data-i18n-attr="aria-label:selectLoopAria title:selectLoopTitle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5v14M8 12h8M8 12l2.500-2.500M8 12l2.500 2.500M16 12l-2.500-2.500M16 12l-2.500 2.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="txt" data-i18n="select">Select</span></button>
         <button type="button" id="clearLoop" disabled aria-label="Clear loop" title="Clear loop" data-i18n-attr="aria-label:clearLoop title:clearLoop"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5l4 4a1.5 1.5 0 0 1 0 2.1L10.700 19.500H6.300l-2.500-2.500a1.500 1.500 0 0 1 0-2.100L13.400 4.500a1.500 1.500 0 0 1 2.100 0zM8 10l6 6M11 19.500h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="txt" data-i18n="clear">Clear</span></button>
+        <button type="button" id="loopSpeedUp" aria-haspopup="dialog" aria-pressed="false" aria-label="Speed up the loop" title="Speed up the loop" data-i18n-attr="aria-label:loopSpeedUpTitle title:loopSpeedUpTitle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 18a8.500 8.500 0 1 1 15 0M12 15.500l4-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="15.500" r="1.500" fill="currentColor"/></svg><span class="txt" data-i18n="loopSpeedUp">Speed-up</span></button>
         <button type="button" class="toggle" id="loopOn" data-on="true" aria-label="Stop loop" title="Stop loop (L)">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="txt">Stop Loop</span>
@@ -187,6 +188,24 @@
         <p class="hint" data-i18n="introRewindMetronomeHint">Start the loop before the "A" marker, by the length of your current metronome measures.</p>
       </div>
       <button type="button" id="introClose" data-i18n="close">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="speedUpDialog" aria-labelledby="speedUpTitle">
+    <div class="rec-body intro-body">
+      <p class="rec-title" id="speedUpTitle" data-i18n="loopSpeedUpTitle">Speed up the loop</p>
+      <div class="intro-opt speedup-opt">
+        <label for="speedUpFromIn" data-i18n="speedUpFromLbl">From</label>
+        <span class="speedup-field"><span class="stepper"><button type="button" class="speedup-step" data-step="-5" aria-label="Decrease" data-i18n-attr="aria-label:decrease">−</button><span class="stepper-value"><input id="speedUpFromIn" type="number" min="25" max="150" step="1" value="50" inputmode="numeric"><span class="stepper-unit">%</span></span><button type="button" class="speedup-step" data-step="5" aria-label="Increase" data-i18n-attr="aria-label:increase">+</button></span></span>
+        <label for="speedUpToIn" data-i18n="speedUpToLbl">To</label>
+        <span class="speedup-field"><span class="stepper"><button type="button" class="speedup-step" data-step="-5" aria-label="Decrease" data-i18n-attr="aria-label:decrease">−</button><span class="stepper-value"><input id="speedUpToIn" type="number" min="25" max="150" step="1" value="100" inputmode="numeric"><span class="stepper-unit">%</span></span><button type="button" class="speedup-step" data-step="5" aria-label="Increase" data-i18n-attr="aria-label:increase">+</button></span></span>
+        <label for="speedUpPct" data-i18n="speedUpBy">Increase the speed by</label>
+        <span class="speedup-field"><span class="stepper"><button type="button" class="speedup-step" data-step="-1" aria-label="Decrease" data-i18n-attr="aria-label:decrease">−</button><span class="stepper-value"><input id="speedUpPct" type="number" min="1" max="50" step="1" value="5" inputmode="numeric"><span class="stepper-unit">%</span></span><button type="button" class="speedup-step" data-step="1" aria-label="Increase" data-i18n-attr="aria-label:increase">+</button></span></span>
+        <label for="speedUpEvery" data-i18n="speedUpEvery">Every n loop(s)</label>
+        <span class="speedup-field"><span class="stepper"><button type="button" class="speedup-step" data-step="-1" aria-label="Decrease" data-i18n-attr="aria-label:decrease">−</button><span class="stepper-value"><input id="speedUpEvery" type="number" min="1" max="20" step="1" value="1" inputmode="numeric"><span class="stepper-unit"></span></span><button type="button" class="speedup-step" data-step="1" aria-label="Increase" data-i18n-attr="aria-label:increase">+</button></span></span>
+        <div class="speedup-ladder" aria-hidden="true"><div class="ladder-bars" id="speedUpBars"></div><div class="ladder-ends"><span id="ladderFrom"></span><span id="ladderTo"></span></div></div>
+      </div>
+      <button type="button" id="speedUpClose" data-i18n="close">Close</button>
     </div>
   </dialog>
 
