@@ -250,6 +250,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .open, .btn { gap: 8px; }
 .actions .btn { flex: 0 0 auto; }
 #normalize:disabled { opacity: .4; cursor: default; }
+.actions .btn.icon-only { min-width: 40px; padding: 0; }   /* small, icon only at every width */
 
 /* Normalize dialog */
 #normDialog { border-color: var(--accent); width: min(92vw, 520px); }

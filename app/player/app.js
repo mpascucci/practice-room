@@ -14,7 +14,7 @@ const el = {
   transpose: $('transpose'), transposeOut: $('transposeOut'), transposeInt: $('transposeInt'), transposeDown: $('transposeDown'), transposeUp: $('transposeUp'), transposeReset: $('transposeReset'), transposeFine: $('transposeFine'),
   loopOn: $('loopOn'), loopOut: $('loopOut'), setA: $('setA'), setB: $('setB'), clearLoop: $('clearLoop'),
   playCount: $('playCount'), metroLink: $('metroLink'), metroBpm: $('metroBpm'), wave: $('wave'), armLoop: $('armLoop'), loopPause: $('loopPause'), loopPauseOut: $('loopPauseOut'), zoomReset: $('zoomReset'), progressView: $('progressView'), progress: $('progress'), progressHandle: $('progressHandle'), progressWave: $('progressWave'), progressMarks: $('progressMarks'),
-  rec: $('rec'), recLabel: $('recLabel'), recMsg: $('recMsg'), takeDownload: $('takeDownload'),
+  rec: $('rec'), recLabel: $('recLabel'), recMsg: $('recMsg'), takeDownload: $('takeDownload'), takeShare: $('takeShare'),
   dlDialog: $('dlDialog'), dlOk: $('dlOk'), dlCancel: $('dlCancel'), dlAudioHint: $('dlAudioHint'),
   meter: $('meter'), meterFill: $('meterFill'), meterPeak: $('meterPeak'),
   confirmDialog: $('confirmDialog'), confirmOk: $('confirmOk'), confirmCancel: $('confirmCancel'),
@@ -908,6 +908,7 @@ function renderEnabled() {
   if (!loaded) setArm(false);
   el.normalize.hidden = !loaded;
   el.takeDownload.hidden = !curFile;
+  el.takeShare.hidden = !curFile || !canSharePrf();
   el.normalize.disabled = !(loaded && peaks && rawPeak > 0);
   renderLoop();
 }
@@ -1656,6 +1657,20 @@ el.takeDownload.addEventListener('click', () => {
   el.dlAudioHint.textContent = curFile.name;
   el.dlDialog.showModal();
   el.dlOk.focus();
+});
+// Share: the device's share sheet with the track as a .prf (audio + markers, loop, settings), like the Download dialog's
+// .prf choice. Hidden where the browser refuses to share a .prf file (checked once on an empty one).
+function canSharePrf() {   // a function (hoisted): renderEnabled() can run before this point at startup
+  try { return !!navigator.canShare?.({ files: [new File([], 'x.prf', { type: 'application/octet-stream' })] }); } catch { return false; }
+}
+el.takeShare.addEventListener('click', async () => {
+  if (!curFile || !canSharePrf()) return;
+  const name = `${trackName || 'track'}.prf`;
+  const file = new File([packPrf(curFile)], name, { type: 'application/octet-stream' });
+  try {
+    await navigator.share({ files: [file], title: name });
+    takeUnsaved = false;   // the .prf contains the audio
+  } catch { /* cancelled */ }
 });
 el.dlOk.addEventListener('click', () => {
   const prf = el.dlDialog.querySelector('input[name="dlFormat"]:checked')?.value === 'prf';
