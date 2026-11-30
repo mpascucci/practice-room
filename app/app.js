@@ -108,7 +108,6 @@ window.addEventListener('resize', closePop);
 
 // ---------- Status from the apps ----------
 const warnTimers = {};
-let introBack = 0;   // timer: back to the player tab when a count-in ends
 const backToPlayer = () => { if (pane('metronome').classList.contains('active')) select('player'); };   // unless the user went elsewhere
 const busy = {};   // app -> playing or recording (from its status messages); blocks the auto update
 const playing = {};
@@ -129,28 +128,19 @@ window.addEventListener('message', (e) => {
     if (!warnTimers[d.app]) info.textContent = d.info;
     info.dataset.last = d.info;
   } else if (d.type === 'intro' && d.app === 'player') {
-    // Player's Metronome intro: the metronome plays its measures (shown on its tab), then back to the player;
-    // also the player's metronome link button (play / stop, no tab switch).
+    // Player's Metronome intro: the metronome plays its measures (the player stays shown and draws the count-in
+    // beats on its waveform); also the player's metronome link button (play / stop, no tab switch).
     const metro = (cmd) => pane('metronome').contentWindow?.postMessage({ type: 'cmd', ...cmd }, '*');
-    if (d.action === 'countin') {
-      clearTimeout(introBack);
-      select('metronome');
-      metro({ action: 'countin', keep: d.keep === true });
-    } else if (d.action === 'cancel') {
-      clearTimeout(introBack);
-      metro({ action: 'countinCancel' });
-      backToPlayer();
-    } else if (['play', 'stop', 'restart', 'loopEnd'].includes(d.action)) metro({ action: d.action, at: d.at, beat: d.beat });   // metronome link button (play: optional start time)
+    if (d.action === 'countin') metro({ action: 'countin', keep: d.keep === true });
+    else if (d.action === 'cancel') metro({ action: 'countinCancel' });
+    else if (['play', 'stop', 'restart', 'loopEnd'].includes(d.action)) metro({ action: d.action, at: d.at, beat: d.beat });   // metronome link button (play: optional start time)
     else if (d.action === 'tempo' && Number.isFinite(d.bpm)) metro({ action: 'tempo', bpm: d.bpm });   // its tap tempo
   } else if (d.type === 'countin' && d.app === 'metronome' && d.action === 'interrupted') {
     // The user stopped the metronome during a count-in: stop the player as well and show it.
-    clearTimeout(introBack);
     pane('player').contentWindow?.postMessage({ type: 'cmd', action: 'stop' }, '*');
     backToPlayer();
   } else if (d.type === 'countin' && d.app === 'metronome' && Number.isFinite(d.at)) {
     pane('player').contentWindow?.postMessage({ type: 'cmd', action: 'countinEnd', at: d.at }, '*');
-    clearTimeout(introBack);
-    introBack = setTimeout(backToPlayer, Math.max(0, d.at - (performance.timeOrigin + performance.now())));
   } else if (d.type === 'blocked') {
     // Browser refused audio in the frame: ask for one tap inside the app.
     select(d.app);
