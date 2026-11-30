@@ -1036,7 +1036,15 @@ const LINK_TAP_MS = 1000, LINK_TAP_MAX = 9, TAP_MIN = 3;   // 9 taps = 8 interva
 let metroLink = false, linkTaps = [], tapCount = 0, linkTapTimer = 0, tapMuted = false, tapBpm = 0, linkBefore = false;
 const EMBEDDED_PAGE = window.parent !== window;
 el.metroLink.hidden = !EMBEDDED_PAGE;
-function setLink(on) { metroLink = on; if (on) ensureGrid(); el.metroLink.setAttribute('aria-pressed', on); drawWave(); }   // redraw: the beat ticks follow it
+function setLink(on) {
+  // Switched on with the A-B loop on and the Metronome intro: a new grid from the metronome, beat 1 on A (where the
+  // count-in leads to), replacing any other.
+  if (on && !metroLink && introActive() && state.introMode === 'metronome' && loaded && audio.duration) beatGrid = { t0: loopA, step: metroSettings().beat * (audio.playbackRate || 1) };
+  metroLink = on;
+  if (on) ensureGrid();
+  el.metroLink.setAttribute('aria-pressed', on);
+  drawWave();   // the beat ticks follow it
+}
 // No beat grid yet when the link is on (switched on, or a track played with it on): make one from the metronome's
 // current tempo (bpm x multiplier) and measures, beat 1 on the playback start position (the start mark). Saved
 // with the track like a tapped one; taps replace it.
