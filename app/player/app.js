@@ -15,6 +15,7 @@ const el = {
   loopOn: $('loopOn'), loopOut: $('loopOut'), setA: $('setA'), setB: $('setB'), clearLoop: $('clearLoop'),
   playCount: $('playCount'), metroLink: $('metroLink'), metroBpm: $('metroBpm'), wave: $('wave'), armLoop: $('armLoop'), loopPause: $('loopPause'), loopPauseOut: $('loopPauseOut'), zoomReset: $('zoomReset'), progressView: $('progressView'), progress: $('progress'), progressHandle: $('progressHandle'), progressWave: $('progressWave'), progressMarks: $('progressMarks'),
   rec: $('rec'), recLabel: $('recLabel'), recMsg: $('recMsg'), takeDownload: $('takeDownload'),
+  dlDialog: $('dlDialog'), dlOk: $('dlOk'), dlCancel: $('dlCancel'), dlAudioHint: $('dlAudioHint'),
   meter: $('meter'), meterFill: $('meterFill'), meterPeak: $('meterPeak'),
   confirmDialog: $('confirmDialog'), confirmOk: $('confirmOk'), confirmCancel: $('confirmCancel'),
   infoBtn: $('infoBtn'), infoDialog: $('infoDialog'), infoClose: $('infoClose'),
@@ -869,6 +870,7 @@ function renderEnabled() {
   for (const b of [el.play, el.rewind, el.addMarker, el.setA, el.setB, el.seek, el.armLoop]) b.disabled = !loaded;
   if (!loaded) setArm(false);
   el.normalize.hidden = !loaded;
+  el.takeDownload.hidden = !curFile;
   el.normalize.disabled = !(loaded && peaks && rawPeak > 0);
   renderLoop();
 }
@@ -1393,7 +1395,7 @@ function unloadTrack() {
   takeUnsaved = false;
   viewStart = 0; viewSpan = 1;
   el.zoomReset.hidden = true;
-  el.takeDownload.hidden = true;
+  curFile = null;
   el.name.classList.remove('loaded');
   el.name.classList.add('placeholder');
   el.name.textContent = PLACEHOLDER;
@@ -1521,8 +1523,6 @@ function openFile(file, isTake = false, restored = false) {
   el.name.classList.add('loaded');
   el.name.textContent = trackName;
   takeUnsaved = isTake;
-  el.takeDownload.hidden = !isTake;
-  if (isTake) { el.takeDownload.href = url; el.takeDownload.download = file.name; }
   audio.src = url;
   renderSpeed();   // a new src resets the rate unless defaultPlaybackRate is set; set both anyway
   renderLoop();
@@ -1554,10 +1554,82 @@ audio.addEventListener('durationchange', () => {
 });
 
 async function openChecked(file) {
-  if (file && await okToReplace()) openFile(file);
+  if (!file || !(await okToReplace())) return;
+  if (/\.prf$/i.test(file.name)) openPrf(file);
+  else openFile(file);
 }
 el.file.addEventListener('change', () => { openChecked(el.file.files[0]); el.file.value = ''; });
-el.takeDownload.addEventListener('click', () => { takeUnsaved = false; });
+
+// ---------- Download / .prf ----------
+// The Download button (shown whenever a track is loaded) asks for the format: the audio alone, or a Practice Room file
+// (.prf) to share the track with its practice data. .prf layout: "PRF1" · header length (uint32 LE) · UTF-8 JSON header
+// { v, name, type, track: trackSnapshot() } · the audio bytes. Opening a .prf writes its data into the per-file memory
+// under the audio's fingerprint, then opens the audio: syncTrack restores (and validates) it like for any known file.
+const PRF_MAGIC = 'PRF1';
+const PRF_KEYS = ['markers', 'seq', 'a', 'b', 'start', 'grid', 'metro'];
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+function packPrf(file) {
+  const json = new TextEncoder().encode(JSON.stringify({ v: 1, name: file.name, type: file.type, track: trackSnapshot() }));
+  const head = new Uint8Array(8);
+  head.set(new TextEncoder().encode(PRF_MAGIC));
+  new DataView(head.buffer).setUint32(4, json.length, true);
+  return new Blob([head, json, file], { type: 'application/octet-stream' });
+}
+async function unpackPrf(file) {
+  try {
+    const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    if (head.length < 8 || new TextDecoder().decode(head.subarray(0, 4)) !== PRF_MAGIC) return null;
+    const len = new DataView(head.buffer).getUint32(4, true);
+    if (8 + len > file.size) return null;
+    const h = JSON.parse(await file.slice(8, 8 + len).text());
+    if (!h || typeof h.name !== 'string') return null;
+    const audio = new File([file.slice(8 + len)], h.name, { type: typeof h.type === 'string' ? h.type : '' });
+    const track = {};
+    if (h.track && typeof h.track === 'object') for (const k of PRF_KEYS) if (k in h.track) track[k] = h.track[k];
+    return { audio, track };
+  } catch { return null; }
+}
+async function openPrf(file) {
+  const p = await unpackPrf(file);
+  if (!p) {
+    el.name.classList.remove('placeholder', 'loaded');
+    el.name.textContent = t('badPrf', { name: file.name });
+    return;
+  }
+  try {
+    const k = await fingerprint(p.audio);
+    persistTrack();   // the current track first: it could be this same audio, and must not overwrite the imported data
+    const files = readFiles();
+    files[k] = { ...p.track, name: p.audio.name.replace(/\.[^.]+$/, ''), used: Date.now() };
+    writeFiles(files);
+  } catch {}
+  openFile(p.audio);
+}
+el.takeDownload.addEventListener('click', () => {
+  if (!curFile) return;
+  el.dlDialog.querySelector('input[name="dlFormat"][value="audio"]').checked = true;
+  el.dlAudioHint.textContent = curFile.name;
+  el.dlDialog.showModal();
+  el.dlOk.focus();
+});
+el.dlOk.addEventListener('click', () => {
+  const prf = el.dlDialog.querySelector('input[name="dlFormat"]:checked')?.value === 'prf';
+  el.dlDialog.close();
+  if (!curFile) return;
+  if (prf) saveBlob(packPrf(curFile), `${trackName || 'track'}.prf`);
+  else saveBlob(curFile, curFile.name);
+  takeUnsaved = false;   // both formats contain the audio
+});
+el.dlCancel.addEventListener('click', () => el.dlDialog.close());
+el.dlDialog.addEventListener('click', (e) => { if (e.target === el.dlDialog) el.dlDialog.close(); });   // backdrop click
 for (const ev of ['dragenter', 'dragover']) {
   window.addEventListener(ev, (e) => { e.preventDefault(); el.app.classList.add('drag'); });
 }
@@ -1675,9 +1747,6 @@ function replaceAudio(file) {
   computePeaks(file, ++loadToken);
   keepAudio(file, true);
   takeUnsaved = true;
-  el.takeDownload.hidden = false;
-  el.takeDownload.href = url;
-  el.takeDownload.download = file.name;
   audio.src = url;
   renderSpeed();
 }

@@ -275,7 +275,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
   .tune .panel { min-width: 0; }
   .tune .hint { display: none; }
   .app > .controls { width: max(min(100%, 720px), calc(100% - 172px)); }   /* same width as the waveform */
-  .controls > .panel { width: min(100%, 720px); margin-inline: auto; }   /* loop: keeps the column width, centred */
+  .controls > .panel { width: min(100%, 792px); margin-inline: auto; }   /* loop: column width + 10%, centred */
 }
 /* tablets, portrait or landscape: the loop label sits on the same row as the buttons (saves a row of height); the pause slider takes the row below */
 @media (min-width: 601px) {
@@ -447,8 +447,9 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .intro[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 
 /* Intro dialog: one section per mode, each opened by its radio; the other sections are dimmed and disabled */
-#introDialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 0; width: min(92vw, 400px); }
-#introDialog::backdrop { background: var(--backdrop); }
+#introDialog, #dlDialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 0; width: min(92vw, 400px); }
+#introDialog::backdrop, #dlDialog::backdrop { background: var(--backdrop); }
+#dlAudioHint { overflow-wrap: anywhere; }
 .intro-body { align-items: stretch; }
 .intro-body .rec-title { justify-content: center; }
 .intro-opt { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }

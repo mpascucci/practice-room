@@ -19,16 +19,16 @@
         <button type="button" class="btn" id="normalize" hidden disabled aria-label="Normalize" title="Normalize the volume" data-i18n-attr="aria-label:normalize title:normalizeTitle">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 19h16M12 8v8M9 11l3-3 3 3M9 13l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="label" data-i18n="normalize">Normalize</span>
         </button>
-        <a class="btn" id="takeDownload" role="button" hidden title="Download this recording" aria-label="Download recording" data-i18n-attr="title:downloadTitle aria-label:downloadAria">
+        <button type="button" class="btn" id="takeDownload" hidden aria-haspopup="dialog" title="Download the track" aria-label="Download the track" data-i18n-attr="title:downloadTitle aria-label:downloadAria">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="label" data-i18n="download">Download</span>
-        </a>
+        </button>
         <button type="button" class="rec" id="rec" aria-pressed="false" aria-label="Record a take" title="Record a take with the microphone (R)" data-i18n-attr="title:recTitle aria-label:recordTake">
           <i class="dot"></i><span class="label" id="recLabel">Rec</span>
         </button>
         <label class="open" for="file" title="Open an audio file" aria-label="Open audio file" data-i18n-attr="title:openTitle aria-label:openAria">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="label" data-i18n="openFile">Open audio file…</span>
         </label>
-        <input id="file" type="file" accept="audio/*,video/mp4,video/quicktime,video/webm,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm,.mp4,.m4v,.mov" hidden>
+        <input id="file" type="file" accept="audio/*,video/mp4,video/quicktime,video/webm,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm,.mp4,.m4v,.mov,.prf,application/octet-stream" hidden>
       </div>
     </header>
 
@@ -183,6 +183,24 @@
         <p class="hint" data-i18n="introRewindMetronomeHint">Start the loop before the "A" marker, by the length of your current metronome measures.</p>
       </div>
       <button type="button" id="introClose" data-i18n="close">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlDialog" aria-labelledby="dlTitle">
+    <div class="rec-body intro-body">
+      <p class="rec-title" id="dlTitle" data-i18n="download">Download</p>
+      <div class="intro-opt">
+        <label class="check"><input type="radio" name="dlFormat" value="audio" checked><span data-i18n="dlAudio">Audio only</span></label>
+        <p class="hint" id="dlAudioHint"></p>
+      </div>
+      <div class="intro-opt">
+        <label class="check"><input type="radio" name="dlFormat" value="prf"><span data-i18n="dlPrf">Practice Room file (.prf)</span></label>
+        <p class="hint" data-i18n="dlPrfHint">The audio with its markers, loop, start, beat grid and metronome settings. Open it in the Player.</p>
+      </div>
+      <div class="confirm-btns">
+        <button type="button" id="dlCancel" data-i18n="cancel">Cancel</button>
+        <button type="button" id="dlOk" class="rec-stop" data-i18n="download">Download</button>
+      </div>
     </div>
   </dialog>
 
