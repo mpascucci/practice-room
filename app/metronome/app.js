@@ -710,7 +710,11 @@ window.addEventListener('message', (e) => {
   else if (a === 'ping') report();
   else if (a === 'countin') countIn(e.data.keep === true);
   else if (a === 'countinCancel') endCountIn();
-  else if (a === 'tempo' && Number.isFinite(e.data.bpm)) { setMult(1); setTempo(e.data.bpm); syncInputs(); }   // tap tempo on the player's metronome button
+  else if (a === 'tempo' && Number.isFinite(e.data.bpm)) {   // tap tempo on the player's metronome button (multiplier reset to 1),
+    if (e.data.keepMult) setTempo(e.data.bpm / state.mult);   // or the player's speed change (bpm = effective tempo, multiplier kept)
+    else { setMult(1); setTempo(e.data.bpm); }
+    syncInputs();
+  }
   else if (a === 'volume' && Number.isFinite(e.data.value)) {
     shellVol = Math.min(1, Math.max(0, e.data.value));
     if (out) out.gain.setTargetAtTime(shellVol, ctx.currentTime, 0.02);

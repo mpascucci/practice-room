@@ -883,7 +883,7 @@ const RESTART_LEAD_MS = 120;
 function restartTogether() {
   const at = performance.timeOrigin + performance.now() + RESTART_LEAD_MS;
   if (beatGrid) metroOnGrid('restart', audio.currentTime, at);   // on the tap-tempo grid
-  else toShell('restart', { at });
+  else { toShell('restart', { at }); metroT0 = audio.currentTime; }
   loopWaitTimer = setTimeout(resume, RESTART_LEAD_MS);
 }
 
@@ -894,8 +894,8 @@ function gridBeat(n) {
   const total = metroSettings().states.length;
   return ((n % total) + total) % total;
 }
-function metroOnGrid(action, pos, e) {
-  const { t0, step } = beatGrid, n = Math.ceil((pos - t0) / step - 1e-6);
+function metroOnGrid(action, pos, e, grid = beatGrid) {
+  const { t0, step } = grid, n = Math.ceil((pos - t0) / step - 1e-6);
   toShell(action, { at: e + (t0 + n * step - pos) / (audio.playbackRate || 1) * 1000, beat: gridBeat(n) });
 }
 
@@ -945,9 +945,41 @@ function metroSettings() {
   // states: every beat of one pass of the measures (silent / normal / accent), in order
   return (metroCfg = { beat: 60 / (bpm * mult), lens, states });
 }
-window.addEventListener('storage', (e) => { if (e.key === 'metronome:v2' || e.key === null) { metroCfg = null; drawWave(); renderMetroBpm(); } });
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'metronome:v2' && e.key !== null) return;
+  metroCfg = null;
+  if (Math.abs(60 / metroSettings().beat - sentBpm) > 2.01) trackBeat = 0;   // tempo changed elsewhere, not by a speed change (2: its rounding to whole bpm, x4 multiplier)
+  drawWave();
+  renderMetroBpm();
+});
 // The metronome tempo (bpm x multiplier) above the icon of the metronome link button.
 function renderMetroBpm() { el.metroBpm.textContent = Math.round(60 / metroSettings().beat); }
+// Playback speed and the metronome: a speed change scales the metronome tempo by the same factor, so a beat keeps
+// the same length in track seconds (beat grid, count-in ticks, Rewind-by-metronome length). The reference is that
+// length: the beat grid's step if any, else trackBeat, taken from the metronome tempo when the speed first changes
+// (so repeated changes, e.g. dragging the slider, don't add up the metronome's rounding to whole bpm); it is
+// forgotten when the metronome tempo is changed elsewhere. Once the speed settles, a linked metronome that is
+// playing restarts in time with the track: on the beat grid, or else on the beats counted from metroT0, the track
+// position where it last started on beat 1 (play start, loop pass start, A after a count-in), so the beats keep
+// their place in the track.
+let trackBeat = 0, sentBpm = 0, speedSyncTimer = 0, metroT0 = 0;
+function speedTempo(oldRate, rate) {
+  if (!EMBEDDED || !(oldRate > 0) || oldRate === rate) return;
+  if (!trackBeat) trackBeat = metroSettings().beat * oldRate;
+  sentBpm = 60 * rate / (beatGrid ? beatGrid.step : trackBeat);
+  toShell('tempo', { bpm: sentBpm, keepMult: true });
+  metroCfg = { ...metroSettings(), beat: 60 / sentBpm };   // until the metronome saves (storage event)
+  renderMetroBpm();
+  drawWave();
+  clearTimeout(speedSyncTimer);
+  speedSyncTimer = setTimeout(speedResync, 200);
+}
+function speedResync() {
+  speedSyncTimer = 0;
+  if (!metroLink || !playing || tapMuted || countIn || loopWaitTimer || audio.paused) return;
+  const at = performance.timeOrigin + performance.now() + RESTART_LEAD_MS;
+  metroOnGrid('restart', playPos() + RESTART_LEAD_MS / 1000 * audio.playbackRate, at, beatGrid ?? { t0: metroT0, step: 60 / sentBpm * audio.playbackRate });
+}
 function metronomeMeasuresSec() {
   const { beat, lens } = metroSettings();
   return lens.reduce((a, b) => a + b, 0) * beat;
@@ -971,6 +1003,7 @@ function beginCountIn() {
   countInStart = performance.timeOrigin + performance.now();
   metroOwned = true;
   toShell('countin', { keep: metroLink });
+  metroT0 = loopA;   // kept on after the count-in: beat 1 again on A
   loopWaitTimer = setTimeout(resume, EMBEDDED ? 1000 : 0);   // standalone page, or no answer: just play
 }
 function countInEnd(at) {   // at: epoch ms (performance.timeOrigin based, comparable across frames)
@@ -1010,7 +1043,7 @@ function endTaps() {
     setLink(tapped || (tapCount === 1 ? !linkBefore : linkBefore));   // 1 click: toggle; 2: as before
     if (metroLink && playing && !tapped) {   // start it now, at its current tempo, on the grid if any
       if (beatGrid) metroOnGrid('play', playPos(), performance.timeOrigin + performance.now());
-      else toShell('play');
+      else { toShell('play'); metroT0 = playPos(); }
     }
     else if (metroLink && playing) {
       const beatMs = 60000 / tapBpm, k = Math.floor(LINK_TAP_MS / beatMs) + 1;
@@ -1073,7 +1106,7 @@ async function start() {
   if (countFirst) beginCountIn();
   else if (metroLink) {   // linked: on the beat grid if any (the audio is playing from playPos() now)
     if (beatGrid) metroOnGrid('play', playPos(), performance.timeOrigin + performance.now());
-    else toShell('play');
+    else { toShell('play'); metroT0 = playPos(); }
   }
   if (countFirst) startFrames();   // the count-in beats are animated while the audio waits
   else startFramesWhenRunning();
@@ -1559,8 +1592,10 @@ window.addEventListener('resize', () => { if (el.normDialog.open) drawNorm(); })
 
 // ---------- Controls ----------
 function setSpeed(v) {
+  const oldRate = audio.playbackRate;
   state.speed = Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(v)));
   renderSpeed();
+  speedTempo(oldRate, audio.playbackRate);
   save();
   report();
 }
