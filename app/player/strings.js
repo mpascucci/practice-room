@@ -1,5 +1,5 @@
 // Player strings. English for text written in index.html comes from the HTML itself (see ../i18n.js).
-// Interval names (2m, 5b, 7m…) are a compact notation shared by every language and are not translated.
+// Interval names (roman numerals: II m, Vb, VII…) are a compact notation shared by every language and are not translated.
 I18N.add({
   en: {
     play: 'Play', pause: 'Pause',
@@ -10,6 +10,7 @@ I18N.add({
     transposeUnsupported: 'Transpose is not supported on this device',
     semitones: { one: 'semitone', other: 'semitones' },
     stShort: 'st',
+    intervalLabel: 'interval:',   // before the interval, (interval: II m ↑), on large screens
     startLoop: 'Start Loop', stopLoop: 'Stop Loop',
     introRewindHint: { one: 'Start the loop {n} second before the "A" marker.', other: 'Start the loop {n} seconds before the "A" marker.' },
     off: 'off', loopOff: 'loop off',
@@ -80,6 +81,7 @@ I18N.add({
     transposeUnsupported: 'La trasposizione non è supportata su questo dispositivo',
     semitones: { one: 'semitono', other: 'semitoni' },
     stShort: 'st',
+    intervalLabel: 'intervallo:',   // before the interval, (interval: II m ↑), on large screens
     startLoop: 'Avvia loop', stopLoop: 'Ferma loop',
     off: 'off', loopOff: 'loop off',
     cantPlay: 'Impossibile riprodurre "{name}": file non supportato o danneggiato.',
@@ -149,6 +151,7 @@ I18N.add({
     transposeUnsupported: 'La transposition n\'est pas prise en charge sur cet appareil',
     semitones: { one: 'demi-ton', other: 'demi-tons' },
     stShort: 'dt',
+    intervalLabel: 'intervalle :',   // before the interval, (interval: II m ↑), on large screens
     startLoop: 'Lancer la boucle', stopLoop: 'Arrêter la boucle',
     off: 'désactivée', loopOff: 'boucle désactivée',
     cantPlay: 'Impossible de lire « {name} » : fichier non pris en charge ou endommagé.',
@@ -218,6 +221,7 @@ I18N.add({
     transposeUnsupported: 'El transporte no es compatible con este dispositivo',
     semitones: { one: 'semitono', other: 'semitonos' },
     stShort: 'st',
+    intervalLabel: 'intervalo:',   // before the interval, (interval: II m ↑), on large screens
     startLoop: 'Activar bucle', stopLoop: 'Detener bucle',
     off: 'desactivado', loopOff: 'bucle desactivado',
     cantPlay: 'No se puede reproducir "{name}": archivo no compatible o dañado.',
@@ -287,6 +291,7 @@ I18N.add({
     transposeUnsupported: 'Transponieren wird auf diesem Gerät nicht unterstützt',
     semitones: { one: 'Halbton', other: 'Halbtöne' },
     stShort: 'HT',
+    intervalLabel: 'Intervall:',   // before the interval, (interval: II m ↑), on large screens
     startLoop: 'Schleife starten', stopLoop: 'Schleife stoppen',
     off: 'aus', loopOff: 'Schleife aus',
     cantPlay: '„{name}“ kann nicht abgespielt werden: nicht unterstützte oder beschädigte Datei.',

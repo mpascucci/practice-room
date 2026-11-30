@@ -824,7 +824,7 @@ function ensurePitch() {
 }
 document.addEventListener('visibilitychange', () => { if (pitchNode && !document.hidden && pitchNode.context.state === 'suspended' && playing) pitchNode.context.resume(); });
 
-const INTERVALS = ['', '2m', '2', '3m', '3', '4', '5b', '5', '6m', '6', '7m', '7', '8'];   // by number of semitones
+const INTERVALS = ['', 'II m', 'II', 'III m', 'III', 'IV', 'Vb', 'V', 'VI m', 'VI', 'VII m', 'VII', 'VIII'];   // by number of semitones, roman numerals (serif font, see .interval in style.css); no-break space before "m"
 function renderTranspose() {
   el.transpose.step = state.transposeFine ? 0.5 : 1;
   el.transposeFine.setAttribute('aria-pressed', String(state.transposeFine));
@@ -835,8 +835,13 @@ function renderTranspose() {
   // the unit is added in CSS: the word, or the short form in the compact box
   el.transposeOut.dataset.unit = t('semitones', { n: Math.abs(state.transpose) });
   el.transposeOut.dataset.short = t('stShort');
-  const abs = Math.abs(state.transpose);   // a quarter tone (half a semitone) is shown as a trailing ¼
-  el.transposeInt.textContent = state.transpose ? `${sign}${INTERVALS[Math.floor(abs)]}${abs % 1 ? '¼' : ''}` : '';
+  const abs = Math.abs(state.transpose);   // a quarter tone (half a semitone) is shown as a trailing ¼; the direction is an arrow, not a sign
+  el.transposeInt.textContent = '';
+  if (!state.transpose) return;
+  // "(II m ↑)" in the compact box, "(interval: II m ↑)" on large screens: CSS hides .int-label in the compact box
+  const span = (cls, text) => Object.assign(document.createElement('span'), { className: cls, textContent: text });
+  el.transposeInt.append('(', span('int-label', `${t('intervalLabel')} `), `${INTERVALS[Math.floor(abs)]}${abs % 1 ? '¼' : ''}\u00a0`,
+    span('arrow', state.transpose > 0 ? '↑' : '↓'), ')');
 }
 function renderLoop() {
   drawWave();
