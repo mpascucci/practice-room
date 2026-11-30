@@ -13,7 +13,7 @@ const el = {
   speed: $('speed'), speedOut: $('speedOut'), speedDown: $('speedDown'), speedUp: $('speedUp'), speedReset: $('speedReset'), speedTick: $('speedTick'),
   transpose: $('transpose'), transposeOut: $('transposeOut'), transposeInt: $('transposeInt'), transposeDown: $('transposeDown'), transposeUp: $('transposeUp'), transposeReset: $('transposeReset'), transposeFine: $('transposeFine'),
   loopOn: $('loopOn'), loopOut: $('loopOut'), setA: $('setA'), setB: $('setB'), clearLoop: $('clearLoop'),
-  playCount: $('playCount'), metroLink: $('metroLink'), metroBpm: $('metroBpm'), wave: $('wave'), armLoop: $('armLoop'), loopPause: $('loopPause'), loopPauseOut: $('loopPauseOut'), zoomReset: $('zoomReset'), progressView: $('progressView'), progress: $('progress'), progressHandle: $('progressHandle'), progressWave: $('progressWave'), progressMarks: $('progressMarks'),
+  playCount: $('playCount'), metroLink: $('metroLink'), metroBpm: $('metroBpm'), wave: $('wave'), armLoop: $('armLoop'), loopPause: $('loopPause'), loopPauseOut: $('loopPauseOut'), zoomReset: $('zoomReset'), progressView: $('progressView'), progress: $('progress'), progressHandle: $('progressHandle'), progressStart: $('progressStart'), progressWave: $('progressWave'), progressMarks: $('progressMarks'),
   rec: $('rec'), recLabel: $('recLabel'), recMsg: $('recMsg'), takeDownload: $('takeDownload'), takeShare: $('takeShare'),
   dlDialog: $('dlDialog'), dlOk: $('dlOk'), dlCancel: $('dlCancel'), dlAudioHint: $('dlAudioHint'),
   meter: $('meter'), meterFill: $('meterFill'), meterPeak: $('meterPeak'),
@@ -281,8 +281,11 @@ function viewToMark() {
 
 // First play of an A-B loop: put the start mark at A and zoom so that the played part (A-B, from the intro start
 // when an intro rewinds before A) fills the window (with a little margin), since the window then stays still. Later
-// plays of the same loop and intro leave the mark and the view alone.
+// plays of the same loop and intro leave the mark and the view alone. A start mark set by hand (seekTo with mark)
+// after the loop was last changed skips both (mark and view stay): markLoop is the loop it was set with.
 let preparedLoop = '';
+let markLoop = '';
+const loopKey = () => `${loopA}-${loopB}`;
 function prepareLoop() {
   const d = audio.duration || 0;
   if (!d || !hasLoop() || !state.loop) { preparedLoop = ''; return; }
@@ -292,6 +295,7 @@ function prepareLoop() {
   const key = `${loopA}-${loopB}-${from}`;
   if (key === preparedLoop) return;
   preparedLoop = key;
+  if (markLoop === loopKey()) return;   // start mark set by hand since the loop changed: keep it, and the zoom too
   startMark = loopA;
   const pad = (loopB - from) * 0.05;
   viewStart = (from - pad) / d;
@@ -538,7 +542,7 @@ function drawWave() {
   }
   if (!colors) {
     const cs = getComputedStyle(cv);   // the canvas: in light theme it sits in a dark-display scope (style.css)
-    colors = { accent: cs.getPropertyValue('--accent').trim(), dim: cs.getPropertyValue('--accent-dim').trim(), text: cs.getPropertyValue('--text').trim(), mark: cs.getPropertyValue('--mark').trim() || '#f2c744' };
+    colors = { accent: cs.getPropertyValue('--accent').trim(), dim: cs.getPropertyValue('--accent-dim').trim(), text: cs.getPropertyValue('--text').trim(), mark: cs.getPropertyValue('--mark').trim() || '#f2c744', start: cs.getPropertyValue('--start').trim() || '#5aa9ff' };
   }
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -579,15 +583,6 @@ function drawWave() {
   } else {
     g.fillStyle = colors.dim;
     g.fillRect(0, mid - 1, w, 2);
-  }
-
-  // start mark (where the next play begins)
-  if (startMark != null && d) {
-    const x = xOf(startMark);
-    if (x >= 0 && x <= w) {
-      g.fillStyle = colors.mark;
-      g.fillRect(Math.min(w - 2, Math.max(0, x - 1)), 0, 2, h);
-    }
   }
 
   // metronome beats (tap-tempo grid): small ticks rising from the bottom edge, taller on the first beat of each measure
@@ -744,12 +739,23 @@ function drawWave() {
     drawHandle(cx, 24, true);
   }
 
-  // playhead
+  // playhead (yellow) and start mark (where the next play begins, blue), drawn last, on top of everything; the start
+  // mark over the playhead. The start mark is a 2 px line with a small serif (8 x 2 px) at the top and the bottom, like a capital I.
   if (d) {
     const x = xOf(pos);
     if (x >= 0 && x <= w) {
-      g.fillStyle = colors.text;
+      g.fillStyle = colors.mark;
       g.fillRect(Math.min(w - 1, x), 0, 1, h);
+    }
+  }
+  if (startMark != null && d) {
+    const x = xOf(startMark);
+    if (x >= 0 && x <= w) {
+      const sx = Math.min(w - 2, Math.max(0, x - 1));
+      g.fillStyle = colors.start;
+      g.fillRect(sx, 0, 2, h);
+      g.fillRect(sx - 3, 0, 8, 2);
+      g.fillRect(sx - 3, h - 2, 8, 2);
     }
   }
 
@@ -763,6 +769,9 @@ function renderProgress() {
   el.progressView.style.width = (viewSpan * 100) + '%';
   const pct = d > 0 && isFinite(d) ? Math.min(100, (playing ? playPos() : (startMark ?? audio.currentTime)) / d * 100) : 0;
   el.progressHandle.style.left = pct + '%';
+  // start mark in blue, like on the waveform, over the position handle
+  el.progressStart.hidden = !(d > 0 && isFinite(d) && startMark != null);
+  if (!el.progressStart.hidden) el.progressStart.style.left = Math.min(100, startMark / d * 100) + '%';
   drawProgressWave();
   renderProgressMarks();
 }
@@ -803,12 +812,21 @@ function renderProgressMarks() {
   const key = items.map((i) => i.join('@')).join('|') + '/' + d;
   if (key === pmKey) return;
   pmKey = key;
-  el.progressMarks.replaceChildren(...items.map(([c, t]) => {
+  const els = items.map(([c, t]) => {
     const e = document.createElement('i');
     e.className = ('pm ' + c).trim();
     e.style.left = (t / d * 100) + '%';
     return e;
-  }));
+  });
+  // the A-B line between the loop ends (shown on large displays only, by CSS; no handle, not draggable)
+  if (ok && hasLoop()) {
+    const e = document.createElement('i');
+    e.className = 'pm-line' + (state.loop ? '' : ' off');
+    e.style.left = (loopA / d * 100) + '%';
+    e.style.width = ((loopB - loopA) / d * 100) + '%';
+    els.unshift(e);   // under the loop end lines
+  }
+  el.progressMarks.replaceChildren(...els);
 }
 // Click or drag on the progress bar to move the position (zoom is kept, the window is centred on it)
 let progressDrag = false;
@@ -1314,6 +1332,7 @@ function seekTo(t, mark = false) {
   if (!loaded) return;
   audio.currentTime = Math.min(Math.max(0, t), audio.duration || 0);
   if (mark || !playing) startMark = audio.currentTime;
+  if (mark) markLoop = loopKey();   // chosen with this loop: the next first play of it keeps the mark (prepareLoop)
   renderTime();
 }
 
@@ -2041,6 +2060,7 @@ function setLoopLimits(a, b) {
     if (playing) startMark = a;
     else seekTo(a, true);
   }
+  markLoop = '';   // the mark moved with A, not by hand: the next play still fits the view to the new loop
   renderLoop();
 }
 function seekAtX(clientX) {
@@ -2072,6 +2092,7 @@ function setLoopRegion(lo, hi) {
   state.loop = true;
   save();
   seekTo(lo, true);   // play starts at A (and jumps there if already playing)
+  markLoop = '';      // not a hand-set start: the next play fits the view to the new loop
   renderLoop();
 }
 // Touch devices only: the Select button arms the loop drag until the drop. Not armed, a one-finger drag scrubs the
