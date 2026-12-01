@@ -20,10 +20,7 @@
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 19h16M12 8v8M9 11l3-3 3 3M9 13l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="label" data-i18n="normalize">Normalize</span>
         </button>
         <button type="button" class="btn" id="takeDownload" hidden aria-haspopup="dialog" title="Download the track" aria-label="Download the track" data-i18n-attr="title:downloadTitle aria-label:downloadAria">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="label" data-i18n="download">Download</span>
-        </button>
-        <button type="button" class="btn icon-only" id="takeShare" hidden title="Share the track (.1pr)" aria-label="Share the track (.1pr)" data-i18n-attr="title:shareTitle aria-label:shareTitle">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.600 13.500l6.800 4M15.400 6.500l-6.800 4"/></g></svg>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="ico ico-share" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.600 13.500l6.800 4M15.400 6.500l-6.800 4"/></g></svg><span class="label" data-i18n="download">Download</span>
         </button>
         <button type="button" class="rec" id="rec" aria-pressed="false" aria-label="Record a take" title="Record a take with the microphone (R)" data-i18n-attr="title:recTitle aria-label:recordTake">
           <i class="dot"></i><span class="label" id="recLabel">Rec</span>
@@ -169,10 +166,7 @@
     <div class="rec-body intro-body">
       <p class="rec-title" id="introTitle">Intro</p>
       <div class="intro-opt">
-        <label class="check"><input type="radio" name="introMode" value="off" checked><span data-i18n="introOff">Off</span></label>
-      </div>
-      <div class="intro-opt">
-        <label class="check"><input type="radio" name="introMode" value="rewind"><span data-i18n="introRewind">Rewind</span></label>
+        <label class="check"><input type="radio" name="introMode" value="rewind" checked><span data-i18n="introRewind">Rewind</span></label>
         <div class="intro-row">
           <input id="introRewind" type="range" min="1" max="10" step="0.5" value="2" aria-label="Rewind time, in seconds" data-i18n-attr="aria-label:introRewindAria">
           <output id="introRewindOut">2 s</output>
@@ -222,7 +216,8 @@
       </div>
       <div class="confirm-btns">
         <button type="button" id="dlCancel" data-i18n="cancel">Cancel</button>
-        <button type="button" id="dlOk" class="rec-stop" data-i18n="download">Download</button>
+        <button type="button" id="dlShare" class="rec-stop" hidden data-i18n-attr="aria-label:share" aria-label="Share"><svg class="dlg-ico" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.600 13.500l6.800 4M15.400 6.500l-6.800 4"/></g></svg><span class="label" data-i18n="share">Share</span></button>
+        <button type="button" id="dlOk" class="rec-stop" data-i18n-attr="aria-label:download" aria-label="Download"><svg class="dlg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="label" data-i18n="download">Download</span></button>
       </div>
     </div>
   </dialog>

@@ -473,8 +473,9 @@ function setBeatCount(n) {
   state.measures.forEach((m, k) => {
     const old = m.length;
     if (n > old) {
-      // New beats copy the last one; they are erased too if the measure's tail is erased.
-      m.push(...Array(n - old).fill(m.at(-1)));
+      // New beats copy the last one (they are erased too if the measure's tail is erased); a one-beat measure gets
+      // normal beats, so its single beat (usually the accent) is not repeated.
+      m.push(...Array(n - old).fill(old === 1 ? 'normal' : m.at(-1)));
       if (lenOf(k) >= old) state.lens[k] = n;
     } else {
       m.length = n;

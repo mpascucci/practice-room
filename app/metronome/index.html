@@ -26,9 +26,9 @@
 
     <div class="transport">
       <div class="mode-toggle" role="group" aria-label="Sound type" data-i18n-attr="aria-label:soundType">
-        <button type="button" id="modeClick" aria-pressed="true" data-i18n="click">Click</button>
-        <button type="button" id="modeInst" aria-pressed="false" aria-haspopup="dialog" title="Instrument (opens settings)" data-i18n-attr="title:instTitle"><span class="full" data-i18n="instrument">Instrument</span><span class="short" data-i18n="instShort">Instr.</span></button>
-        <button type="button" id="modePerc" aria-pressed="false" aria-haspopup="dialog" title="Percussion (opens settings)" data-i18n-attr="title:percTitle"><span class="full" data-i18n="percussion">Percussion</span><span class="short" data-i18n="percShort">Perc.</span></button>
+        <button type="button" id="modeClick" aria-pressed="true" aria-label="Click" data-i18n-attr="aria-label:click"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21h11L14.500 3h-5z"/><path d="M12 16.500l4.500-8.500"/><path d="M8.500 13h7"/></svg><span class="txt" data-i18n="click">Click</span></button>
+        <button type="button" id="modeInst" aria-pressed="false" aria-haspopup="dialog" aria-label="Instrument" title="Instrument (opens settings)" data-i18n-attr="title:instTitle aria-label:instrument"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c2 0 3.500 1.200 4.200 3.200.400 1.300-.900 2-.500 3 3.600 1.200 3.600 7.300-3.700 7.300S4.700 15.400 8.300 14.200c.400-1-.900-1.700-.500-3C8.500 9.200 10 8 12 8z"/><path d="M12 4v13M10.500 17.500h3M12 21.500V23"/><circle cx="12" cy="2.500" r="1.200"/></svg><span class="txt" data-i18n="instrument">Instrument</span></button>
+        <button type="button" id="modePerc" aria-pressed="false" aria-haspopup="dialog" aria-label="Percussion" title="Percussion (opens settings)" data-i18n-attr="title:percTitle aria-label:percussion"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.500" rx="7" ry="2.500"/><path d="M5 6.500v11a7 2.500 0 0 0 14 0v-11"/><path d="M5 9.500l3.500 9.500L12 9l3.500 10L19 9.500"/></svg><span class="txt" data-i18n="percussion">Percussion</span></button>
         <button type="button" id="modeMute" class="mute-btn" aria-pressed="false" aria-label="Mute: light only" title="Mute: no sound, light only" data-i18n-attr="aria-label:muteLabel title:muteTitle">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
         </button>
@@ -70,8 +70,9 @@
         <label for="tempo" data-i18n="tempo">Tempo <span class="unit">= <span class="tempo-val" id="tempoEff"></span> BPM</span></label>
         <div class="tempo-row">
           <div class="mult">
+            <!-- each note is followed by U+FE0E (invisible): text glyph in the text colour, not a black emoji -->
             <select id="tempoMult" aria-label="Tempo multiplier" title="Tempo multiplier: clicks per beat (the tempo is multiplied by this value)" data-i18n-attr="aria-label:tempoMult title:tempoMultTitle">
-              <option value="1">♩ 1</option><option value="2">♪ 2</option><option value="3">♪. 3</option><option value="4">♬ 4</option>
+              <option value="1">♩︎ 1</option><option value="2">♪︎ 2</option><option value="3">♪︎. 3</option><option value="4">♬︎ 4</option>
             </select>
             <span aria-hidden="true">×</span>
           </div>

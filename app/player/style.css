@@ -87,7 +87,6 @@ body {
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer;
 }
-.open { background: var(--accent-dim); border-color: var(--accent); }
 button:disabled { opacity: .4; cursor: default; }
 button:focus-visible, .open:focus-within, input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .open:has(+ input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -240,6 +239,9 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .rec-time { margin: 0; font-size: 2.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rec-stop { gap: 8px; min-height: 48px; min-width: 140px; border-radius: 24px; background: var(--stop); border-color: var(--stop); color: #fff; }
 .rec-stop svg { width: 16px; height: 16px; fill: currentColor; }
+#dlShare { background: var(--mark); border-color: var(--mark); color: #1a1400; }   /* Share in the Download dialog: like Download, yellow */
+#dlOk { background: var(--start); border-color: var(--start); }   /* Download: blue */
+.rec-stop .dlg-ico { width: 18px; height: 18px; flex: 0 0 auto; fill: none; }   /* Share / Download icons: before the label (icon only on small displays) */
 
 .hint.warn { color: var(--warn); font-size: .85rem; }
 
@@ -253,13 +255,12 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .confirm-text { margin: 0; text-align: center; line-height: 1.4; }
 .confirm-btns { display: flex; gap: 10px; width: 100%; }
 .confirm-btns button { flex: 1; min-width: 0; }
-
 /* Header actions: icon + label, icon only on small screens */
 .actions .ico { width: 20px; height: 20px; flex: 0 0 auto; }
 .open, .btn { gap: 8px; }
 .actions .btn { flex: 0 0 auto; }
 #normalize:disabled { opacity: .4; cursor: default; }
-.actions .btn.icon-only { min-width: 40px; padding: 0; }   /* small, icon only at every width */
+@media (min-width: 481px) { #takeDownload .ico-share { display: none; } }   /* large displays: download icon + label; small: download + share icons */
 
 /* Normalize dialog */
 #normDialog { border-color: var(--accent); width: min(92vw, 520px); }
@@ -270,9 +271,22 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .norm-info.warn { color: var(--caution); }
 @media (max-width: 480px) {
   .actions .label { display: none; }
-  .actions .open, .actions .btn, .actions .rec, .actions #normalize { min-width: 44px; min-height: 44px; padding: 0; border-radius: 50%; }
+  .actions .open, .actions .btn, .actions .rec, .actions #normalize { flex: 0 0 44px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 50%; }   /* fixed round buttons, never shrink */
+  .actions #takeDownload { flex: 0 0 auto; width: auto; padding: 0 12px; border-radius: 22px; gap: 6px; }   /* icon only (download + share): a fixed-height pill */
   .actions .rec[aria-pressed="true"] .label { display: inline; }   /* keep the timer visible while recording */
-  .actions .rec[aria-pressed="true"] { border-radius: 22px; padding: 0 12px; }
+  .actions .rec[aria-pressed="true"] { flex: 0 0 auto; width: auto; border-radius: 22px; padding: 0 12px; }
+}
+
+/* Download dialog: each button as wide as its content (icon + label), Cancel on the left, Share and Download on the right */
+#dlDialog .confirm-btns { flex-wrap: wrap; justify-content: flex-end; }
+#dlDialog .confirm-btns button { flex: 0 0 auto; min-width: 0; padding: 0 16px; white-space: nowrap; }
+#dlDialog #dlCancel { margin-right: auto; }
+@media (max-width: 600px) {   /* phones: [Share (icon only, round)][Download (icon + label), the rest of the row], Cancel full width below */
+  #dlDialog .confirm-btns { display: grid; grid-template-columns: 48px 1fr; }
+  #dlDialog .confirm-btns #dlShare { width: 48px; padding: 0; }
+  #dlDialog #dlShare .label { display: none; }
+  #dlDialog #dlCancel { grid-column: 1 / -1; grid-row: 2; margin-right: 0; }
+  #dlDialog #dlShare[hidden] + #dlOk { grid-column: 1 / -1; }   /* no share: Download full width */
 }
 
 /* Speed and loop panels: stacked on wide screens, one line on small ones */
@@ -362,8 +376,11 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
   .track-name.placeholder, #recMsg:not(.warn) { display: none; }
 }
 
-/* loop buttons: text on wide screens, icons (|<-  ->|  eraser) on small ones */
-.loop-btns .ico, .steps .ico { display: none; width: 20px; height: 20px; }
+/* loop buttons: icon + text from 1100 px (the widest translations need ~1050 px on one row), text only in between,
+   icon only on small screens; steps: text on wide screens, icon on small ones */
+.loop-btns .ico, .steps .ico { display: none; flex: 0 0 auto; width: 20px; height: 20px; }
+.loop-btns button { gap: 6px; }
+@media (min-width: 1100px) { .loop-btns .ico { display: block; } }
 @media (max-width: 600px) {
   .loop-btns .txt, .steps .txt { display: none; }
   .loop-btns .ico, .steps .ico { display: block; }
@@ -463,6 +480,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 /* Intro dialog: one section per mode, each opened by its radio; the other sections are dimmed and disabled */
 #introDialog, #dlDialog, #speedUpDialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 0; width: min(92vw, 400px); }
 #introDialog::backdrop, #dlDialog::backdrop, #speedUpDialog::backdrop { background: var(--backdrop); }
+#dlDialog { width: min(92vw, 440px); }   /* room for Cancel + Share + Download on one row in every language */
 #dlAudioHint { overflow-wrap: anywhere; }
 .intro-body { align-items: stretch; }
 .intro-body .rec-title { justify-content: center; }

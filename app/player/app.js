@@ -14,8 +14,8 @@ const el = {
   transpose: $('transpose'), transposeOut: $('transposeOut'), transposeInt: $('transposeInt'), transposeDown: $('transposeDown'), transposeUp: $('transposeUp'), transposeReset: $('transposeReset'), transposeFine: $('transposeFine'),
   loopOn: $('loopOn'), setA: $('setA'), setB: $('setB'), clearLoop: $('clearLoop'),
   playCount: $('playCount'), metroLink: $('metroLink'), metroBpm: $('metroBpm'), wave: $('wave'), armLoop: $('armLoop'), loopPause: $('loopPause'), loopPauseOut: $('loopPauseOut'), zoomReset: $('zoomReset'), progressView: $('progressView'), progress: $('progress'), progressHandle: $('progressHandle'), progressStart: $('progressStart'), progressWave: $('progressWave'), progressMarks: $('progressMarks'),
-  rec: $('rec'), recLabel: $('recLabel'), recMsg: $('recMsg'), takeDownload: $('takeDownload'), takeShare: $('takeShare'),
-  dlDialog: $('dlDialog'), dlOk: $('dlOk'), dlCancel: $('dlCancel'), dlAudioHint: $('dlAudioHint'),
+  rec: $('rec'), recLabel: $('recLabel'), recMsg: $('recMsg'), takeDownload: $('takeDownload'),
+  dlDialog: $('dlDialog'), dlOk: $('dlOk'), dlShare: $('dlShare'), dlCancel: $('dlCancel'), dlAudioHint: $('dlAudioHint'),
   meter: $('meter'), meterFill: $('meterFill'), meterPeak: $('meterPeak'),
   confirmDialog: $('confirmDialog'), confirmOk: $('confirmOk'), confirmCancel: $('confirmCancel'),
   infoBtn: $('infoBtn'), infoDialog: $('infoDialog'), infoClose: $('infoClose'),
@@ -23,12 +23,13 @@ const el = {
   normalize: $('normalize'), normDialog: $('normDialog'), normForm: $('normForm'), normCanvas: $('normCanvas'), normLimit: $('normLimit'), normInfo: $('normInfo'), normCancel: $('normCancel'), normOk: $('normOk'),
 };
 
-const state = { speed: 100, transpose: 0, transposeFine: false, loop: true, loopPause: 0, introMode: 'off', introRewind: 2, speedUpPct: 5, speedUpEvery: 1, speedUpFrom: 50, speedUpTo: 100 };   // speedUpFrom null: the current speed   // loop = the A-B loop toggle; remembered even when no A-B is set
+const state = { speed: 100, transpose: 0, transposeFine: false, loop: true, loopPause: 0, introOn: false, introMode: 'rewind', introRewind: 2, speedUpPct: 5, speedUpEvery: 1, speedUpFrom: 50, speedUpTo: 100 };   // loop = the A-B loop toggle; remembered even when no A-B is set. introOn: the Intro toggle; introMode: the chosen intro. speedUpFrom null: the current speed
 let trackName = '';
 let url = null;
 let loaded = false;
 let playing = false;
 let loopA = null, loopB = null;
+const FB_W = 18, FB_H = 18;   // the fixed first beat's triangle on the waveform (px): top side width, height
 const LOOP_Y = 0.75;   // height of the A-B line and of the loop handles on the waveform, as a fraction from the top (1/4 from the bottom)
 let startMark = null;   // seconds: where the next play starts (set by clicking the waveform)
 let timer = 0;
@@ -56,6 +57,8 @@ function load() {
     if (s && Number.isFinite(s.transpose)) state.transpose = Math.min(TRANSPOSE_MAX, Math.max(TRANSPOSE_MIN, Math.round(s.transpose * 2) / 2));
     if (s && typeof s.transposeFine === 'boolean') state.transposeFine = s.transposeFine;
     if (s && INTRO_MODES.includes(s.introMode)) state.introMode = s.introMode;
+    if (s && typeof s.introOn === 'boolean') state.introOn = s.introOn;
+    else if (s && INTRO_MODES.includes(s.introMode)) state.introOn = true;   // saved before the toggle: a chosen intro was on
     if (s && Number.isFinite(s.introRewind)) state.introRewind = Math.min(10, Math.max(1, Math.round(s.introRewind * 2) / 2));
     if (s && Number.isFinite(s.speedUpPct)) state.speedUpPct = clampInt(s.speedUpPct, 1, 50);
     if (s && Number.isFinite(s.speedUpEvery)) state.speedUpEvery = clampInt(s.speedUpEvery, 1, 20);
@@ -665,7 +668,7 @@ function drawWave() {
 
   // fixed first beat, above the bookmarks (only the loop marks and the playhead are drawn over it): a dashed line across
   // the whole waveform in its tick colour (shown even with the metronome toggle off) and a "1" triangle pointing down
-  const fbX = beatGrid?.fixed && d ? Math.round(xOf(beatGrid.t0)) + 0.25 : null, FB_W = 18, FB_H = 18;   // triangle: top side width, height (px)
+  const fbX = beatGrid?.fixed && d ? Math.round(xOf(beatGrid.t0)) + 0.25 : null;
   if (fbX != null && fbX >= -FB_W && fbX <= w + FB_W) {
     const x = fbX, color = BEAT_COLORS[metroSettings().states[0]];
     g.save();
@@ -952,7 +955,6 @@ function renderEnabled() {
   if (!loaded) setArm(false);
   el.normalize.hidden = !loaded;
   el.takeDownload.hidden = !curFile;
-  el.takeShare.hidden = !curFile || !canSharePrf();
   el.normalize.disabled = !(loaded && peaks && rawPeak > 0);
   renderLoop();
 }
@@ -1068,8 +1070,8 @@ function sendLoopEnd() {
 // metronome's measures (real time x speed, so it lasts exactly those measures); metronome = wait on A while the
 // metronome app plays its measures once (asked through the shell; the player stays shown, with the count-in beats
 // drawn on the waveform just before A).
-const INTRO_MODES = ['off', 'rewind', 'metronome', 'rewindMetronome'];
-const introActive = () => hasLoop() && state.loop && state.introMode !== 'off';
+const INTRO_MODES = ['rewind', 'metronome', 'rewindMetronome'];   // (an old saved 'off' is ignored: the toggle is off by default)
+const introActive = () => hasLoop() && state.loop && state.introOn;
 // Real duration of one pass of the metronome's measures, from its saved settings (same origin).
 // The metronome's saved settings (same origin): beat length in s and active beats per measure. Cached, refreshed
 // by the storage event when the metronome saves (tempo, tap, measures).
@@ -1285,6 +1287,7 @@ el.metroLink.addEventListener('click', () => {
 
 async function start() {
   if (!loaded || playing) return;
+  speedUpBegin();   // first, so the intro and the metronome use the ramp's start speed
   prepareLoop();
   // Starting on A with an intro: begin the first pass like the others (before A, or after a count-in). The start mark stays on A.
   const intro = introActive() && startMark != null && Math.abs(startMark - loopA) < 0.01;
@@ -1297,6 +1300,7 @@ async function start() {
     if (state.transpose !== 0) await ensurePitch();
     if (!countFirst) await audio.play();
   } catch (err) {
+    speedUpEnd();   // did not start: no ramp
     if (err.name === 'NotAllowedError') blocked();
     return;
   }
@@ -1321,6 +1325,7 @@ function stop(pause = false) {
   if (recording) { stopRec(); return; }
   if (!playing) return;
   loopWaitCancel();
+  if (!pause) speedUpEnd();   // Stop (not Pause): the speed goes back to what it was before the ramp
   audio.pause();
   if (pause) startMark = audio.currentTime;
   else if (startMark != null) audio.currentTime = startMark;   // back to where playback started
@@ -1359,6 +1364,7 @@ document.addEventListener('visibilitychange', () => {
 
 audio.addEventListener('ended', () => {
   loopWaitCancel();
+  speedUpEnd();   // the end of the track stops playback like Stop
   if (startMark != null) audio.currentTime = startMark;
   viewToMark();
   playing = false;
@@ -1560,8 +1566,16 @@ let takeUnsaved = false;
 
 function okToReplace() {
   if (!takeUnsaved) return Promise.resolve(true);
+  return confirmBox('confirmReplace', 'replace');
+}
+// The confirm dialog: its question and OK button are set from i18n keys (re-translated on a language switch while open).
+// Resolves true on OK, false on Cancel / Esc.
+function confirmBox(textKey, okKey) {
   return new Promise((resolve) => {
     const d = el.confirmDialog;
+    $('confirmText').dataset.i18n = textKey;
+    el.confirmOk.dataset.i18n = okKey;
+    I18N.apply(d);
     const done = (v) => { d.close(); resolve(v); };
     el.confirmOk.onclick = () => done(true);
     el.confirmCancel.onclick = () => done(false);
@@ -1700,21 +1714,26 @@ el.takeDownload.addEventListener('click', () => {
   if (!curFile) return;
   el.dlDialog.querySelector('input[name="dlFormat"][value="audio"]').checked = true;
   el.dlAudioHint.textContent = curFile.name;
+  el.dlShare.hidden = !canShareFile(curFile);
   el.dlDialog.showModal();
   el.dlOk.focus();
 });
-// Share: the device's share sheet with the track as a .1pr (audio + markers, loop, settings), like the Download dialog's
-// .1pr choice. Hidden where the browser refuses to share a .1pr file (checked once on an empty one).
-function canSharePrf() {   // a function (hoisted): renderEnabled() can run before this point at startup
-  try { return !!navigator.canShare?.({ files: [new File([], 'x.1pr', { type: 'application/octet-stream' })] }); } catch { return false; }
+// Share (left of Download): the device's share sheet with the chosen format. Hidden where the browser refuses to share
+// files (checked on an empty file of the track's type).
+function canShareFile(f) {
+  try { return !!navigator.canShare?.({ files: [new File([], f.name, { type: f.type || 'application/octet-stream' })] }); } catch { return false; }
 }
-el.takeShare.addEventListener('click', async () => {
-  if (!curFile || !canSharePrf()) return;
-  const name = `${trackName || 'track'}.1pr`;
-  const file = new File([packPrf(curFile)], name, { type: 'application/octet-stream' });
+el.dlShare.addEventListener('click', async () => {
+  if (!curFile) return;
+  const prf = el.dlDialog.querySelector('input[name="dlFormat"]:checked')?.value === 'prf';
+  const file = prf
+    ? new File([packPrf(curFile)], `${trackName || 'track'}.1pr`, { type: 'application/octet-stream' })
+    : new File([curFile], curFile.name, { type: curFile.type || 'application/octet-stream' });
+  if (!navigator.canShare?.({ files: [file] })) return;
+  el.dlDialog.close();
   try {
-    await navigator.share({ files: [file], title: name });
-    takeUnsaved = false;   // the .1pr contains the audio
+    await navigator.share({ files: [file], title: file.name });
+    takeUnsaved = false;   // both formats contain the audio
   } catch { /* cancelled */ }
 });
 el.dlOk.addEventListener('click', () => {
@@ -1893,8 +1912,10 @@ function renderLoopPause() {
   fill(el.loopPause, state.loopPause, 0, 10);
   el.loopPauseOut.textContent = `${state.loopPause} s`;
 }
-// Intro button (loop settings): opens the Intro dialog (behaviour: see Intro). The radio picks the active section;
-// the controls of the other sections are disabled. Its width follows the Start/Stop Loop button (CSS).
+// Intro button (loop settings), a toggle like Speed-up: off, a click opens the Intro dialog (behaviour: see Intro), and
+// closing it (any way) turns the intro on with the chosen mode; on, a click turns it off without the dialog. Saved
+// (state.introOn). In the dialog the radio picks the active section; the controls of the other sections are disabled.
+// Its width follows the Start/Stop Loop button (CSS).
 new ResizeObserver(() => $('loopIntro').style.setProperty('--loop-toggle-w', el.loopOn.offsetWidth + 'px')).observe(el.loopOn);
 const introDialog = $('introDialog'), introRewind = $('introRewind');
 function renderIntro() {
@@ -1904,40 +1925,65 @@ function renderIntro() {
   introRewind.disabled = state.introMode !== 'rewind';
   fill(introRewind, state.introRewind, 1, 10);
   $('introRewindOut').textContent = `${state.introRewind} s`;
-  $('introRewindHint').textContent = t('introRewindHint', { n: state.introRewind });
-  if (!introDialog.open) $('loopIntro').setAttribute('aria-pressed', state.introMode !== 'off');   // updated on close while the dialog is open
+  // the time is set at 100 % speed: the rewound span is track time, so at other speeds it lasts introRewind / speed
+  const realSec = Math.round(state.introRewind * 100 / state.speed * 10) / 10;
+  $('introRewindHint').textContent = t('introRewindHint', { n: state.introRewind })
+    + ' ' + t('introRewindNote')
+    + (state.speed !== 100 ? ' ' + t('introRewindAtSpeed', { p: state.speed, m: realSec }) : '');
+  $('loopIntro').setAttribute('aria-pressed', state.introOn);
 }
 introDialog.addEventListener('change', (e) => {
   if (e.target.name === 'introMode') { state.introMode = e.target.value; renderIntro(); save(); }
 });
 introRewind.addEventListener('input', () => { state.introRewind = +introRewind.value; renderIntro(); save(); });
-$('loopIntro').addEventListener('click', () => { renderIntro(); introDialog.showModal(); });
-$('introClose').addEventListener('click', () => introDialog.close());
-introDialog.addEventListener('close', () => {   // any way of closing (button, backdrop, Esc): the button is "on" unless Off is selected
+function setIntro(on) {
+  state.introOn = on;
+  save();
   renderIntro();
   if (!playing) prepareLoop();   // zoom to the new intro + loop right away
+}
+$('loopIntro').addEventListener('click', () => {
+  if (state.introOn) { setIntro(false); return; }
+  renderIntro();
+  introDialog.showModal();
 });
+$('introClose').addEventListener('click', () => introDialog.close());
+introDialog.addEventListener('close', () => setIntro(true));   // any way of closing (button, backdrop, Esc): on
 introDialog.addEventListener('click', (e) => { if (e.target === introDialog) introDialog.close(); });   // backdrop click
 
 // Speed-up button (loop row), a toggle: off, a click opens a dialog with the ramp (from F % to T %, + X % every N
 // loops; F empty = the player's current speed), saved as user settings (state.speedUpFrom / To / Pct / Every, not per
 // file), and closing it (any way) turns it on; on, a click turns it off. On / off is not saved (speedUpOn).
-// Turning it on sets the speed to From (if entered) and restarts the count; then every N passes of the A-B loop (at each
-// wrap, loopWrap) the speed goes up by X %, until it reaches To, where it stays. Turning it off leaves the speed as is.
+// Toggling it changes nothing by itself. With it on, Play starts a ramp (speedUpRamp, with the speed it had before): the
+// speed is set to From (if entered), then every N passes of the A-B loop (at each wrap, loopWrap) it goes up by X %,
+// until it reaches To, where it stays. Stop ends the ramp and puts the speed back; Pause / Play keeps the ramp going.
+// Turning the toggle off during a ramp stops the increases (Stop still puts the speed back).
 const speedUpDialog = $('speedUpDialog'), speedUpPct = $('speedUpPct'), speedUpEvery = $('speedUpEvery');
 const speedUpFromIn = $('speedUpFromIn'), speedUpToIn = $('speedUpToIn');
 const speedUpStart = () => state.speedUpFrom ?? state.speed;   // From, or the speed selector's value when not entered
 let speedUpOn = false, speedUpPasses = 0;
+let speedUpRamp = null;   // {before}: a ramp is running (from Play to Stop), before = the speed to restore
 function setSpeedUp(on) {
   speedUpOn = on;
   $('loopSpeedUp').setAttribute('aria-pressed', on);
-  if (!on) return;
+}
+// Play: start a ramp, when the toggle is on and an A-B loop is active (not again after a Pause)
+function speedUpBegin() {
+  if (!speedUpOn || speedUpRamp || !(hasLoop() && state.loop)) return;
+  speedUpRamp = { before: state.speed };
   speedUpPasses = 0;
   if (state.speedUpFrom != null && state.speedUpFrom !== state.speed) setSpeed(state.speedUpFrom);
 }
+// Stop: end the ramp and restore the speed it started from
+function speedUpEnd() {
+  if (!speedUpRamp) return;
+  const { before } = speedUpRamp;
+  speedUpRamp = null;
+  if (before !== state.speed) setSpeed(before);
+}
 // One finished pass of the loop: every N of them, the speed goes up by X % (not beyond To). True when it changed.
 function speedUpStep() {
-  if (!speedUpOn) return false;
+  if (!speedUpOn || !speedUpRamp) return false;
   speedUpPasses++;
   if (speedUpPasses % state.speedUpEvery || state.speed >= state.speedUpTo) return false;
   setSpeed(Math.min(state.speedUpTo, state.speed + state.speedUpPct));
@@ -2142,6 +2188,18 @@ function gridDragEnd(s) {
 // and a plain drag moves it with the grid. A double click / tap on it again clears it (the grid stays as it is). Shown with
 // a "1" triangle pointing down from the waveform's top edge, in its tick colour (drawWave).
 const DBL_MS = 400;
+// Its triangle (top edge of the waveform): a double click / double tap on it clears the fixed first beat, after a
+// confirm dialog.
+function hitFirstBeatMark(clientX, clientY) {
+  if (!beatGrid?.fixed || !loaded || !audio.duration) return false;
+  const r = box.getBoundingClientRect();
+  return clientY - r.top <= FB_H + 4 && Math.abs(clientX - xOfTime(beatGrid.t0)) <= FB_W / 2 + 4;
+}
+let lastFbTap = 0;   // touch: time of the last tap on the triangle, to catch the second one
+async function askClearFirstBeat() {
+  if (!(await confirmBox('confirmClearFirstBeat', 'remove'))) return;
+  if (beatGrid?.fixed) toggleFirstBeat(0);   // n = 0 is the fixed beat itself: clears it (the grid stays)
+}
 let lastGridTap = null;   // {at, n}: the last plain click / tap on the ticks, to catch the second one
 function toggleFirstBeat(n) {
   if (beatGrid.fixed && n === 0) beatGrid.fixed = false;
@@ -2353,7 +2411,13 @@ function endPointer(e) {
       if (hi - lo >= MIN_LOOP) setLoopRegion(lo, hi);   // drag: loop region
       else seekAtX(e.clientX);
       setArm(false);                                     // the drop releases the Select button
-    } else if (!(s.mode === 'pan' && s.active)) seekAtX(e.clientX);   // click / tap / scrub end: start mark (a pan drag only moves the view)
+    } else if (!(s.mode === 'pan' && s.active)) {   // click / tap / scrub end: start mark (a pan drag only moves the view)
+      seekAtX(e.clientX);
+      if (e.pointerType === 'touch' && !s.active && hitFirstBeatMark(e.clientX, e.clientY)) {   // double tap on the first beat's triangle (mouse: dblclick)
+        const now = performance.now();
+        if (now - lastFbTap < DBL_MS) { lastFbTap = 0; askClearFirstBeat(); } else lastFbTap = now;
+      }
+    }
   }
   sel = dragRange = null;
   gridDragN = null;
@@ -2400,7 +2464,10 @@ box.addEventListener('wheel', (e) => {
   viewStart = anchor - (e.clientX - r.left) / r.width * viewSpan;
   afterZoom();
 }, { passive: false });
-box.addEventListener('dblclick', (e) => { if (!hitGrid(e.clientY)) resetView(); });   // on the ticks it sets the first beat (endPointer)
+box.addEventListener('dblclick', (e) => {
+  if (hitFirstBeatMark(e.clientX, e.clientY)) askClearFirstBeat();   // on the first beat's triangle: clear it (confirm)
+  else if (!hitGrid(e.clientY)) resetView();   // on the ticks it sets the first beat (endPointer)
+});
 el.zoomReset.addEventListener('click', resetView);
 
 el.seek.addEventListener('input', () => {

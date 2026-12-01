@@ -360,6 +360,7 @@ label {
 .stepper input:focus { outline: none; background: var(--hover); }
 /* touch screens: value shown, not editable, never focused (no virtual keyboard) */
 .stepper input.display-only { pointer-events: none; user-select: none; -webkit-user-select: none; }
+.field.tempo .stepper input { flex: 0 0 auto; width: 4.8ch; padding: 0; }   /* tempo: room for 3 digits on every device (no padding, never shrinks) */
 
 .tempo-row {
   display: flex;
@@ -462,7 +463,7 @@ input[type="range"] {
   .controls .field.tempo .tempo-row { gap: 6px; }
   .controls .field.tempo .stepper { height: 36px; }
   .controls .field.tempo .stepper button { width: 30px; font-size: 1.1rem; }
-  .controls .field.tempo .stepper input { width: 4.4ch; padding: 0; font-size: .9rem; }   /* room for 3 digits plus borders */
+  .controls .field.tempo .stepper input { width: 4.8ch; padding: 0; font-size: .9rem; }   /* room for 3 digits plus borders */
   .controls .field.tempo > label { font-size: .72rem; }
   .controls .field.tempo .mult { gap: 4px; font-size: 1rem; }
   .controls .field.tempo .mult select { height: 36px; padding: 0 4px; font-size: .95rem; }
@@ -563,7 +564,7 @@ input[type="range"] {
   justify-content: center;   /* toggle + play button centered as one group */
   align-items: center;
   gap: clamp(12px, 4vw, 24px);
-  width: min(100%, 420px);
+  width: min(100%, 560px);   /* room for the sound type labels with their icons */
 }
 .mode-toggle {
   display: flex;
@@ -582,11 +583,12 @@ input[type="range"] {
   letter-spacing: .02em;
   cursor: pointer;
 }
-/* Narrow windows: abbreviated labels */
-.mode-toggle .short { display: none; }
-@media (max-width: 380px) {
-  .mode-toggle .full { display: none; }
-  .mode-toggle .short { display: inline; }
+/* Sound type: icon + label (metronome, trombone, darbuka), icon only on small devices */
+.mode-toggle button:not(.mute-btn) { display: inline-flex; align-items: center; gap: 5px; }
+.mode-ico { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.800; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+@media (max-width: 600px), (max-height: 480px) {
+  .mode-toggle .txt { display: none; }
+  .mode-toggle button:not(.mute-btn) { padding: 0 12px; }
 }
 .mute-btn { display: grid; place-items: center; }
 .mute-btn svg { width: 18px; height: 18px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }

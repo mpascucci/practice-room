@@ -40,6 +40,7 @@ It is completely free and its source code is available (non-commercial license, 
   - Change speed without changing the pitch
   - Transpose up or down by up to an octave without changing the speed
   - A–B loop
+  - Speed-up: raise the speed by a few percent every N loops, from a start speed up to a target
   - Record a take with the microphone
   - Files stay on your device
 - **Tabs with transport**: each app has its own play/stop button in the top bar, so you can start and stop either one without switching tabs.
