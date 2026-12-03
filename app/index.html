@@ -46,6 +46,18 @@
         </button>
       </div>
 
+      <div class="slot" data-app="drummer" hidden>
+        <button class="tab" role="tab" id="tab-drummer" aria-label="Hey drummer, play this!" data-i18n-attr="aria-label:drummer" aria-controls="pane-drummer" aria-selected="false">
+          <span class="name"><i class="led"></i><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11v6c0 1.7 3.100 3 7 3s7-1.300 7-3v-6M3 3l8 7M21 3l-8 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="12" cy="11" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="label" data-i18n="drummer">Hey drummer, play this!</span></span>
+          <span class="info" data-info></span>
+        </button>
+        <button class="vol" type="button" aria-label="Hey drummer, play this! volume" aria-haspopup="true" aria-expanded="false" title="Hey drummer, play this! volume"><svg class="i-vol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h4l5 4v-13l-5 4z" fill="currentColor"/><path class="waves" d="M16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+        <button class="play" type="button" aria-label="Play Hey drummer, play this!" aria-pressed="false">
+          <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+        </button>
+      </div>
+
       <div class="slot" data-app="drone">
         <button class="tab" role="tab" id="tab-drone" aria-label="Drone/Tuner" data-i18n-attr="aria-label:droneTuner" aria-controls="pane-drone" aria-selected="false">
           <span class="name"><i class="led"></i><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3v8a3.5 3.5 0 0 0 7 0V3M12 14.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="label" data-i18n="droneTuner">Drone/Tuner</span></span>
@@ -84,7 +96,7 @@
               src="drone/index.html" title="Drone" data-i18n-attr="title:drone" allow="autoplay; microphone; screen-wake-lock"></iframe>
       <iframe id="pane-player" data-app="player" role="tabpanel" aria-labelledby="tab-player"
               src="player/index.html" title="Player" data-i18n-attr="title:player" allow="autoplay; microphone; screen-wake-lock"></iframe>
-      <iframe id="pane-drummer" data-app="drummer"
+      <iframe id="pane-drummer" data-app="drummer" role="tabpanel" aria-labelledby="tab-drummer"
               src="drummer/index.html" title="Hey drummer, play this!" data-i18n-attr="title:drummer" allow="autoplay; screen-wake-lock"></iframe>
     </main>
 

@@ -1,7 +1,7 @@
 /* Drummer: only what differs from ../metronome/style.css, loaded before this file. */
 :root[data-theme="light"] { --bg: #eee5ee; --field-border: #d3c2d3; --btn-hover: #f6eef6; }
 
-.embedded .title { display: block; }   /* no tab names this app */
+.embedded .title { display: block; }   /* its tab is too narrow for the whole name */
 .disk { cursor: default; }   /* the measure is random: the disks are a display only */
 
 /* Two rows: the measure being played and, below it at 2/3 of its size, the upcoming one. Both fit the stage's height

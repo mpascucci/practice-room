@@ -11,6 +11,7 @@
   --metronome: #6aa8ff;
   --drone: #e0a43a;
   --player: #5fc9a0;
+  --drummer: #d889d8;
   --edge: #000;            /* bar borders */
   --led-off: #444;
   --warn: #ff9a8a;
@@ -37,6 +38,7 @@
   --metronome: #2462c4;
   --drone: #a86b00;
   --player: #1d8762;
+  --drummer: #8e3f8e;
   --edge: #c3c8ce;
   --led-off: #b9bec4;
   --warn: #b3261e;
@@ -88,6 +90,8 @@ body {
 }
 .slot[data-app="drone"] { --c: var(--drone); }
 .slot[data-app="player"] { --c: var(--player); }
+.slot[data-app="drummer"] { --c: var(--drummer); }
+.slot[hidden] { display: none; }   /* the metronome and the drummer share one place in the bar */
 .slot { border-color: color-mix(in srgb, var(--c) 35%, var(--line)); }   /* thin border... */
 .slot.active { background: var(--tab-active); border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }   /* ...2px when selected (inset shadow: no layout shift) */
 /* light theme: each selector takes its app's faint background (same values as the apps' own --bg) */
@@ -95,6 +99,7 @@ body {
 :root[data-theme="light"] .slot[data-app="metronome"] { --tint: #e2eaf5; }
 :root[data-theme="light"] .slot[data-app="drone"] { --tint: #e9e3d8; }
 :root[data-theme="light"] .slot[data-app="player"] { --tint: #e3ebe8; }
+:root[data-theme="light"] .slot[data-app="drummer"] { --tint: #eee5ee; }
 .slot.active::after {
   content: "";
   position: absolute;

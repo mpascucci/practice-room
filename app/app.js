@@ -1,5 +1,7 @@
-const TABS = ['metronome', 'drone', 'player'];   // the apps with a tab in the top bar
-const APPS = [...TABS, 'drummer'];   // every app; those without a tab open only by their URL (#drummer)
+const APPS = ['metronome', 'drummer', 'drone', 'player'];
+// The metronome and the drummer share one tab: a double click / tap on it, when active, turns it into the other.
+const TWINS = { metronome: 'drummer', drummer: 'metronome' };
+const DBL_MS = 400;
 const TAB_KEY = 'home:tab';
 const VOL_KEY = 'home:vol';
 const slot = (app) => document.querySelector(`.slot[data-app="${app}"]`);
@@ -8,29 +10,37 @@ const appName = (app) => t(app);   // the app ids are also the translation keys
 
 // ---------- Tabs ----------
 function select(app, focus = false) {
+  // Selecting one twin puts its tab in the place of the other's, which stops: it has no button left in the bar.
+  const twin = TWINS[app];
+  if (twin && !slot(twin).hidden) pane(twin).contentWindow?.postMessage({ type: 'cmd', action: 'stop' }, '*');
+  if (twin) { slot(app).hidden = false; slot(twin).hidden = true; }
   for (const a of APPS) {
     const on = a === app;
     // Tell the app we are leaving (e.g. the drone's tuner stops listening to the microphone).
-    // An app without a tab has no play button in the bar either: it stops when left.
-    if (!on && pane(a).classList.contains('active')) pane(a).contentWindow?.postMessage({ type: 'cmd', action: TABS.includes(a) ? 'leave' : 'stop' }, '*');
+    if (!on && pane(a).classList.contains('active')) pane(a).contentWindow?.postMessage({ type: 'cmd', action: 'leave' }, '*');
+    slot(a).classList.toggle('active', on);
+    const tab = slot(a).querySelector('.tab');
+    tab.setAttribute('aria-selected', on);
+    tab.tabIndex = on ? 0 : -1;
     pane(a).classList.toggle('active', on);
     pane(a).tabIndex = on ? 0 : -1;
     pane(a).inert = !on;   // hidden panes take no taps or focus (iPad Safari, see .panes iframe in style.css)
-  }
-  for (const a of TABS) {
-    const on = a === app, tab = slot(a).querySelector('.tab');
-    slot(a).classList.toggle('active', on);
-    tab.setAttribute('aria-selected', on);
-    tab.tabIndex = on || (!TABS.includes(app) && a === TABS[0]) ? 0 : -1;   // one tab stays reachable by keyboard
     if (on && focus) tab.focus();
   }
   history.replaceState(null, '', `#${app}`);
-  if (TABS.includes(app)) { try { localStorage.setItem(TAB_KEY, app); } catch {} }
+  if (app !== 'drummer') { try { localStorage.setItem(TAB_KEY, app); } catch {} }   // the app never reopens on the drummer
 }
 
-for (const app of TABS) {
+let lastTwinClick = 0;   // time of the last click on the active metronome / drummer tab
+for (const app of APPS) {
   const s = slot(app);
-  s.querySelector('.tab').addEventListener('click', () => select(app));
+  s.querySelector('.tab').addEventListener('click', () => {
+    // Counted here rather than by `dblclick`, which some touch browsers don't send for a double tap.
+    const wasActive = pane(app).classList.contains('active'), now = performance.now();
+    const twice = wasActive && TWINS[app] && now - lastTwinClick < DBL_MS;
+    lastTwinClick = wasActive && TWINS[app] && !twice ? now : 0;
+    select(twice ? TWINS[app] : app, twice);
+  });
   s.querySelector('.play').addEventListener('click', () => {
     pane(app).contentWindow.postMessage({ type: 'cmd', action: 'toggle' }, '*');
   });
@@ -39,8 +49,8 @@ for (const app of TABS) {
 // Arrow keys move between tabs (WAI-ARIA tabs pattern).
 document.querySelector('.bar').addEventListener('keydown', (e) => {
   if (!e.target.classList.contains('tab') || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-  const i = TABS.indexOf(e.target.closest('.slot').dataset.app);
-  select(TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length], true);
+  const shown = APPS.filter((a) => !slot(a).hidden), i = shown.indexOf(e.target.closest('.slot').dataset.app);
+  select(shown[(i + (e.key === 'ArrowRight' ? 1 : shown.length - 1)) % shown.length], true);
   e.preventDefault();
 });
 
@@ -48,10 +58,10 @@ document.querySelector('.bar').addEventListener('keydown', (e) => {
 // ---------- Per-app volume ----------
 // Each app has an independent output level (0-100, perceptual: gain = (v/100)^2), kept here and sent
 // to the app as {type:'cmd', action:'volume', value: gain}.
-const vols = { metronome: 100, drone: 100, player: 100, drummer: 100 };   // drummer: no volume button, full
+const vols = { metronome: 100, drone: 100, player: 100, drummer: 100 };
 try {
   const saved = JSON.parse(localStorage.getItem(VOL_KEY));
-  for (const a of TABS) if (saved && Number.isFinite(saved[a])) vols[a] = Math.min(100, Math.max(0, Math.round(saved[a])));
+  for (const a of APPS) if (saved && Number.isFinite(saved[a])) vols[a] = Math.min(100, Math.max(0, Math.round(saved[a])));
 } catch {}
 
 const volGain = (app) => (vols[app] / 100) ** 2;
@@ -91,7 +101,7 @@ function openPop(app) {
   popRange.focus();
 }
 
-for (const app of TABS) {
+for (const app of APPS) {
   renderVol(app);
   slot(app).querySelector('.vol').addEventListener('click', (e) => {
     e.stopPropagation();
@@ -121,7 +131,6 @@ window.addEventListener('message', (e) => {
   const d = e.data;
   if (!d || !APPS.includes(d.app) || e.source !== pane(d.app).contentWindow) return;
   const s = slot(d.app);
-  if (!s) { if (d.type === 'status') busy[d.app] = d.playing; return; }   // no tab to update
   const info = s.querySelector('[data-info]');
   if (d.type === 'status') {
     busy[d.app] = d.busy ?? d.playing;
@@ -195,7 +204,7 @@ const sendLang = (app) => pane(app).contentWindow?.postMessage({ type: 'cmd', ac
 function renderLang() {
   langSel.value = I18N.lang;
   document.getElementById('langCode').textContent = I18N.lang.toUpperCase();
-  for (const app of TABS) { renderVol(app); renderPlay(app); }
+  for (const app of APPS) { renderVol(app); renderPlay(app); }
   renderTheme();
   closePop();
 }
@@ -205,8 +214,8 @@ renderLang();
 
 // ---------- Init ----------
 let initial = location.hash.slice(1);
-if (!APPS.includes(initial)) { try { initial = localStorage.getItem(TAB_KEY); } catch {} if (!TABS.includes(initial)) initial = 'metronome'; }
-select(initial);
+if (!APPS.includes(initial)) { try { initial = localStorage.getItem(TAB_KEY); } catch {} }
+select(APPS.includes(initial) ? initial : 'metronome');
 // The URL typed or followed while the page is already open.
 window.addEventListener('hashchange', () => { const a = location.hash.slice(1); if (APPS.includes(a)) select(a); });
 
