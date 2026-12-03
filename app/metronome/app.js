@@ -84,6 +84,7 @@ const state = {
   timbre: 'brass',  // 'brass' = labelled "sustain" in the UI (sustained) | 'string' = labelled "pluck" (plucked); the stored values keep their old names
   noteLen: 1 / 3,   // note length, in beats (one of LENGTHS)
   perc: 'bass-snare', // percussion set: a folder in sounds/ (see PERC_SETS)
+  seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal' },   // beat sequence dialog: its controls, as last confirmed
 };
 const MODES = ['click', 'instrument', 'percussion', 'mute'];   // 'mute': no sound, light only
 const PERC_SETS = ['machine', 'bass-snare', 'darabuka', 'tapan', 'pier'];
@@ -129,10 +130,12 @@ function load() {
     if (PERC_SETS.includes(s.perc)) state.perc = s.perc;
     if (TIMBRES.includes(s.timbre)) state.timbre = s.timbre;
     state.noteLen = readLen(s) ?? state.noteLen;
+    for (const k of ['text', 'total', 'accents']) if (typeof s.seq?.[k] === 'string') state.seq[k] = s.seq[k];
+    for (const k of ['down', 'up']) if (STATES.includes(s.seq?.[k])) state.seq[k] = s.seq[k];
   } catch { /* storage unavailable — use defaults */ }
 }
 function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc })); } catch {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, seq: state.seq })); } catch {}
   report();
 }
 
@@ -723,20 +726,24 @@ window.addEventListener('message', (e) => {
 });
 
 // ---------- Beat sequence dialog ----------
-// "2 2 3" → one measure of 7 beats, an accent at the start of each group: A N A N A N N.
+// Two ways to enter one measure, one per tab; both give "down" and "up" beats, whose sounds are chosen below the tabs.
+// "Groups": "2 2 3" → 7 beats, a down beat at the start of each group: d u d u d u u.
+// "Accents": total beats and the numbers of the down beats: 8 beats, "1 3 7" → d u d u u u d u.
 const seqDialog = $('seqDialog');
 const seqInput = $('seqInput');
 const seqError = $('seqError');
 const seqResult = $('seqResult');
 const seqWarn = $('seqWarn');
 const seqOk = $('seqOk');
+const accTotal = $('accTotal');
+const accList = $('accList');
+const accWarn = $('accWarn');
 const SEQ_INVALID = /[^1-9,.;+\-/\s]/g;   // anything not a digit 1–9 or a separator
 let seqErrorTimer = 0;
 
 const parseSeq = (text) => text.split(/[,.;+\-/\s]+/).filter(Boolean).map(Number);
 
 const seqForm = $('seqForm');
-const SEQ_DEFAULTS = { text: '2 2 3', down: 'accent', up: 'normal' };
 const seqKind = (name) => seqForm.elements[name].value;
 
 function showSeqError() {
@@ -753,7 +760,76 @@ function updateSeq() {
   const tooMany = sum > MAX_BEATS;
   seqWarn.hidden = !tooMany;
   seqWarn.textContent = tooMany ? t('tooManyBeats', { max: MAX_BEATS, over: sum - MAX_BEATS }) : '';
-  seqOk.disabled = !beats.length || tooMany;
+  updateSeqOk();
+}
+
+// The measure entered on the shown tab, as true (down beat) / false (up beat); null if it is not valid.
+function enteredBeats() {
+  if (seqTab === seqTabs[0]) {
+    const groups = parseSeq(seqInput.value);
+    const sum = groups.reduce((a, b) => a + b, 0);
+    if (!groups.length || sum > MAX_BEATS) return null;
+    const beats = Array(sum).fill(false);
+    let at = 0;
+    for (const n of groups) { beats[at] = true; at += n; }
+    return beats;
+  }
+  const total = Number(accTotal.value), downs = parseSeq(accList.value);
+  if (!(total >= MIN_BEATS && total <= MAX_BEATS) || downs.some((n) => n < 1 || n > total)) return null;
+  return Array.from({ length: total }, (_, i) => downs.includes(i + 1));
+}
+// OK and the preview follow what is entered.
+function updateSeqOk() {
+  const beats = enteredBeats();
+  seqOk.disabled = !beats;
+  $('seqPreview').replaceChildren(...(beats ?? []).map((down) => {
+    const dot = document.createElement('i');
+    dot.className = `dot ${seqKind(down ? 'down' : 'up')}`;
+    return dot;
+  }));
+}
+
+function updateAcc() {
+  const total = Number(accTotal.value);
+  const badTotal = !(total >= MIN_BEATS && total <= MAX_BEATS);
+  const badList = !badTotal && parseSeq(accList.value).some((n) => n < 1 || n > total);
+  accWarn.hidden = !badTotal && !badList;
+  accWarn.textContent = badTotal ? t('totalRange', { min: MIN_BEATS, max: MAX_BEATS }) : badList ? t('accentRange', { n: total }) : '';
+  updateSeqOk();
+}
+// Digits only in the total; digits and separators in the list.
+for (const [input, invalid] of [[accTotal, /\D/g], [accList, /[^0-9,.;+\-/\s]/g]]) {
+  input.addEventListener('input', () => {
+    const clean = input.value.replace(invalid, '');
+    if (clean !== input.value) input.value = clean;
+    updateAcc();
+  });
+}
+
+// Tabs: "Groups" and "Accents". The dialog always opens on "Groups".
+const seqTabs = [$('seqTab'), $('accentsTab')];
+let seqTab = seqTabs[0];
+function showSeqTab(tab) {
+  seqTab = tab;
+  for (const b of seqTabs) {
+    const on = b === tab;
+    b.setAttribute('aria-selected', on);
+    b.tabIndex = on ? 0 : -1;
+    $(b.getAttribute('aria-controls')).classList.toggle('off', !on);
+  }
+  for (const el of seqForm.querySelectorAll('.hint-seq')) el.hidden = tab !== seqTabs[0];
+  for (const el of seqForm.querySelectorAll('.hint-acc')) el.hidden = tab === seqTabs[0];
+  updateSeqOk();
+}
+for (const b of seqTabs) {
+  b.addEventListener('click', () => showSeqTab(b));
+  b.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const other = seqTabs.find((x) => x !== b);
+    showSeqTab(other);
+    other.focus();
+  });
 }
 
 // Block invalid characters as they are typed…
@@ -775,29 +851,31 @@ seqInput.addEventListener('input', () => {
 });
 
 $('editSeq').addEventListener('click', () => {
-  seqInput.value = SEQ_DEFAULTS.text;
-  seqForm.elements.down.value = SEQ_DEFAULTS.down;
-  seqForm.elements.up.value = SEQ_DEFAULTS.up;
+  seqInput.value = state.seq.text;
+  seqForm.elements.down.value = state.seq.down;
+  seqForm.elements.up.value = state.seq.up;
   seqError.hidden = true;
   seqInput.classList.remove('invalid');
+  accTotal.value = state.seq.total;
+  accList.value = state.seq.accents;
+  showSeqTab(seqTabs[0]);
+  updateAcc();
   updateSeq();
   seqDialog.showModal();
   $('seqOk').focus();   // not the text field: on touch devices that would pop the keyboard up straight away
 });
+seqForm.addEventListener('change', updateSeqOk);   // the down / up sounds recolour the preview
 $('seqCancel').addEventListener('click', () => seqDialog.close());
 // Click on the backdrop = cancel.
 seqDialog.addEventListener('click', (e) => { if (e.target === seqDialog) seqDialog.close(); });
 
 seqForm.addEventListener('submit', (e) => {
   e.preventDefault();
-  const beats = parseSeq(seqInput.value);
-  const sum = beats.reduce((a, b) => a + b, 0);
-  if (!beats.length || sum > MAX_BEATS) return;
-  const measure = Array(sum).fill(seqKind('up'));
-  let at = 0;
-  for (const n of beats) { measure[at] = seqKind('down'); at += n; }
-  state.measures = [measure];
-  state.lens = [sum];
+  const beats = enteredBeats();
+  if (!beats) return;
+  state.measures = [beats.map((down) => seqKind(down ? 'down' : 'up'))];
+  state.lens = [beats.length];
+  state.seq = { text: seqInput.value, total: accTotal.value, accents: accList.value, down: seqKind('down'), up: seqKind('up') };
   renderBeats();
   syncInputs();
   save();

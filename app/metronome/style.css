@@ -539,6 +539,24 @@ input[type="range"] {
 .seg-opts label:has(input:checked) { background: var(--press); color: var(--text); font-weight: 600; }
 .seg-opts label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
 
+/* tabs: the panels share one grid cell, so the dialog keeps its size when switching */
+.dlg-tabs { display: flex; border-bottom: 1px solid var(--field-border); }
+.dlg-tabs button { flex: 1; height: 38px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 600 .9rem system-ui, sans-serif; cursor: pointer; }
+.dlg-tabs button:hover { background: var(--hover); }
+.dlg-tabs button[aria-selected="true"] { border-bottom-color: var(--focus); color: var(--text); }
+.dlg-tabs button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.dlg-panels { display: grid; grid-template-columns: minmax(0, 1fr); }
+.dlg-panel { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.dlg-panel.off { visibility: hidden; }
+
+/* the entered pattern as beat disks, always on one line (they shrink when many); empty while not valid */
+.seq-preview { display: flex; justify-content: center; align-items: center; gap: 3px; height: 28px; flex: none; padding: 0 8px; border-radius: 10px; background: #000; }
+.seq-preview .dot { flex: 0 1 12px; min-width: 0; height: auto; aspect-ratio: 1; }
+/* preview and down / up buttons: all lit, like the metronome's disks while they sound */
+.seq-preview .dot.silent, .seg-opts .dot.silent { background: var(--silent-lit); box-shadow: none; }
+.seq-preview .dot.normal, .seg-opts .dot.normal { background: var(--normal-lit); box-shadow: 0 0 6px #6aa8ff66; }
+.seq-preview .dot.accent, .seg-opts .dot.accent { background: var(--accent-lit); box-shadow: 0 0 6px #ffb02077; }
+
 .bar-demo { width: 100%; height: auto; max-height: 90px; }
 .help-text { margin: 0; font-size: .9rem; line-height: 1.4; color: var(--muted); }
 .seq-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }

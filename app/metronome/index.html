@@ -94,15 +94,33 @@
 
   <dialog class="seq-dialog" id="seqDialog" aria-labelledby="seqLabel">
     <form method="dialog" id="seqForm">
-      <label id="seqLabel" for="seqInput" data-i18n="seqPrompt">Enter a beat sequence: e.g. 2 2 3</label>
-      <input id="seqInput" type="text" inputmode="decimal" autocomplete="off" autocorrect="off"
-             autocapitalize="off" spellcheck="false" placeholder="2 2 3">
-      <p class="seq-error" id="seqError" role="alert" hidden data-i18n="seqError">Only digits 1–9 and separators , . ; + - / or space</p>
-      <output class="seq-result" id="seqResult" for="seqInput"></output>
-      <p class="seq-warn" id="seqWarn" role="status" hidden></p>
+      <div class="dlg-tabs" role="tablist">
+        <button type="button" role="tab" id="seqTab" aria-controls="seqPanel" aria-selected="true" data-i18n="tabSequence">Groups</button>
+        <button type="button" role="tab" id="accentsTab" aria-controls="accentsPanel" aria-selected="false" tabindex="-1" data-i18n="tabAccents">Accents</button>
+      </div>
+      <div class="dlg-panels">
+        <div class="dlg-panel" id="seqPanel" role="tabpanel" aria-labelledby="seqTab">
+          <label id="seqLabel" for="seqInput" data-i18n="seqPrompt">Enter a sequence of beat groups</label>
+          <input id="seqInput" type="text" inputmode="decimal" autocomplete="off" autocorrect="off"
+                 autocapitalize="off" spellcheck="false" placeholder="2 2 3">
+          <p class="seq-error" id="seqError" role="alert" hidden data-i18n="seqError">Only digits 1–9 and separators , . ; + - / or space</p>
+          <output class="seq-result" id="seqResult" for="seqInput"></output>
+          <p class="seq-warn" id="seqWarn" role="status" hidden></p>
+        </div>
+        <div class="dlg-panel off" id="accentsPanel" role="tabpanel" aria-labelledby="accentsTab">
+          <label for="accTotal" data-i18n="totalBeats">Total number of beats</label>
+          <input id="accTotal" type="text" inputmode="numeric" autocomplete="off" placeholder="8">
+          <label for="accList" data-i18n="accentedBeats">Accented beats</label>
+          <input id="accList" type="text" inputmode="decimal" autocomplete="off" autocorrect="off"
+                 autocapitalize="off" spellcheck="false" placeholder="1 3 7">
+          <p class="seq-warn" id="accWarn" role="status" hidden></p>
+        </div>
+      </div>
+
+      <div class="seq-preview" id="seqPreview" aria-hidden="true"></div>
 
       <fieldset class="seg">
-        <legend data-i18n="downBeats">Down beats <small data-i18n="downBeatsHint">first beat of a group</small></legend>
+        <legend data-i18n="downBeats">Down beats <small class="hint-seq" data-i18n="downBeatsHint">first beat of a group</small><small class="hint-acc" data-i18n="accentedHint" hidden>accented beats</small></legend>
         <div class="seg-opts">
           <label data-i18n="normal"><input type="radio" name="down" value="normal"><i class="dot normal"></i>normal</label>
           <label data-i18n="accent"><input type="radio" name="down" value="accent"><i class="dot accent"></i>accent</label>
@@ -110,7 +128,7 @@
         </div>
       </fieldset>
       <fieldset class="seg">
-        <legend data-i18n="upBeats">Up beats <small data-i18n="upBeatsHint">other beats in the group</small></legend>
+        <legend data-i18n="upBeats">Up beats <small class="hint-seq" data-i18n="upBeatsHint">other beats in the group</small><small class="hint-acc" data-i18n="notAccentedHint" hidden>all other beats</small></legend>
         <div class="seg-opts">
           <label data-i18n="normal"><input type="radio" name="up" value="normal"><i class="dot normal"></i>normal</label>
           <label data-i18n="accent"><input type="radio" name="up" value="accent"><i class="dot accent"></i>accent</label>

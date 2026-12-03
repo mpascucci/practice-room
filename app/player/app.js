@@ -2134,18 +2134,16 @@ function hitLoopLine(clientX, clientY, tol) {
   return Math.abs(clientY - (r.top + r.height * LOOP_Y)) <= tol && clientX > xOfTime(loopA) && clientX < xOfTime(loopB);
 }
 // Beat ticks (tap-tempo grid, shown while the metronome link is on): the strip along the bottom edge of the waveform
-// can be dragged left / right to move the whole grid (its offset t0), with a mouse or a finger. Shift+drag changes
-// the tempo: the ticks stretch around the tick before the grabbed one, which stays put, so the grabbed tick follows the
-// pointer; on release the scale = distance of those two ticks after / before the drag divides the metronome bpm.
+// can be dragged left / right, with a mouse or a finger. Without a fixed first beat the drag moves the whole grid (its
+// offset t0). With one, dragging its own tick still moves the grid, and dragging any other tick changes the tempo: the
+// ticks stretch around the fixed first beat, which stays put, so the grabbed tick follows the pointer; on release the
+// scale = distance of those two ticks after / before the drag divides the metronome bpm.
 const GRID_PX = 20;
 function hitGrid(clientY) {
   if (!beatGrid || !metroLink || !loaded) return false;
   const r = el.wave.getBoundingClientRect();
   return clientY >= r.bottom - GRID_PX && clientY <= r.bottom;
 }
-// The grabbed tick (gridDragN) and the origin of a tempo drag (pivotN): the nearest drawn tick to the pointer (a
-// beat, or only the measure starts when zoomed out, see drawWave) and the major tick (first beat of a measure) before
-// it: the start of its measure, or of the previous measure if the grabbed tick is a measure start.
 // Which beat ticks are drawn at a zoom (pxPerBeat = px between two beats): 1 = every beat; 0 = only the first beat of
 // each measure; else one tick every that many beats (beat 1 of every 4th pass of the measures, or 16th, 64th... while
 // they would be under 4 px apart), when even the measure starts are under 4 px apart.
@@ -2156,37 +2154,30 @@ function tickEvery(pxPerBeat, total, measures) {
   while (pxPerBeat * every < 4) every *= 4;
   return every;
 }
+// The grabbed tick (gridDragN): the nearest drawn tick to the pointer (a beat, or only the measure starts when zoomed
+// out, see drawWave).
 function gridGrab(x) {
   const { t0, step } = beatGrid, n = Math.round((timeAtX(x) - t0) / step);
   const pxPerBeat = step / audio.duration / viewSpan * box.getBoundingClientRect().width;
   const { lens } = metroSettings(), total = lens.reduce((a, b) => a + b, 0), firsts = new Set();
   for (let i = 0, k = 0; i < lens.length; k += lens[i++]) firsts.add(k);
-  const isFirst = (m) => firsts.has(gridBeat(m));
   const every = tickEvery(pxPerBeat, total, lens.length);
-  if (every > 1) { const g = Math.round(n / every) * every; return [g, g - every]; }   // only every few passes drawn: the nearest, and the one before
-  let g = n;
-  if (every === 0) for (let d = 0; d <= total; d++) { if (isFirst(n - d)) { g = n - d; break; } if (isFirst(n + d)) { g = n + d; break; } }
-  let p = g - 1;
-  while (!isFirst(p) && p > g - total) p--;
-  return [g, p];
-}
-// Start (or restart, when Shift is pressed or released mid-drag) a drag of the beat ticks from pointer x: the grid
-// as it is now, and for a tempo drag the grabbed tick and the origin (the drawn tick before it), which stays put.
-function gridDragBase(s, x) {
-  const { t0, step } = beatGrid;
-  Object.assign(s, { gx: x, g0: t0, step0: step, tg: t0 + gridDragN * step, pivot: t0 + s.pivotN * step });
+  if (every > 1) return Math.round(n / every) * every;   // only every few passes drawn
+  if (every === 0) for (let d = 0; d <= total; d++) for (const g of [n - d, n + d]) if (firsts.has(gridBeat(g))) return g;
+  return n;
 }
 // Grid moved or stretched (saved with the file by persistTrack): the metronome takes the new tempo, and a playing
 // linked one jumps onto the grid.
 function gridDragEnd(s) {
-  if (beatGrid.step !== s.stepStart) toShell('tempo', { bpm: 60 / metroSettings().beat * s.stepStart / beatGrid.step });   // metronome bpm / scale (scale = distance of the two ticks after / before)
+  if (beatGrid.step !== s.step0) toShell('tempo', { bpm: 60 / metroSettings().beat * s.step0 / beatGrid.step });   // metronome bpm / scale (scale = distance of the two ticks after / before)
   if (playing && metroLink && !loopWaitTimer && !tapMuted) metroOnGrid('restart', playPos(), performance.timeOrigin + performance.now());
 }
 // Fixed first beat: a double click / double tap (DBL_MS) on a beat tick makes it beat 1 of the tune: the grid
 // is renumbered from it (t0 = that tick, beatGrid.fixed). Then it is always the reference: grid resets (metronome
-// toggle on with the Metronome intro, count-in) keep it, taps change the tempo only, tempo drags stretch around it,
-// and a plain drag moves it with the grid. A double click / tap on it again clears it (the grid stays as it is). Shown with
-// a "1" triangle pointing down from the waveform's top edge, in its tick colour (drawWave).
+// toggle on with the Metronome intro, count-in) keep it, taps change the tempo only, and a drag of another tick
+// stretches the grid around it (a drag of its own tick moves the grid, and it with it). A double click / tap on it
+// again clears it (the grid stays as it is). Shown with a "1" triangle pointing down from the waveform's top edge, in
+// its tick colour (drawWave).
 const DBL_MS = 400;
 // Its triangle (top edge of the waveform): a double click / double tap on it clears the fixed first beat, after a
 // confirm dialog.
@@ -2268,6 +2259,9 @@ function startPinch() {
   const midX = (a + b) / 2;
   pinch = { dist: Math.max(10, Math.abs(a - b)), span: viewSpan, anchor: viewStart + (midX - r.left) / r.width * viewSpan };
   gestureHadPinch = true;
+  if (sel?.active && (sel.mode === 'grid' || sel.mode === 'gridTempo')) gridDragEnd(sel);   // the grid stays where it was dragged
+  gridDragN = null;
+  box.classList.remove('dragging-limit');
   sel = dragRange = null;   // a second finger turns the gesture into a pinch
   drawWave();
 }
@@ -2291,50 +2285,32 @@ box.addEventListener('pointerdown', (e) => {
     gestureHadPinch = false;
     // Mouse: drag a loop limit bar if the pointer is on one; else drag = translate the view, Shift+drag = select a
     // loop region. Touch: drag = move the start mark, or select a loop region when the Select button is on.
-    // The beat-tick strip at the bottom (grid shown): drag = move the beat grid, Shift+drag = change the tempo (touch:
-    // hold a tick with one finger and drag another one with a second finger, see startTouchTempo).
+    // The beat-tick strip at the bottom (grid shown): drag = move the beat grid, or with a fixed first beat change the
+    // tempo (stretch the ticks around it; its own tick still moves the grid).
     const hit = e.pointerType !== 'touch' ? hitBar(e.clientX) : armLoop ? null : hitBarHandle(e.clientX, e.clientY);   // touch: by the bar's handle
     const line = !hit && !armLoop && hitLoopLine(e.clientX, e.clientY, e.pointerType === 'touch' ? LINE_TOUCH_PX : LIMIT_PX);
     const grid = !hit && !line && !armLoop && hitGrid(e.clientY);
-    const mode = hit ? hit.type : line ? 'loopMove' : grid ? (e.shiftKey ? 'gridTempo' : 'grid') : e.pointerType === 'touch' ? (armLoop ? 'loop' : 'scrub') : (e.shiftKey ? 'loop' : 'pan');
+    const mode = hit ? hit.type : line ? 'loopMove' : grid ? 'grid' : e.pointerType === 'touch' ? (armLoop ? 'loop' : 'scrub') : (e.shiftKey ? 'loop' : 'pan');
     sel = { x0: e.clientX, t0: timeAtX(e.clientX), active: false, mode, which: hit?.which, start: viewStart };
     if (grid) {
-      [gridDragN, sel.pivotN] = gridGrab(e.clientX);
-      if (beatGrid.fixed) sel.pivotN = 0;   // a tempo drag stretches around the fixed first beat
-      gridDragBase(sel, e.clientX);
-      sel.stepStart = beatGrid.step;
-      sel.n = gridDragN;
+      gridDragN = gridGrab(e.clientX);
+      Object.assign(sel, { n: gridDragN, g0: beatGrid.t0, step0: beatGrid.step, tg: beatGrid.t0 + gridDragN * beatGrid.step });
+      if (beatGrid.fixed && gridDragN !== 0) sel.mode = 'gridTempo';
     }
     if (hit || grid) box.classList.add('dragging-limit');
     if (line) box.classList.add('dragging-line');
   } else if (ptrs.size === 2) {
-    if (sel?.mode === 'grid' && e.pointerType === 'touch' && hitGrid(e.clientY)) startTouchTempo(e);
-    else startPinch();
+    startPinch();
   }
 });
-// Touch tempo drag (the Shift+drag of a mouse): a first finger holds a beat tick (it went down on the tick strip) and a
-// second finger, also put down on the strip, drags another tick; the held tick stays put and the ticks stretch around
-// it so the dragged one follows the second finger. Any other two-finger gesture is a pinch.
-function startTouchTempo(e) {
-  const pivotN = beatGrid.fixed ? 0 : gridDragN;   // the first finger's tick (the fixed first beat if any)
-  let [n] = gridGrab(e.clientX);
-  if (n === pivotN) n += timeAtX(e.clientX) >= beatGrid.t0 + pivotN * beatGrid.step ? 1 : -1;   // not the held tick itself
-  if (!sel.active) beatGrid.t0 = sel.g0;   // the first finger's few px before the second one: undo
-  Object.assign(sel, { mode: 'gridTempo', active: true, tempoId: e.pointerId, pivotN });
-  gridDragN = n;
-  gridDragBase(sel, e.clientX);
-  drawWave();
-}
-// Grid drag to pointer x: 'grid' moves the ticks, 'gridTempo' stretches them around the pivot tick (k = new / old
-// distance of the grabbed tick to the pivot) so that the grabbed tick follows the pointer.
+// Grid drag to pointer x: 'grid' moves the ticks, 'gridTempo' stretches them around the fixed first beat (k = new / old
+// distance of the grabbed tick to it) so that the grabbed tick follows the pointer.
 function gridDragTo(x) {
-  if (sel.mode === 'gridTempo' && sel.tg === sel.pivot) return;   // grabbed the pivot itself (the fixed first beat): nothing to stretch
-  const dt = (x - sel.gx) / box.getBoundingClientRect().width * viewSpan * audio.duration;
+  const dt = (x - sel.x0) / box.getBoundingClientRect().width * viewSpan * audio.duration;
   if (sel.mode === 'grid') beatGrid.t0 = sel.g0 + dt;
   else {
-    const k = Math.min(5 / sel.step0, Math.max(0.05 / sel.step0, (sel.tg + dt - sel.pivot) / (sel.tg - sel.pivot)));   // beat kept within 0.05..5 s
-    beatGrid.step = sel.step0 * k;
-    beatGrid.t0 = sel.pivot + (sel.g0 - sel.pivot) * k;
+    const k = Math.min(5 / sel.step0, Math.max(0.05 / sel.step0, (sel.tg + dt - sel.g0) / (sel.tg - sel.g0)));   // beat kept within 0.05..5 s
+    beatGrid.step = sel.step0 * k;   // t0 is the fixed beat: it stays
   }
   drawWave();
 }
@@ -2342,7 +2318,6 @@ box.addEventListener('pointermove', (e) => {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.set(e.pointerId, e.clientX);
   if (pinch && ptrs.size >= 2) applyPinch();
-  else if (sel?.tempoId != null) { if (e.pointerId === sel.tempoId) gridDragTo(e.clientX); }   // two-finger tempo drag: only the second finger moves the ticks
   else if (sel && ptrs.size === 1 && !gestureHadPinch) {
     if (!sel.active && Math.abs(e.clientX - sel.x0) > (['limit', 'loopMove', 'grid', 'gridTempo'].includes(sel.mode) && e.pointerType !== 'touch' ? 2 : DRAG_PX)) {
       sel.active = true;
@@ -2369,8 +2344,6 @@ box.addEventListener('pointermove', (e) => {
       dragRange = [a, a + len];
       drawWave();
     } else if (sel.active && (sel.mode === 'grid' || sel.mode === 'gridTempo')) {
-      const mode = e.shiftKey ? 'gridTempo' : 'grid';   // Shift is read live: pressing / releasing it switches mid-drag
-      if (mode !== sel.mode) { sel.mode = mode; gridDragBase(sel, e.clientX); }
       gridDragTo(e.clientX);
     } else if (sel.active && sel.mode === 'pan') {
       viewStart = sel.start - (e.clientX - sel.x0) / box.getBoundingClientRect().width * viewSpan;
@@ -2385,23 +2358,16 @@ box.addEventListener('pointermove', (e) => {
 });
 function endPointer(e) {
   if (!ptrs.has(e.pointerId)) return;
-  let s = sel;
+  const s = sel;
   ptrs.delete(e.pointerId);
   if (ptrs.size < 2) pinch = null;
-  if (s?.tempoId != null) {   // two-finger tempo drag: done as soon as either finger lifts; the other one then does nothing
-    gridDragEnd(s);
-    s = sel = null;
-    gridDragN = null;
-    box.classList.remove('dragging-limit');
-    drawWave();
-  }
   if (ptrs.size > 0) return;   // other fingers still down
   if (s && (s.mode === 'limit' || s.mode === 'loopMove') && e.type === 'pointerup') {
     if (dragRange) setLoopLimits(dragRange[0], dragRange[1]);
     else if (s.mode === 'limit') { const t = s.which === 'A' ? loopA : loopB; if (t != null) seekTo(t, true); }   // a plain click on a limit bar: start mark exactly on it
     else if (!gestureHadPinch) seekAtX(e.clientX);   // a plain click / tap on the A-B line: like anywhere else on the wave
   } else if (s && (s.mode === 'grid' || s.mode === 'gridTempo') && s.active) gridDragEnd(s);
-  else if (s && s.mode === 'grid' && e.type === 'pointerup' && !gestureHadPinch) {   // a click / tap on the ticks: start mark; the second of a double one on the same tick: first beat
+  else if (s && (s.mode === 'grid' || s.mode === 'gridTempo') && e.type === 'pointerup' && !gestureHadPinch) {   // a click / tap on the ticks: start mark; the second of a double one on the same tick: first beat
     const now = performance.now();
     if (lastGridTap && now - lastGridTap.at < DBL_MS && lastGridTap.n === s.n) { lastGridTap = null; toggleFirstBeat(s.n); }
     else { lastGridTap = { at: now, n: s.n }; seekAtX(e.clientX); }
@@ -2435,7 +2401,7 @@ box.addEventListener('pointermove', (e) => {
   const overGrid = !armLoop && hitGrid(e.clientY);
   setShiftCursor(e.shiftKey && !overGrid);
   const overBar = !!hitBar(e.clientX);
-  if (!sel) box.classList.toggle('over-limit', overBar || overGrid);   // resize cursor over a loop limit bar or the beat ticks (Shift: tempo)
+  if (!sel) box.classList.toggle('over-limit', overBar || overGrid);   // resize cursor over a loop limit bar or the beat ticks
   if (!sel) box.classList.toggle('over-line', !overBar && !armLoop && hitLoopLine(e.clientX, e.clientY, LIMIT_PX));   // move cursor over the A-B line
 });
 box.addEventListener('pointerleave', () => box.classList.remove('over-limit', 'over-line'));   // stays right even if the key event went elsewhere

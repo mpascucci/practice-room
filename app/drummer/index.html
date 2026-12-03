@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#222222">
+  <title>Hey drummer, play this!</title>
+  <script src="../theme.js"></script>
+  <!-- same look as the metronome (beat disks, transport, tempo, dialog controls); style.css adds the differences -->
+  <link rel="stylesheet" href="../metronome/style.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <h1 class="title" data-i18n="drummer">Hey drummer, play this!</h1>
+
+    <div class="stage" id="stage" data-nohandle>
+      <section class="panel" aria-label="Measure beats" data-i18n-attr="aria-label:measureBeats">
+        <div class="measures">
+          <div class="beats" id="beats" role="img"><div class="cells" id="cells"></div></div>
+          <div class="beats next" id="nextBeats" role="img"><div class="cells" id="nextCells"></div></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="controls">
+      <div class="field">
+        <label for="total" data-i18n="beats">Beats</label>
+        <div class="stepper">
+          <button type="button" data-step="total" data-dir="-1" aria-label="Fewer beats" data-i18n-attr="aria-label:fewerBeats">−</button>
+          <input id="total" type="number" inputmode="numeric" min="1" max="24" step="1" value="8">
+          <button type="button" data-step="total" data-dir="1" aria-label="More beats" data-i18n-attr="aria-label:moreBeats">+</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="active" data-i18n="activeBeats">Active beats</label>
+        <div class="stepper">
+          <button type="button" data-step="active" data-dir="-1" aria-label="Fewer active beats" data-i18n-attr="aria-label:fewerActive">−</button>
+          <input id="active" type="number" inputmode="numeric" min="0" max="8" step="1" value="3">
+          <button type="button" data-step="active" data-dir="1" aria-label="More active beats" data-i18n-attr="aria-label:moreActive">+</button>
+        </div>
+      </div>
+
+      <form class="up-form" id="upForm">
+        <fieldset class="seg">
+          <legend data-i18n="upBeats">Up beats</legend>
+          <div class="seg-opts two">
+            <label data-i18n="normal"><input type="radio" name="up" value="normal" checked><i class="dot normal"></i>normal</label>
+            <label data-i18n="silent"><input type="radio" name="up" value="silent"><i class="dot silent"></i>silent</label>
+          </div>
+        </fieldset>
+      </form>
+    </div>
+
+    <div class="transport">
+      <div class="mode-toggle" role="group" aria-label="Sound type" data-i18n-attr="aria-label:soundType">
+        <button type="button" id="modeClick" aria-pressed="true" aria-label="Click" data-i18n-attr="aria-label:click"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21h11L14.500 3h-5z"/><path d="M12 16.500l4.500-8.500"/><path d="M8.500 13h7"/></svg><span class="txt" data-i18n="click">Click</span></button>
+        <button type="button" id="modeMute" class="mute-btn" aria-pressed="false" aria-label="Mute: light only" title="Mute: no sound, light only" data-i18n-attr="aria-label:muteLabel title:muteTitle">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+        </button>
+      </div>
+      <button class="play" id="play" type="button" aria-pressed="false" aria-label="Play" data-i18n-attr="aria-label:play">
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+      </button>
+    </div>
+
+    <div class="controls">
+      <div class="field tempo">
+        <label for="tempo" data-i18n="tempo">Tempo <span class="unit">= <span class="tempo-val" id="tempoEff"></span> BPM</span></label>
+        <div class="tempo-row">
+          <div class="mult">
+            <!-- each note is followed by U+FE0E (invisible): text glyph in the text colour, not a black emoji -->
+            <select id="tempoMult" aria-label="Tempo multiplier" title="Tempo multiplier: clicks per beat (the tempo is multiplied by this value)" data-i18n-attr="aria-label:tempoMult title:tempoMultTitle">
+              <option value="1">♩︎ 1</option><option value="2">♪︎ 2</option><option value="3">♪︎. 3</option><option value="4">♬︎ 4</option>
+            </select>
+            <span aria-hidden="true">×</span>
+          </div>
+          <div class="stepper">
+            <button type="button" data-step="tempo" data-dir="-1" aria-label="Slower" data-i18n-attr="aria-label:slower">−</button>
+            <input id="tempo" type="number" inputmode="numeric" min="20" max="300" step="1" value="120">
+            <button type="button" data-step="tempo" data-dir="1" aria-label="Faster" data-i18n-attr="aria-label:faster">+</button>
+          </div>
+          <button class="tap" id="tap" type="button" aria-label="Tap tempo" data-i18n-attr="aria-label:tapTempo">
+            <span class="tap-label" data-i18n="tap">Tap</span>
+            <span class="tap-info" id="tapInfo" aria-live="polite"></span>
+          </button>
+        </div>
+        <input id="tempoRange" type="range" min="20" max="300" step="1" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
+      </div>
+    </div>
+  </main>
+
+  <script src="../i18n.js" defer></script>
+  <script src="strings.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
