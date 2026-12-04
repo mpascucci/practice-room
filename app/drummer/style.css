@@ -2,6 +2,8 @@
 :root[data-theme="light"] { --bg: #eee5ee; --field-border: #d3c2d3; --btn-hover: #f6eef6; }
 
 .embedded .title { display: block; }   /* its tab is too narrow for the whole name */
+.head .subtitle { margin: 4px 0 0; font-size: .85rem; color: var(--muted); text-align: center; }
+.head .title { text-align: center; }
 .disk { cursor: default; }   /* the measure is random: the disks are a display only */
 
 /* Two rows: the measure being played and, below it at 2/3 of its size, the upcoming one. Both fit the stage's height
@@ -18,5 +20,5 @@
 /* phones in landscape: no room for the title */
 @media (max-height: 480px) and (orientation: landscape) {
   .app { gap: 8px; }
-  .embedded .title { display: none; }
+  .head { display: none; }
 }

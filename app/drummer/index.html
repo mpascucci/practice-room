@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#222222">
-  <title>Hey drummer, play this!</title>
+  <title>Rhythm practice</title>
   <script src="../theme.js"></script>
   <!-- same look as the metronome (beat disks, transport, tempo, dialog controls); style.css adds the differences -->
   <link rel="stylesheet" href="../metronome/style.css">
@@ -12,7 +12,10 @@
 </head>
 <body>
   <main class="app">
-    <h1 class="title" data-i18n="drummer">Hey drummer, play this!</h1>
+    <header class="head">
+      <h1 class="title" data-i18n="rhythmTitle">Rhythm practice</h1>
+      <p class="subtitle" data-i18n="rhythmSubtitle">Play the randomly generated accents.</p>
+    </header>
 
     <div class="stage" id="stage" data-nohandle>
       <section class="panel" aria-label="Measure beats" data-i18n-attr="aria-label:measureBeats">

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#222222">
+  <title>Ear training</title>
+  <script src="../theme.js"></script>
+  <!-- same look as the drummer: the metronome's styles, plus the drummer's colours in style.css -->
+  <link rel="stylesheet" href="../metronome/style.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <div class="dlg-tabs modes" role="tablist" aria-label="Exercise" data-i18n-attr="aria-label:exercise">
+      <button type="button" role="tab" id="tab-grades" aria-controls="panel-grades" aria-selected="true" data-i18n="grades">Tonal Grades</button>
+      <button type="button" role="tab" id="tab-intervals" aria-controls="panel-intervals" aria-selected="false" data-i18n="intervals">Intervals</button>
+      <button type="button" role="tab" id="tab-maqam" aria-controls="panel-maqam" aria-selected="false" data-i18n="maqam">Maqam</button>
+    </div>
+
+    <div class="scale-row" id="scaleRow">
+      <div class="field">
+        <label for="tonic" data-i18n="tonic">Tonic</label>
+        <select id="tonic"></select>
+      </div>
+      <div class="field">
+        <label for="scale" data-i18n="baseScale">Base scale</label>
+        <select id="scale"></select>
+      </div>
+      <div class="field">
+        <label for="mode" data-i18n="mode">Mode</label>
+        <select id="mode"></select>
+      </div>
+    </div>
+
+    <div class="scale-row root-row" id="rootRow" hidden>
+      <div class="field">
+        <label for="root" data-i18n="root">Root note</label>
+        <select id="root"></select>
+      </div>
+    </div>
+
+    <div class="stage">
+      <section class="question" aria-live="polite">
+        <div class="led" id="led" role="img"></div>
+        <p class="score"><span data-i18n="score">Score</span> <span id="scoreValue">0 / 0</span></p>
+      </section>
+    </div>
+
+    <div class="transport">
+      <button type="button" class="btn" id="harmonic" aria-pressed="false" data-i18n="harmonic" hidden>Harmonic</button>
+      <button type="button" class="btn" id="drone" aria-pressed="false" data-i18n="drone">Drone</button>
+      <button class="play" type="button" aria-pressed="false" aria-label="Play" data-i18n-attr="aria-label:play">
+        <svg class="icon-restart" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.7-6M4 4v5h5"/></svg>
+      </button>
+      <button type="button" class="btn" id="replay" data-i18n="replay">Replay</button>
+    </div>
+
+    <div class="dlg-panels choices">
+      <div class="dlg-panel" id="panel-grades" role="tabpanel" aria-labelledby="tab-grades">
+        <div class="answers grades">
+          <button type="button" class="btn">I</button>
+          <button type="button" class="btn">II</button>
+          <button type="button" class="btn">III</button>
+          <button type="button" class="btn">IV</button>
+          <button type="button" class="btn">V</button>
+          <button type="button" class="btn">VI</button>
+          <button type="button" class="btn">VII</button>
+          <button type="button" class="btn">I</button>
+        </div>
+      </div>
+      <div class="dlg-panel off" id="panel-intervals" role="tabpanel" aria-labelledby="tab-intervals">
+        <div class="answers intervals">
+          <button type="button" class="btn">II&nbsp;m</button>
+          <button type="button" class="btn">II</button>
+          <button type="button" class="btn">III&nbsp;m</button>
+          <button type="button" class="btn">III</button>
+          <button type="button" class="btn">IV</button>
+          <button type="button" class="btn">Vb</button>
+          <button type="button" class="btn">V</button>
+          <button type="button" class="btn">VI&nbsp;m</button>
+          <button type="button" class="btn">VI</button>
+          <button type="button" class="btn">VII&nbsp;m</button>
+          <button type="button" class="btn">VII</button>
+          <button type="button" class="btn">I</button>
+          <button type="button" class="btn">VIII</button>
+        </div>
+      </div>
+      <div class="dlg-panel off" id="panel-maqam" role="tabpanel" aria-labelledby="tab-maqam">
+        <div class="answers maqams">
+          <button type="button" class="btn">Rast</button>
+          <button type="button" class="btn">Bayati</button>
+          <button type="button" class="btn">Sikah</button>
+          <button type="button" class="btn">Hijaz</button>
+          <button type="button" class="btn">Saba</button>
+          <button type="button" class="btn">Nahawand</button>
+          <button type="button" class="btn">Kurd</button>
+          <button type="button" class="btn">Ajam</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="../i18n.js" defer></script>
+  <script src="strings.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>

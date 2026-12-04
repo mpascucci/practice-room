@@ -1,0 +1,29 @@
+/* Ear training: only what differs from ../metronome/style.css, loaded before this file. Same colours as the drummer. */
+:root[data-theme="light"] { --bg: #eee5ee; --field-border: #d3c2d3; --btn-hover: #f6eef6; }
+.app { overflow-y: auto; }   /* very short screens scroll */
+.modes, .choices { width: min(100%, 560px); }
+.question { width: min(100%, 560px); text-align: center; }
+.question p { margin: 0; color: var(--muted); }
+.question .score { margin-top: 8px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+/* the answer LED: off, or lit by data-state="right" (green) / "wrong" (red). The colour is a layer over the unlit disk,
+   so that it can dim off: it lights at once and fades when the state is removed. */
+.question .led { position: relative; width: clamp(56px, 12dvh, 88px); aspect-ratio: 1; margin: 0 auto; border-radius: 50%; background: #5a5a5a; box-shadow: inset 0 3px 8px #0006; }
+.question .led::before, .question .led::after { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: 0; transition: opacity .8s ease-out; }
+.question .led::before { background: radial-gradient(circle at 35% 30%, #b9ffbf, #2fcf45 45%, #168a28); box-shadow: 0 0 20px #2fcf45aa; }
+.question .led::after { background: radial-gradient(circle at 35% 30%, #ffc1bb, #f0392b 45%, #a31b12); box-shadow: 0 0 20px #f0392baa; }
+.question .led[data-state="right"]::before, .question .led[data-state="wrong"]::after { opacity: 1; transition: none; }
+.stage { min-height: 150px; }
+.answers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.answers .btn { height: 44px; padding: 0 4px; }
+.answers.intervals .btn { font-family: Georgia, "Times New Roman", serif; }   /* roman numerals, as in the player */
+.scale-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 560px); }
+.scale-row[hidden] { display: none; }
+.scale-row select { width: 100%; height: 44px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 .95rem system-ui, sans-serif; }
+.scale-row select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+:is(#drone, #harmonic)[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+.play .icon-restart { width: 52%; height: 52%; justify-self: center; align-self: center; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.answers .btn.sounding { background: var(--ink-amber); border-color: var(--ink-amber); color: var(--bg); }   /* the tonic, while it sounds */
+#harmonic[hidden] { display: none; }
+.transport { gap: clamp(6px, 3vw, 24px); }
+.transport .btn { padding: 0 12px; }
+.root-row { grid-template-columns: minmax(0, 12rem); justify-content: center; }
