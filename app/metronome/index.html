@@ -44,25 +44,25 @@
 
     <div class="controls">
       <div class="field">
-        <label for="beatCount" data-i18n="beats">Beats</label>
-        <div class="tempo-row">
-          <div class="stepper">
-            <button type="button" data-step="beatCount" data-dir="-1" aria-label="Fewer beats" data-i18n-attr="aria-label:fewerBeats">−</button>
-            <input id="beatCount" type="number" inputmode="numeric" min="1" max="24" step="1" value="4">
-            <button type="button" data-step="beatCount" data-dir="1" aria-label="More beats" data-i18n-attr="aria-label:moreBeats">+</button>
-          </div>
-          <button class="icon-btn" id="editSeq" type="button" aria-label="Enter a beat sequence" title="Enter a beat sequence" data-i18n-attr="aria-label:enterSeq title:enterSeq">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span class="lbl" data-i18n="customSeq">Custom sequence</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="field">
         <label for="measureCount" data-i18n="measures">Measures</label>
         <div class="stepper">
           <button type="button" data-step="measureCount" data-dir="-1" aria-label="Fewer measures" data-i18n-attr="aria-label:fewerMeasures">−</button>
           <input id="measureCount" type="number" inputmode="numeric" min="1" max="8" step="1" value="1">
           <button type="button" data-step="measureCount" data-dir="1" aria-label="More measures" data-i18n-attr="aria-label:moreMeasures">+</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="beatCount" data-i18n="beats">Beats</label>
+        <div class="tempo-row">
+          <button class="icon-btn" id="editSeq" type="button" aria-label="Enter a beat sequence" title="Enter a beat sequence" data-i18n-attr="aria-label:enterSeq title:enterSeq">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span class="lbl" data-i18n="customSeq">Custom sequence</span>
+          </button>
+          <div class="stepper">
+            <button type="button" data-step="beatCount" data-dir="-1" aria-label="Fewer beats" data-i18n-attr="aria-label:fewerBeats">−</button>
+            <input id="beatCount" type="number" inputmode="numeric" min="1" max="24" step="1" value="4">
+            <button type="button" data-step="beatCount" data-dir="1" aria-label="More beats" data-i18n-attr="aria-label:moreBeats">+</button>
+          </div>
         </div>
       </div>
 

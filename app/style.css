@@ -277,7 +277,7 @@ body {
 /* very small screens: no room for Credits in the footer */
 @media (max-width: 349px) { .credits-link { display: none; } }
 
-/* Small screens, only while the Install button is shown: "☕ Buy me a coffee" shrinks to "☕ coffee?" */
+/* Small screens, only while the Install button is shown: "Buy me a coffee ☕" shrinks to "coffee? ☕" */
 @media (max-width: 600px) {
   @media not (display-mode: standalone) {
     .copyright:has(#installBtn:not([hidden])) .cof-long { display: none; }

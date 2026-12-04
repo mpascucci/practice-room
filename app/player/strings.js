@@ -12,7 +12,7 @@ I18N.add({
     semitones: { one: 'semitone', other: 'semitones' },
     speedUpAfter: { one: '{speed} after {n} loop', other: '{speed} after {n} loops' },
     stShort: 'st',
-    intervalLabel: 'interval:',   // before the interval, (interval: II m ↑), on large screens
+    intervalLabel: 'interval:',   // before the interval, "interval: II m", on large screens
     startLoop: 'Start Loop', stopLoop: 'Stop Loop',
     introRewindHint: { one: 'Start the loop {n} second before the "A" marker.', other: 'Start the loop {n} seconds before the "A" marker.' },
     introRewindAtSpeed: 'At {p}% speed it lasts {m} s.',
@@ -89,7 +89,7 @@ I18N.add({
     transposeUnsupported: 'La trasposizione non è supportata su questo dispositivo',
     semitones: { one: 'semitono', other: 'semitoni' },
     stShort: 'st',
-    intervalLabel: 'intervallo:',   // before the interval, (interval: II m ↑), on large screens
+    intervalLabel: 'intervallo:',   // before the interval, "interval: II m", on large screens
     startLoop: 'Avvia loop', stopLoop: 'Ferma loop',
     cantPlay: 'Impossibile riprodurre "{name}": file non supportato o danneggiato.',
     notAudio: '"{name}" non sembra un file audio.',
@@ -163,7 +163,7 @@ I18N.add({
     transposeUnsupported: 'La transposition n\'est pas prise en charge sur cet appareil',
     semitones: { one: 'demi-ton', other: 'demi-tons' },
     stShort: 'dt',
-    intervalLabel: 'intervalle :',   // before the interval, (interval: II m ↑), on large screens
+    intervalLabel: 'intervalle :',   // before the interval, "interval: II m", on large screens
     startLoop: 'Lancer la boucle', stopLoop: 'Arrêter la boucle',
     cantPlay: 'Impossible de lire « {name} » : fichier non pris en charge ou endommagé.',
     notAudio: '« {name} » ne semble pas être un fichier audio.',
@@ -237,7 +237,7 @@ I18N.add({
     transposeUnsupported: 'El transporte no es compatible con este dispositivo',
     semitones: { one: 'semitono', other: 'semitonos' },
     stShort: 'st',
-    intervalLabel: 'intervalo:',   // before the interval, (interval: II m ↑), on large screens
+    intervalLabel: 'intervalo:',   // before the interval, "interval: II m", on large screens
     startLoop: 'Activar bucle', stopLoop: 'Detener bucle',
     cantPlay: 'No se puede reproducir "{name}": archivo no compatible o dañado.',
     notAudio: '"{name}" no parece un archivo de audio.',
@@ -311,7 +311,7 @@ I18N.add({
     transposeUnsupported: 'Transponieren wird auf diesem Gerät nicht unterstützt',
     semitones: { one: 'Halbton', other: 'Halbtöne' },
     stShort: 'HT',
-    intervalLabel: 'Intervall:',   // before the interval, (interval: II m ↑), on large screens
+    intervalLabel: 'Intervall:',   // before the interval, "interval: II m", on large screens
     startLoop: 'Schleife starten', stopLoop: 'Schleife stoppen',
     cantPlay: '„{name}“ kann nicht abgespielt werden: nicht unterstützte oder beschädigte Datei.',
     notAudio: '„{name}“ scheint keine Audiodatei zu sein.',

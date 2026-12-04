@@ -916,13 +916,12 @@ function renderTranspose() {
   // the unit is added in CSS: the word, or the short form in the compact box
   el.transposeOut.dataset.unit = t('semitones', { n: Math.abs(state.transpose) });
   el.transposeOut.dataset.short = t('stShort');
-  const abs = Math.abs(state.transpose);   // a quarter tone (half a semitone) is shown as a trailing ¼; the direction is an arrow, not a sign
+  const abs = Math.abs(state.transpose);   // a quarter tone (half a semitone) is shown as a trailing ¼; the direction is given by the sign of the semitones
   el.transposeInt.textContent = '';
   if (!state.transpose) return;
-  // "(II m ↑)" in the compact box, "(interval: II m ↑)" on large screens: CSS hides .int-label in the compact box
+  // "II m" in the compact box, "interval: II m" on large screens: CSS hides .int-label in the compact box
   const span = (cls, text) => Object.assign(document.createElement('span'), { className: cls, textContent: text });
-  el.transposeInt.append('(', span('int-label', `${t('intervalLabel')} `), `${INTERVALS[Math.floor(abs)]}${abs % 1 ? '¼' : ''}\u00a0`,
-    span('arrow', state.transpose > 0 ? '↑' : '↓'), ')');
+  el.transposeInt.append(span('int-label', `${t('intervalLabel')} `), `${INTERVALS[Math.floor(abs)]}${abs % 1 ? '¼' : ''}`);
 }
 function renderLoop() {
   drawWave();
