@@ -243,7 +243,7 @@ function mdInline(text, parent) {
   }
 }
 
-function renderMarkdown(md, root) {
+function renderMarkdown(md, root, titleId = null) {
   root.replaceChildren();
   let list = null, para = null;
   const flush = () => { list = para = null; };
@@ -255,7 +255,7 @@ function renderMarkdown(md, root) {
       flush();
       const h = document.createElement(m[1].length === 1 ? 'h2' : 'h3');
       mdInline(m[2], h);
-      if (!root.querySelector('[id="creditsTitle"]')) h.id = 'creditsTitle';
+      if (titleId && !root.querySelector(`[id="${titleId}"]`)) h.id = titleId;   // the dialog's title
       root.append(h);
     } else if ((m = line.match(/^[-*]\s+(.*)$/))) {
       para = null;
@@ -278,7 +278,7 @@ async function openCredits() {
   try {
     const res = await fetch('CREDITS.md');
     if (!res.ok) throw new Error(res.status);
-    renderMarkdown(await res.text(), creditsBody);
+    renderMarkdown(await res.text(), creditsBody, 'creditsTitle');
     creditsLoaded = true;
   } catch {
     creditsBody.replaceChildren();
@@ -292,6 +292,46 @@ async function openCredits() {
 document.getElementById('creditsBtn').addEventListener('click', openCredits);
 document.getElementById('creditsClose').addEventListener('click', () => creditsDialog.close());
 creditsDialog.addEventListener('click', (e) => { if (e.target === creditsDialog) creditsDialog.close(); });   // backdrop
+
+// ---------- Changelog dialog ----------
+// Shown once at startup after an update: CHANGELOG.md (English) and its translations CHANGELOG.<lang>.md (it, fr, es,
+// de; all cached by the service worker) list the releases, newest first, each under the same "## " heading. The newest heading seen is kept in localStorage; when the file's top
+// heading differs, the dialog shows the releases above the one seen. On a first visit nothing is shown, the newest
+// heading is just recorded. To announce a release: add a "## " section at the top of CHANGELOG.md and of each
+// translation (and bump VERSION in sw.js, as for every release). A missing translation falls back to English.
+const CHANGELOG_KEY = 'home:changelogSeen';
+const changelogDialog = document.getElementById('changelogDialog');
+async function showChangelog() {
+  let md = null;
+  for (const file of [I18N.lang === 'en' ? null : `CHANGELOG.${I18N.lang}.md`, 'CHANGELOG.md']) {
+    if (!file) continue;
+    try { const res = await fetch(file); if (res.ok) { md = await res.text(); break; } } catch {}
+  }
+  if (md === null) return;
+  // Split into releases: [heading, text] in file order (newest first); text before the first heading is ignored.
+  const releases = [];
+  for (const part of md.split(/^## /m).slice(1)) {
+    const nl = part.indexOf('\n');
+    releases.push([(nl < 0 ? part : part.slice(0, nl)).trim(), part]);
+  }
+  if (!releases.length) return;
+  // Preview (dev): ?changelog shows the newest release, ?changelog=v5.40 the releases since v5.40, every time,
+  // without touching the stored heading.
+  const preview = new URLSearchParams(location.search).get('changelog');
+  let seen = preview;
+  if (preview === null) {
+    try { seen = localStorage.getItem(CHANGELOG_KEY); } catch {}
+    try { localStorage.setItem(CHANGELOG_KEY, releases[0][0]); } catch {}
+    if (seen === null || seen === releases[0][0]) return;   // first visit, or nothing new
+  }
+  const i = releases.findIndex(([h]) => h === seen);
+  const fresh = releases.slice(0, i <= 0 ? 1 : i);   // seen heading gone (renamed), or the newest (preview): the newest release only
+  renderMarkdown(fresh.map(([, text]) => '## ' + text).join('\n'), document.getElementById('changelogBody'));
+  changelogDialog.showModal();
+}
+document.getElementById('changelogClose').addEventListener('click', () => changelogDialog.close());
+changelogDialog.addEventListener('click', (e) => { if (e.target === changelogDialog) changelogDialog.close(); });   // backdrop
+showChangelog();
 
 // ---------- Share dialog ----------
 // Static QR code (share-qr.svg, generated once for the public URL) plus the link.

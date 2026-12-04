@@ -3,7 +3,7 @@
 // background, so edits show up on the next launch. Bump VERSION to force a clean re-cache
 // (e.g. after adding or removing files).
 
-const VERSION = 'v5.44';
+const VERSION = 'v5.45';
 const CACHE = `practice-room-${VERSION}`;
 
 const FILES = [
@@ -16,6 +16,11 @@ const FILES = [
   'strings.js',
   'manifest.webmanifest',
   'CREDITS.md',
+  'CHANGELOG.md',
+  'CHANGELOG.it.md',
+  'CHANGELOG.fr.md',
+  'CHANGELOG.es.md',
+  'CHANGELOG.de.md',
   'share-qr.svg',
   'icons/icon.svg',
   'icons/icon-192.png',
