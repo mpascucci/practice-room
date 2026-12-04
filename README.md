@@ -49,6 +49,9 @@ It is completely free and its source code is available (non-commercial license, 
 - **Responsive design**: works on phones, tablets and desktops.
 - **Installable app**: Install and use offline on PC or mobile device.
 
+## Exercise Mode
+Double-click the metronome or Tuner buttons on the top of the app to practice **rhythm** or **ear training**.
+
 
 ## Install
 1. Open the app: <https://mpascucci.github.io/practice-room/app>

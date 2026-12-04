@@ -26,6 +26,10 @@ function showTab(tab) {
   document.getElementById('harmonicRow').hidden = !tab.id.startsWith('tab-intervals');
   document.getElementById('harmonicRow').toggleAttribute('data-chords', tab.id === 'tab-intervals2');   // Melodic / Harmonic read Arpeggio / Chord there
   exercise = tab.id.slice(4);
+  // The hint above the LED: what to listen for and what to press (data-i18n, so a language switch updates it).
+  const hint = document.getElementById('exerciseHint');
+  hint.dataset.i18n = { grades: 'hintGrades', intervals: 'hintIntervals', intervals2: 'hintChords', maqam: 'hintMaqam' }[exercise];
+  hint.textContent = t(hint.dataset.i18n);
   if (exercise in harmonicOf) {   // the Play style of this tab
     harmonic = harmonicOf[exercise];
     document.querySelector(`#playing input[value="${harmonic ? 'harmonic' : 'melodic'}"]`).checked = true;

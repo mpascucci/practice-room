@@ -4,6 +4,7 @@
 .modes, .choices { width: min(100%, 560px); }
 .question { width: min(100%, 560px); text-align: center; }
 .question p { margin: 0; color: var(--muted); }
+.question .hint { margin: 0 auto 12px; max-width: 34ch; font-size: .95rem; line-height: 1.35; color: var(--muted); }   /* what to do, per tab */
 .question .timer { margin: 4px 0 0; font-size: 1.1rem; font-variant-numeric: tabular-nums; color: var(--text); }   /* time of the current question */
 .question .score .avg-time { margin-left: 1.2em; }   /* right of the score */
 .question .score { margin-top: 8px; font-size: .85rem; font-variant-numeric: tabular-nums; }
