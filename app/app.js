@@ -32,14 +32,16 @@ function select(app, focus = false) {
   if (app !== 'drummer' && app !== 'ear') { try { localStorage.setItem(TAB_KEY, app); } catch {} }   // the app never reopens on a hidden app
 }
 
-let lastTwinClick = 0;   // time of the last click on an active tab that has a twin
+let lastTwinClick = { app: null, at: 0 };   // the last click on a tab that has a twin
 for (const app of APPS) {
   const s = slot(app);
   s.querySelector('.tab').addEventListener('click', () => {
-    // Counted here rather than by `dblclick`, which some touch browsers don't send for a double tap.
-    const wasActive = pane(app).classList.contains('active'), now = performance.now();
-    const twice = wasActive && TWINS[app] && now - lastTwinClick < DBL_MS;
-    lastTwinClick = wasActive && TWINS[app] && !twice ? now : 0;
+    // A double click on a tab with a twin switches to the twin, whether or not the tab was already selected (the
+    // first click selects it). Counted here rather than by `dblclick`, which some touch browsers don't send for a
+    // double tap.
+    const now = performance.now();
+    const twice = TWINS[app] && lastTwinClick.app === app && now - lastTwinClick.at < DBL_MS;
+    lastTwinClick = TWINS[app] && !twice ? { app, at: now } : { app: null, at: 0 };
     select(twice ? TWINS[app] : app, twice);
   });
   s.querySelector('.play').addEventListener('click', () => {
@@ -64,6 +66,7 @@ try {
   const saved = JSON.parse(localStorage.getItem(VOL_KEY));
   for (const a of APPS) if (saved && Number.isFinite(saved[a])) vols[a] = Math.min(100, Math.max(0, Math.round(saved[a])));
 } catch {}
+vols.ear = vols.drummer = 100;   // the exercise twins have no volume button (see style.css): always full, whatever was saved
 
 const volGain = (app) => (vols[app] / 100) ** 2;
 const sendVol = (app) => pane(app).contentWindow?.postMessage({ type: 'cmd', action: 'volume', value: volGain(app) }, '*');

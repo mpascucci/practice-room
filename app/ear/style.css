@@ -4,10 +4,12 @@
 .modes, .choices { width: min(100%, 560px); }
 .question { width: min(100%, 560px); text-align: center; }
 .question p { margin: 0; color: var(--muted); }
+.question .timer { margin: 4px 0 0; font-size: 1.1rem; font-variant-numeric: tabular-nums; color: var(--text); }   /* time of the current question */
+.question .score .avg-time { margin-left: 1.2em; }   /* right of the score */
 .question .score { margin-top: 8px; font-size: .85rem; font-variant-numeric: tabular-nums; }
 /* the answer LED: off, or lit by data-state="right" (green) / "wrong" (red). The colour is a layer over the unlit disk,
    so that it can dim off: it lights at once and fades when the state is removed. */
-.question .led { position: relative; width: clamp(56px, 12dvh, 88px); aspect-ratio: 1; margin: 0 auto; border-radius: 50%; background: #5a5a5a; box-shadow: inset 0 3px 8px #0006; }
+.question .led { position: relative; width: clamp(84px, 18dvh, 132px); aspect-ratio: 1; margin: 0 auto; border-radius: 50%; background: #5a5a5a; box-shadow: inset 0 3px 8px #0006; }   /* 1.5 × (56px, 12dvh, 88px) */
 .question .led::before, .question .led::after { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: 0; transition: opacity .8s ease-out; }
 .question .led::before { background: radial-gradient(circle at 35% 30%, #b9ffbf, #2fcf45 45%, #168a28); box-shadow: 0 0 20px #2fcf45aa; }
 .question .led::after { background: radial-gradient(circle at 35% 30%, #ffc1bb, #f0392b 45%, #a31b12); box-shadow: 0 0 20px #f0392baa; }
@@ -16,14 +18,72 @@
 .answers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .answers .btn { height: 44px; padding: 0 4px; }
 .answers.intervals .btn { font-family: Georgia, "Times New Roman", serif; }   /* roman numerals, as in the player */
+/* Intervals: one .kind per numeral (minor + major, Vb + V), fused into one segmented control.
+   Rows: II III / IV Vb-V VIII / VI VII, so the inversions II-VII and III-VI face each other.
+   The DOM stays in semitone order (app.js maps button i to i+1 semitones); dense flow lifts VIII into row 2. */
+.answers.intervals { grid-auto-flow: row dense; column-gap: 10px; row-gap: 10px; }
+.answers.intervals .kind { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; grid-column: span 2; }
+.answers.intervals .kind:has(> :only-child) { grid-column: span 1; }
+.answers.intervals .kind > .btn:not(:first-child) { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+.answers.intervals .kind > .btn:not(:last-child) { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
 .scale-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 560px); }
 .scale-row[hidden] { display: none; }
+/* small screens: Tonic and Base scale on one line, Mode (the longest names) on the next, full width */
+@media (max-width: 600px) {
+  #scaleRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #scaleRow .field:last-child { grid-column: 1 / -1; }
+}
 .scale-row select { width: 100%; height: 44px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 .95rem system-ui, sans-serif; }
 .scale-row select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-:is(#drone, #harmonic)[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+#drone[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+/* microphone level under the score, -60..0 dB (--lvl, set by app.js): shown while the mic is on, its place kept when off.
+   The colours are fixed along the bar (green, amber near the top, red at the end) and the level reveals them. */
+.mic-level { width: min(60%, 200px); height: 6px; margin: 10px auto 0; border-radius: 3px; background: var(--field); border: 1px solid var(--field-border); overflow: hidden; visibility: hidden; }
+.mic-level.on { visibility: visible; }
+.mic-level span { display: block; height: 100%; --lvl: 0%; background: linear-gradient(90deg, var(--play) 70%, var(--ink-amber) 88%, #d63527); clip-path: inset(0 calc(100% - var(--lvl)) 0 0); }
+/* Replay: round and as big as Play, with the play symbol, but neutral so that Play stays the main button */
+.play.replay { background: var(--field); color: var(--text); border: 1px solid var(--field-border); box-shadow: none; }
+.play.replay:hover { background: var(--btn-hover); }
+/* microphone toggle, left of Play: an icon button, inverted when on like Drone */
+.transport .btn.mic { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
+.btn.mic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#mic[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+#drone[hidden], #mic[hidden] { display: none; }   /* Tonal grades only */
+/* Play while a question is on: red (the shared pressed style) with a trash icon, to clear the score */
+.play .icon-trash { display: none; width: 50%; height: 50%; justify-self: center; align-self: center; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.play[aria-pressed="true"] .icon-trash { display: block; }
 .play .icon-restart { width: 52%; height: 52%; justify-self: center; align-self: center; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .answers .btn.sounding { background: var(--ink-amber); border-color: var(--ink-amber); color: var(--bg); }   /* the tonic, while it sounds */
-#harmonic[hidden] { display: none; }
-.transport { gap: clamp(6px, 3vw, 24px); }
+/* Chords: one row per family (minor, dominant, major and others), each fused into one segmented control as the
+   interval numerals; chord symbols in the numerals' serif */
+/* Chords: rows (built by app.js per difficulty level), one fixed gap between all buttons; the buttons of a row share
+   its width. Its groups (.kind) are only for the layout table, not visible. */
+.answers.chords { display: flex; flex-direction: column; gap: 8px; }
+.answers.chords .row { display: flex; gap: 8px; }
+.answers.chords .kind { display: contents; }
+.answers.chords .btn { flex: 1 1 0; min-width: 0; font-family: Georgia, "Times New Roman", serif; }
+/* Hard: each group fused into one segmented control (2 px inside, 10 px between groups and rows), as wide as its
+   buttons (--n, set by app.js), so that the buttons of a row are of equal width */
+.answers.chords[data-level="hard"], .answers.chords[data-level="hard"] .row { gap: 10px; }
+.answers.chords[data-level="hard"] .kind { display: flex; gap: 2px; flex: var(--n, 1) 1 0; min-width: 0; }
+.answers.chords[data-level="hard"] .kind > .btn:not(:first-child) { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+.answers.chords[data-level="hard"] .kind > .btn:not(:last-child) { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
+/* Melodic / Harmonic (intervals): its own row under the tabs, as wide and tall as the selects of the other tabs */
+#playing { width: 100%; }
+#harmonicRow:not([data-chords]) .chords-only, #harmonicRow[data-chords] .not-chords { display: none; }   /* Melodic / Harmonic, or Arpeggio / Chord on Chords */
+#harmonicRow[data-chords] { grid-template-columns: repeat(2, minmax(0, 12rem)); }   /* Chords: Play style and Difficulty side by side */
+#playing label { height: 42px; }
+.field-label { font-size: .85rem; font-weight: 600; color: var(--muted); }   /* like a <label>, for the radio group */
+/* the buttons centred as one group (the side groups are just wrappers) */
+.transport { display: flex; justify-content: center; gap: clamp(6px, 3vw, 24px); }
+.transport .side { display: contents; }
 .transport .btn { padding: 0 12px; }
 .root-row { grid-template-columns: minmax(0, 12rem); justify-content: center; }
+#rootRow { grid-template-columns: repeat(3, minmax(0, 12rem)); }   /* Maqam: Root note, Speed and System */
+/* a pressed answer (grades, intervals): lit at once, then fades back to normal in .8 s like the LED (flash() in app.js).
+   Green if right, red if wrong (data-state, the LED's colours darkened for white text), amber if the press did not count. */
+.answers .btn.flash { --lit: var(--ink-amber); --lit-text: var(--bg); animation: answer-flash .8s ease-out; }
+.answers .btn.flash[data-state="right"] { --lit: #1e9e35; --lit-text: #fff; }
+.answers .btn.flash[data-state="wrong"] { --lit: #d63527; --lit-text: #fff; }
+@keyframes answer-flash { from { background: var(--lit); border-color: var(--lit); color: var(--lit-text); } }
+@media (prefers-reduced-motion: reduce) { .answers .btn.flash { animation-duration: .3s; animation-timing-function: steps(1, end); } }

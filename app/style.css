@@ -237,6 +237,7 @@ body {
 .vol:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
 .vol svg { width: 20px; height: 20px; }
 .slot.muted .vol .waves { display: none; }
+.slot:is([data-app="ear"], [data-app="drummer"]) :is(.vol, .play) { display: none; }   /* the exercise twins (ear training, rhythm practice): no volume or play button */
 
 .volpop {
   position: fixed; z-index: 10;
