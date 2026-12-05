@@ -59,7 +59,14 @@ const kindOf = (accented) => (accented ? 'accent' : state.up);
 const CALIB_BEATS = 4, CALIB_BPM = 90;
 function calibMeasure() {
   const measure = Array(CALIB_BEATS).fill(true);
-  measure.calib = true;
+  measure.calib = measure.skip = true;
+  return measure;
+}
+// A game starts with a lead-in: one measure of the current length, all accented, not judged (`skip`), shown with
+// "Get Ready..." over the beats (see render).
+function leadMeasure() {
+  const measure = Array(state.total).fill(true);
+  measure.lead = measure.skip = true;
   return measure;
 }
 const nextMeasure = () => (calib ? calibMeasure() : randomMeasure());
@@ -108,6 +115,7 @@ function renderRow(row, cells, measure, ariaKey) {
 function render(current = shown, next = shownNext) {
   if (current !== shown) clearHits();   // a new measure on top: its rings start white
   shown = current;
+  $('readyLabel').hidden = !shown.lead;
   shownNext = next;
   renderRow(beatsEl, cellsEl, shown, 'measureAria');
   renderRow(nextBeatsEl, nextCellsEl, shownNext, 'nextAria');
@@ -239,8 +247,9 @@ function draw() {
 function start() {
   ensureAudio();
   state.playing = true;
-  if (calib) {   // pending (stopped while calibrating): from the start, on calibration measures
+  if (calib) {   // pending (stopped while calibrating): from the start, on calibration measures, in the game layout
     Object.assign(calib, { hits: [], beats: [], count: 0, prev: null });
+    setGameLayout(true);
     if (!shown.calib) render(calibMeasure(), calibMeasure());
   }
   // The measures on screen play first, in order.
@@ -266,6 +275,8 @@ function start() {
 
 function stop() {
   state.playing = false;
+  setGameLayout(false);
+  if (shown.lead || shownNext.lead) render(randomMeasure(), randomMeasure());   // stopped in the lead-in: no "Get Ready..." left
   worker?.postMessage('stop');
   cancelAnimationFrame(rafId);
   queue = [];
@@ -506,8 +517,11 @@ async function setMic(on) {
   mic = { stream, src, analyser, buf: new Float32Array(analyser.fftSize), raf: 0, done: -Infinity, env: 0, lastHit: -Infinity };
   micLevel.classList.add('on');
   showGame();
+  const starting = !inGame();
+  setGameLayout(true);
   if (state.latency.mic === null && !calib) startCalib('mic');
-  else if (!state.playing) start();   // the game starts with the microphone, as Play
+  else if (starting && !calib) startGame();   // the game starts with the microphone
+  else if (!state.playing) start();
   let shown = 0;   // falls back slowly, rises at once
   const draw = () => {
     if (!mic) return;
@@ -557,7 +571,7 @@ function onHit(time) {
   const lat = outLatency();
   let best = null, bestD = Infinity, near = null, nearD = Infinity;
   for (const b of beats) {
-    if (b.measure.calib) continue;
+    if (b.measure.skip) continue;
     const d = Math.abs(time - (b.t + lat));
     if (d < nearD) { near = b; nearD = d; }
     if (b.accent && !b.hit && d <= 2 * HIT_TOL && d < bestD) { best = b; bestD = d; }
@@ -605,7 +619,7 @@ function showTap(d) {
 function judgeMissed() {
   const wait = Math.max(0, mic ? state.latency.mic ?? 0 : 0, padUsed ? state.latency.pad ?? 0 : 0);
   const limit = ctx.currentTime - outLatency() - 2 * HIT_TOL - MISS_SLACK - wait;
-  for (const b of beats) if (b.accent && !b.hit && !b.measure.calib && b.t <= limit) judge(b, 'wrong');
+  for (const b of beats) if (b.accent && !b.hit && !b.measure.skip && b.t <= limit) judge(b, 'wrong');
 }
 
 // ---------- Tap pad ----------
@@ -614,6 +628,21 @@ function judgeMissed() {
 const padBtn = $('pad');
 let padUsed = false, padFlashTimer = 0;
 let padTapped = false;   // tapped since the page loaded: the game is shown
+
+// Game layout: from the start of a game (the microphone on, or the pad tapped) to Stop, only the play row stays of
+// the controls (style.css: .app.in-game), the beats taking the freed height, so the row sits just above the footer.
+function setGameLayout(on) {
+  document.querySelector('.app').classList.toggle('in-game', on);
+}
+const inGame = () => document.querySelector('.app').classList.contains('in-game');
+// The start of a game: the lead-in measure, then random ones. Stopped: from it (playback starts); playing: after the
+// measure under way (the score starts again).
+function startGame() {
+  if (!state.playing) { render(leadMeasure(), randomMeasure()); start(); return; }
+  replaceUpcoming(leadMeasure());
+  resetScore();
+  tapBall.hidden = true;
+}
 
 // The tap meter and the score are shown once the game starts: the microphone on, or the pad tapped (then for good).
 function showGame() {
@@ -630,11 +659,14 @@ function eventTime(e) {
 }
 function padHit(e) {
   if (!padTapped) { padTapped = true; showGame(); }
+  const starting = !inGame();
+  setGameLayout(true);
   padBtn.classList.add('hit');
   clearTimeout(padFlashTimer);
   padFlashTimer = setTimeout(() => padBtn.classList.remove('hit'), 90);
   if (state.latency.pad === null && !calib) { startCalib('pad'); return; }   // never calibrated: this tap starts it
-  if (!state.playing) { start(); padUsed = true; return; }   // stopped: this tap starts the game, as Play (which resets padUsed)
+  if (starting && !calib) { startGame(); padUsed = true; return; }   // this tap starts the game (not judged)
+  if (!state.playing) { start(); padUsed = true; return; }   // stopped: this tap starts it, as Play (which resets padUsed)
   if (!calib) padUsed = true;
   hit(eventTime(e), 'pad');
 }
@@ -660,12 +692,16 @@ let calib = null;   // { by, hits: [{t, input}], beats, count, prev: {mic, pad} 
 
 function startCalib(by) {
   const was = calib;
-  calib = { by, hits: [], beats: [], count: 0, prev: null };
+  // the game layout while calibrating too; restored at the end unless a game had started (mic, pad) or was under way
+  const keepLayout = was ? was.keepLayout : inGame();
+  calib = { by, hits: [], beats: [], count: 0, prev: null, keepLayout };
+  setGameLayout(true);
   calibLabel.hidden = false;
   if (!state.playing) start();
   else if (!was) replaceUpcoming(calibMeasure());
 }
 function endCalib() {
+  if (!calib.keepLayout) setGameLayout(false);
   calib = null;
   calibLabel.hidden = true;
   if (state.playing) replaceUpcoming(randomMeasure());

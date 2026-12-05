@@ -82,6 +82,19 @@
 /* tap meter and score: shown once the game starts (the microphone on or the pad tapped, see showGame in app.js) */
 .tap-meter[hidden], .score[hidden] { display: none; }
 
+/* Game layout (from the start of a game to Stop, see setGameLayout in app.js): the control rows hidden, the play row
+   at the bottom (the stage takes the freed height) */
+.app.in-game .controls { display: none; }
+
+/* "Get Ready..." over the beats while the lead-in measure of a game is on top (see leadMeasure in app.js): white on a
+   dimmed panel, the beats still visible (and lighting) under it */
+.ready-label {
+  position: absolute; inset: 0; z-index: 2; margin: 0; display: grid; place-items: center; pointer-events: none;
+  border-radius: inherit; background: #0007; color: #fff; text-shadow: 0 2px 10px #000c;
+  font: 700 clamp(1.4rem, 6vw, 2.4rem) system-ui, sans-serif;
+}
+.ready-label[hidden] { display: none; }
+
 /* Judged hits (data-hit, set by app.js while the microphone listens): the ring of the beat, kept until the measure
    changes. After .disk.lit (same specificity, this file loads later), so it also colours the lit ring. */
 .disk[data-hit] { outline-color: var(--hit); }
