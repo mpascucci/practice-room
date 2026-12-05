@@ -659,33 +659,25 @@ applyDifficulty();
 // The first tetrachord of each maqam, in cents above its root, in the order of the answer buttons; System: Arabic
 // (quarter tones) or Turkish (Arel-Ezgi-Uzdilek, in commas of 1/53 octave: B = 4, S = 5, K = 8, T = 9, A = 12/13).
 // Nikriz is played by its first four notes, whose augmented 4th sets it apart.
+// Grouped by similarity (one joined group of buttons each): by the 3rd, then by the 2nd, so the tetrachords that are
+// easiest to mistake for each other sit side by side. Same groups in both systems where they match.
 const KOMA = 1200 / 53;
 const turkish = (...steps) => steps.reduce((acc, c) => [...acc, acc[acc.length - 1] + c * KOMA], [0]);
 const MAQAMS = {
   arabic: [
-    ['Rast', [0, 200, 350, 500]],
-    ['Bayati', [0, 150, 300, 500]],
-    ['Sikah', [0, 150, 350, 550]],
-    ['Hijaz', [0, 100, 400, 500]],
-    ['Saba', [0, 150, 300, 400]],
-    ['Nahawand', [0, 200, 300, 500]],
-    ['Kurd', [0, 100, 300, 500]],
-    ['Ajam', [0, 200, 400, 500]],
-    ['Nikriz', [0, 200, 300, 600]],
+    [['Rast', [0, 200, 350, 500]], ['Sikah', [0, 150, 350, 550]]],                  // neutral 3rd
+    [['Bayati', [0, 150, 300, 500]], ['Saba', [0, 150, 300, 400]]],                 // minor 3rd, neutral 2nd
+    [['Nahawand', [0, 200, 300, 500]], ['Kurd', [0, 100, 300, 500]], ['Nikriz', [0, 200, 300, 600]]],   // minor 3rd
+    [['Ajam', [0, 200, 400, 500]], ['Hijaz', [0, 100, 400, 500]]],                  // major 3rd
   ],
   turkish: [
-    ['Rast', turkish(9, 8, 5)],      // T K S
-    ['Uşşak', turkish(8, 5, 9)],     // K S T
-    ['Hicaz', turkish(5, 12, 5)],    // S A S
-    ['Kürdî', turkish(4, 9, 9)],     // B T T
-    ['Bûselik', turkish(9, 4, 9)],   // T B T
-    ['Çârgâh', turkish(9, 9, 4)],    // T T B
-    ['Saba', turkish(8, 5, 5)],      // K S S
-    ['Nikriz', turkish(9, 4, 13)],   // T B A (S)
+    [['Rast', turkish(9, 8, 5)], ['Çârgâh', turkish(9, 9, 4)], ['Hicaz', turkish(5, 12, 5)]],   // T K S, T T B, S A S: major 3rd
+    [['Uşşak', turkish(8, 5, 9)], ['Saba', turkish(8, 5, 5)]],                         // K S T, K S S: minor 3rd, K 2nd
+    [['Bûselik', turkish(9, 4, 9)], ['Kürdî', turkish(4, 9, 9)], ['Nikriz', turkish(9, 4, 13)]],   // T B T, B T T, T B A (S): minor 3rd
   ],
 };
 const maqamSystemSel = document.getElementById('maqamSystem');
-const maqamList = () => MAQAMS[maqamSystemSel.value];
+const maqamList = () => MAQAMS[maqamSystemSel.value].flat();   // the maqams, in button order
 let maqam = null;   // { index, missed }, null: no question yet
 function newMaqam() {
   let index;
@@ -732,15 +724,22 @@ function guessMaqam(index) {
   askMaqam(at + NEXT_AFTER_S);
   return 'right';
 }
-// The answer buttons of the system, in the order of MAQAMS.
+// The answer buttons of the system, in the order of MAQAMS, one .kind per group.
 function buildMaqamButtons() {
-  document.getElementById('maqamAnswers').replaceChildren(...maqamList().map(([name], i) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'btn';
-    b.textContent = name;
-    b.addEventListener('click', () => flash(b, guessMaqam(i)));
-    return b;
+  let i = 0;
+  document.getElementById('maqamAnswers').replaceChildren(...MAQAMS[maqamSystemSel.value].map((group) => {
+    const kind = document.createElement('div');
+    kind.className = 'kind';
+    kind.style.setProperty('--n', group.length);
+    kind.append(...group.map(([name]) => {
+      const b = document.createElement('button'), index = i++;
+      b.type = 'button';
+      b.className = 'btn';
+      b.textContent = name;
+      b.addEventListener('click', () => flash(b, guessMaqam(index)));
+      return b;
+    }));
+    return kind;
   }));
 }
 maqamSystemSel.addEventListener('change', () => { if (exercise === 'maqam') resetQuestion(); else maqam = null; buildMaqamButtons(); });

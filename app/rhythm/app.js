@@ -3,7 +3,7 @@
 // Worker-driven timer and rAF-synced lights as the metronome.
 
 const MIN_BEATS = 1, MAX_BEATS = 24;
-const MIN_BPM = 6, MAX_BPM = 300;
+const MIN_BPM = 5, MAX_BPM = 300;
 const LOOKAHEAD = 0.12;      // seconds of audio scheduled ahead
 const TICK_MS = 25;          // scheduler wake-up interval
 const TAP_RESET_MS = 2000;   // a pause longer than this starts a new tap series
@@ -247,11 +247,6 @@ function draw() {
 function start() {
   ensureAudio();
   state.playing = true;
-  if (calib) {   // pending (stopped while calibrating): from the start, on calibration measures, in the game layout
-    Object.assign(calib, { hits: [], beats: [], count: 0, prev: null });
-    setGameLayout(true);
-    if (!shown.calib) render(calibMeasure(), calibMeasure());
-  }
   // The measures on screen play first, in order.
   measure = shown;
   upcoming = shownNext;
@@ -260,8 +255,6 @@ function start() {
   beats = [];
   padUsed = false;
   clearHits();
-  tapBall.hidden = true;
-  resetScore();
   nextTime = ctx.currentTime + 0.06;
   scheduler();
   worker.postMessage('start');
@@ -273,10 +266,9 @@ function start() {
   checkBlocked();
 }
 
-function stop() {
+// Playback stops (the game, if any, goes on: see stop).
+function halt() {
   state.playing = false;
-  setGameLayout(false);
-  if (shown.lead || shownNext.lead) render(randomMeasure(), randomMeasure());   // stopped in the lead-in: no "Get Ready..." left
   worker?.postMessage('stop');
   cancelAnimationFrame(rafId);
   queue = [];
@@ -287,6 +279,12 @@ function stop() {
   wakeLock?.release().catch(() => {});
   wakeLock = null;
   report();
+}
+
+// Stop: playback and the game end (see endGame).
+function stop() {
+  halt();
+  endGame();
 }
 
 const toggle = () => (state.playing ? stop() : start());
@@ -495,8 +493,8 @@ async function setMic(on) {
     micLevel.classList.remove('on');
     micFill.style.setProperty('--lvl', '0%');
     micBtn.setAttribute('aria-pressed', 'false');
-    showGame();
-    if (calib?.by === 'mic') endCalib();   // started by the microphone: stopped with it
+    // calibrating the microphone, or no input left in the game (the pad not used): the game ends
+    if (calib ? calib.by === 'mic' : game && !padUsed) stop();
     return;
   }
   if (mic) return;
@@ -516,12 +514,8 @@ async function setMic(on) {
   src.connect(analyser);
   mic = { stream, src, analyser, buf: new Float32Array(analyser.fftSize), raf: 0, done: -Infinity, env: 0, lastHit: -Infinity };
   micLevel.classList.add('on');
-  showGame();
-  const starting = !inGame();
-  setGameLayout(true);
-  if (state.latency.mic === null && !calib) startCalib('mic');
-  else if (starting && !calib) startGame();   // the game starts with the microphone
-  else if (!state.playing) start();
+  if (!game) startGame('mic');   // the game starts with the microphone
+  else if (state.latency.mic === null && !calib) startCalib('mic');   // added to a game of the pad: calibrated first
   let shown = 0;   // falls back slowly, rises at once
   const draw = () => {
     if (!mic) return;
@@ -627,28 +621,43 @@ function judgeMissed() {
 // been tapped since Play (otherwise listening without playing would turn every accent red).
 const padBtn = $('pad');
 let padUsed = false, padFlashTimer = 0;
-let padTapped = false;   // tapped since the page loaded: the game is shown
+const scoreEl = $('score');
 
-// Game layout: from the start of a game (the microphone on, or the pad tapped) to Stop, only the play row stays of
-// the controls (style.css: .app.in-game), the beats taking the freed height, so the row sits just above the footer.
+// Game layout: from the start of a game (or of a calibration) to Stop, on small devices only the play row stays of the
+// controls (style.css: .app.in-game), the beats taking the freed height.
 function setGameLayout(on) {
   document.querySelector('.app').classList.toggle('in-game', on);
 }
-const inGame = () => document.querySelector('.app').classList.contains('in-game');
-// The start of a game: the lead-in measure, then random ones. Stopped: from it (playback starts); playing: after the
-// measure under way (the score starts again).
-function startGame() {
-  if (!state.playing) { render(leadMeasure(), randomMeasure()); start(); return; }
-  replaceUpcoming(leadMeasure());
+// A game: from the microphone turned on, or the pad tapped, to Stop. In this order: playback stops, the game layout,
+// the input's calibration if it has no latency yet (then the lead-in: see endCalib), the lead-in measure ("Get
+// Ready..."), then random measures. The tap meter and the score (from 0) are shown from its start.
+let game = false;
+function startGame(input) {
+  if (state.playing) halt();
+  calib = null;   // a calibration of the Calibrate button under way: dropped (the input's own one follows if needed)
+  calibLabel.hidden = true;
+  game = true;
+  setGameLayout(true);
   resetScore();
   tapBall.hidden = true;
+  tapMeter.hidden = scoreEl.hidden = false;
+  if (state.latency[input] === null) { startCalib(input); return; }
+  render(leadMeasure(), randomMeasure());
+  start();
+  padUsed = input === 'pad';   // after start(), which resets it
 }
-
-// The tap meter and the score are shown once the game starts: the microphone on, or the pad tapped (then for good).
-function showGame() {
-  const on = !!mic || padTapped;
-  $('tapMeter').hidden = !on;
-  $('score').hidden = !on;
+// At Stop: the home layout back, the tap meter hidden, the score kept (with its counts). Stopped while calibrating,
+// nothing of the game is left (the score hidden as well). The microphone is turned off: turning it on starts a game.
+function endGame() {
+  const aborted = !!calib;
+  calib = null;
+  calibLabel.hidden = true;
+  game = false;
+  setGameLayout(false);
+  tapMeter.hidden = true;
+  if (aborted) scoreEl.hidden = true;
+  if (mic || micBtn.getAttribute('aria-pressed') === 'true') setMic(false);   // also while asking for permission
+  if ([shown, shownNext].some((m) => m.lead || m.calib)) render(randomMeasure(), randomMeasure());   // no "Get Ready..." left
 }
 // Audio time of an event, from its timestamp: getOutputTimestamp() pairs the context time being heard with the
 // performance clock. Same frame as a mic hit: heard time + output latency (see onHit).
@@ -658,15 +667,12 @@ function eventTime(e) {
   return ctx.currentTime - (performance.now() - e.timeStamp) / 1000;
 }
 function padHit(e) {
-  if (!padTapped) { padTapped = true; showGame(); }
-  const starting = !inGame();
-  setGameLayout(true);
   padBtn.classList.add('hit');
   clearTimeout(padFlashTimer);
   padFlashTimer = setTimeout(() => padBtn.classList.remove('hit'), 90);
-  if (state.latency.pad === null && !calib) { startCalib('pad'); return; }   // never calibrated: this tap starts it
-  if (starting && !calib) { startGame(); padUsed = true; return; }   // this tap starts the game (not judged)
-  if (!state.playing) { start(); padUsed = true; return; }   // stopped: this tap starts it, as Play (which resets padUsed)
+  if (!game && !calib) { startGame('pad'); return; }   // this tap starts the game (not judged)
+  if (!state.playing) return;
+  if (state.latency.pad === null && !calib) { startCalib('pad'); return; }   // in a game of the microphone, never calibrated
   if (!calib) padUsed = true;
   hit(eventTime(e), 'pad');
 }
@@ -674,6 +680,15 @@ function padHit(e) {
 padBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); padHit(e); });
 padBtn.addEventListener('keydown', (e) => {   // Space: the page's own handler (a tap from anywhere)
   if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); padHit(e); }
+});
+// Small devices, in a game (or calibrating) while playing: a tap anywhere in the app is a tap on the pad, except on
+// the controls (buttons, fields, the control and transport rows; the pad has its own handler).
+const SMALL = matchMedia('(max-width: 600px), (max-height: 480px)');
+document.querySelector('.app').addEventListener('pointerdown', (e) => {
+  if (!SMALL.matches || !state.playing || !(game || calib)) return;
+  if (e.target.closest('button, input, select, label, a, .controls, .transport')) return;
+  e.preventDefault();
+  padHit(e);
 });
 
 // ---------- Calibration ----------
@@ -683,29 +698,36 @@ padBtn.addEventListener('keydown', (e) => {   // Space: the page's own handler (
 // input within half a beat (its nearest). It ends when two consecutive measures of the same input have a standard
 // deviation within HIT_TOL (the early/late limit): their mean is stored as that input's latency (state.latency,
 // saved), taken off its hits from then on, and random measures come back.
-// Started by the Calibrate button, and automatically when the microphone starts or the pad is tapped while that input
-// has no stored latency yet.
+// Started by the Calibrate button, and at the start of a game (see startGame) when its input has no stored latency yet.
+// Stop while calibrating ends it (and the game).
 const CALIB_SKIP = 2;
 const CALIB_MAX = 1;   // s: a stored latency beyond ±this is ignored
 const calibLabel = $('calibLabel');
-let calib = null;   // { by, hits: [{t, input}], beats, count, prev: {mic, pad} } while calibrating
+let calib = null;   // { by, hits: [{t, input}], beats, count, prev: {mic, pad} } while calibrating (always playing)
 
+// In the game layout, with the tap meter (the hits against the nearest beat).
 function startCalib(by) {
   const was = calib;
-  // the game layout while calibrating too; restored at the end unless a game had started (mic, pad) or was under way
-  const keepLayout = was ? was.keepLayout : inGame();
-  calib = { by, hits: [], beats: [], count: 0, prev: null, keepLayout };
+  calib = { by, hits: [], beats: [], count: 0, prev: null };
   setGameLayout(true);
   calibLabel.hidden = false;
-  if (!state.playing) start();
+  tapMeter.hidden = false;
+  if (!state.playing) { render(calibMeasure(), calibMeasure()); start(); }
   else if (!was) replaceUpcoming(calibMeasure());
 }
+// Done: in a game, the lead-in then the game (the score from 0); otherwise the home layout back, random measures.
 function endCalib() {
-  if (!calib.keepLayout) setGameLayout(false);
   calib = null;
   calibLabel.hidden = true;
-  if (state.playing) replaceUpcoming(randomMeasure());
-  else render(randomMeasure(), randomMeasure());
+  if (game) {
+    replaceUpcoming(leadMeasure());
+    resetScore();
+    tapBall.hidden = true;
+    return;
+  }
+  setGameLayout(false);
+  tapMeter.hidden = true;
+  replaceUpcoming(randomMeasure());
 }
 function finishCalib(input, offset) {
   state.latency[input] = Math.round(offset * 1000) / 1000;

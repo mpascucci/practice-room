@@ -80,6 +80,13 @@
 .answers.intervals .kind:has(> :only-child) { grid-column: span 1; }
 .answers.intervals .kind > .btn:not(:first-child) { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
 .answers.intervals .kind > .btn:not(:last-child) { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
+/* Maqam: one .kind per group of similar maqams (app.js MAQAMS), fused into one segmented control as the intervals;
+   the groups wrap, each as wide as its number of buttons (--n) */
+.answers.maqams { display: flex; flex-wrap: wrap; gap: 10px; }
+.answers.maqams .kind { display: flex; gap: 2px; flex: var(--n) 1 calc(var(--n) * 4.5rem); min-width: 0; }
+.answers.maqams .kind > .btn { flex: 1 1 0; min-width: 0; }
+.answers.maqams .kind > .btn:not(:first-child) { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+.answers.maqams .kind > .btn:not(:last-child) { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
 .scale-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 560px); }
 .scale-row[hidden] { display: none; }
 /* small screens: Tonic and Base scale on one line, Mode (the longest names) on the next, full width, with its label

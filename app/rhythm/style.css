@@ -79,12 +79,16 @@
 .score .almost svg { stroke: #f2c21b; }
 .score .wrong svg { stroke: #d63527; stroke-width: 3; }
 
-/* tap meter and score: shown once the game starts (the microphone on or the pad tapped, see showGame in app.js) */
+/* tap meter and score: shown from the start of a game (see startGame / endGame in app.js) */
 .tap-meter[hidden], .score[hidden] { display: none; }
 
-/* Game layout (from the start of a game to Stop, see setGameLayout in app.js): the control rows hidden, the play row
-   at the bottom (the stage takes the freed height) */
-.app.in-game .controls { display: none; }
+/* Game layout (from the start of a game or a calibration to Stop, see setGameLayout in app.js), small devices only:
+   the control rows hidden, the play row at the bottom (the stage takes the freed height); a tap anywhere but on the
+   controls is a hit (app.js), so no double-tap zoom or text selection */
+@media (max-width: 600px), (max-height: 480px) {
+  .app.in-game .controls { display: none; }
+  .app.in-game { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+}
 
 /* "Get Ready..." over the beats while the lead-in measure of a game is on top (see leadMeasure in app.js): white on a
    dimmed panel, the beats still visible (and lighting) under it */
