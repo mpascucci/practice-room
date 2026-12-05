@@ -15,6 +15,10 @@
    when off (as in ../ear/style.css; no margin: the .app gap spaces it) */
 .mic-level { width: min(60%, 200px); height: 6px; margin: 0; border-radius: 3px; background: var(--field); border: 1px solid var(--field-border); overflow: hidden; visibility: hidden; }
 .mic-level.on { visibility: visible; }
+/* the least level detected as a hit (HIT_GATE, --gate set by app.js): a tick across the bar; under it nothing counts */
+.mic-level { position: relative; }
+.mic-level.low span { background: #d63527; }   /* the level under the mark (app.js): too soft to count */
+.mic-level::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--gate, 50%); width: 2px; margin-left: -1px; background: var(--text); opacity: .7; }
 .mic-level span { display: block; height: 100%; --lvl: 0%; background: linear-gradient(90deg, var(--play) 70%, var(--ink-amber) 88%, #d63527); clip-path: inset(0 calc(100% - var(--lvl)) 0 0); }
 
 /* Calibrate, left of the sound type: an icon button, as the microphone's: the tap meter's aim with the ball centred in it
@@ -49,11 +53,16 @@
 .pad:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .pad.hit { background: var(--text); border-color: var(--text); color: var(--bg); }
 
+/* Calibration dialog: the text of its input only (data-input, set by askCalib in app.js) */
+#calibDialog .for-mic, #calibDialog .for-pad { display: flex; flex-direction: column; gap: 10px; }
+#calibDialog[data-input="mic"] .for-pad, #calibDialog[data-input="pad"] .for-mic { display: none; }
+
 /* "Calibration", just above the panel while the calibration measures play (out of the flow: the disks keep their size) */
 .panel { position: relative; }
 .calib-label { position: absolute; bottom: 100%; left: 0; right: 0; margin: 0 0 6px; text-align: center; color: var(--ink-amber); }
 .calib-label b { font-weight: 600; }
 .calib-label span { color: var(--muted); }
+.calib-label[data-input="mic"] .for-pad { display: none; }   /* the hint of the tap only; the microphone's: just "Calibration" (startCalib) */
 
 /* Tap meter, above the beats: a bar 50% of the window wide, the beat as a viewfinder centre in the middle (a ring with
    four ticks, 32 px: overflows the bar, within the .app gap), the last hit as a ball that fits inside the ring, at

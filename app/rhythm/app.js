@@ -488,6 +488,7 @@ const micBtn = document.getElementById('mic');
 const micLevel = document.getElementById('micLevel'), micFill = micLevel.firstElementChild;
 let mic = null;   // { stream, src, analyser, buf, raf } while on
 const MIC_FLOOR_DB = -60;   // the empty bar
+const micBarLevel = (rms) => Math.min(1, Math.max(0, 1 - 20 * Math.log10(rms || 1e-6) / MIC_FLOOR_DB));   // 0..1 of the bar
 async function setMic(on) {
   if (!on) {
     if (mic) { cancelAnimationFrame(mic.raf); mic.stream.getTracks().forEach((t) => t.stop()); mic.src.disconnect(); mic = null; }
@@ -521,12 +522,17 @@ async function setMic(on) {
   const draw = () => {
     if (!mic) return;
     analyser.getFloatTimeDomainData(mic.buf);
-    let sum = 0;
-    for (const v of mic.buf) sum += v * v;
-    const db = 10 * Math.log10(sum / mic.buf.length || 1e-12);
-    const level = Math.min(1, Math.max(0, 1 - db / MIC_FLOOR_DB));
+    // the loudest window of the hit detection (HIT_WIN samples), so the bar can be read against the gate mark
+    let peak = 0;
+    for (let k = 0; k + HIT_WIN <= mic.buf.length; k += HIT_WIN) {
+      let sum = 0;
+      for (let j = k; j < k + HIT_WIN; j++) sum += mic.buf[j] * mic.buf[j];
+      peak = Math.max(peak, sum / HIT_WIN);
+    }
+    const level = micBarLevel(Math.sqrt(peak));
     shown = Math.max(level, shown - 0.02);
     micFill.style.setProperty('--lvl', (shown * 100).toFixed(1) + '%');
+    micLevel.classList.toggle('low', shown < GATE_LEVEL);   // red: too soft to be a hit
     detectHits();
     mic.raf = requestAnimationFrame(draw);
   };
@@ -540,6 +546,8 @@ micBtn.addEventListener('click', () => setMic(micBtn.getAttribute('aria-pressed'
 // buffer ends at ctx.currentTime; `mic.done` is the last window already looked at (the buffers of two frames overlap).
 const HIT_TOL = 0.05;   // s: right within ±HIT_TOL of an accented beat, early/late within ±2 HIT_TOL
 const HIT_GATE = 0.03, HIT_RISE = 2, HIT_WIN = 128, HIT_ENV_DECAY = 0.97;
+const GATE_LEVEL = micBarLevel(HIT_GATE);   // the least hit, on the level bar (0..1): its mark, and the bar red under it
+micLevel.style.setProperty('--gate', (GATE_LEVEL * 100).toFixed(1) + '%');
 const MISS_SLACK = 0.05;   // s: an accented beat is missed this long after its late limit (a hit is detected a bit after it is played)
 function detectHits() {
   const buf = mic.buf, sr = ctx.sampleRate;
@@ -707,10 +715,13 @@ const calibLabel = $('calibLabel');
 let calib = null;   // { by, hits: [{t, input}], beats, count, prev: {mic, pad} } while calibrating (always playing)
 
 // In the game layout, with the tap meter (the hits against the nearest beat).
+// The input a calibration is for (its dialog and hint): the Calibrate button's, the microphone if on, otherwise the tap.
+const calibInput = (by) => (by === 'button' ? (mic ? 'mic' : 'pad') : by);
 function startCalib(by) {
   const was = calib;
   calib = { by, hits: [], beats: [], count: 0, prev: null };
   setGameLayout(true);
+  calibLabel.dataset.input = calibInput(by);
   calibLabel.hidden = false;
   tapMeter.hidden = false;
   if (!state.playing) { render(calibMeasure(), calibMeasure()); start(); }
@@ -737,12 +748,17 @@ function finishCalib(input, offset) {
   endCalib();
 }
 
-// Every calibration is asked first (#calibDialog: what it measures and how). Start: it starts. Cancel (or Escape, or a
-// click on the backdrop): nothing changes, except a game that was waiting for it (not playing yet), which ends.
+// Every calibration is asked first (#calibDialog: what it measures and how), in the version of its input: the
+// microphone or the tap; for the Calibrate button, the microphone's if it is on, otherwise the tap's. Start: it starts.
+// Cancel (or Escape, or a click on the backdrop): nothing changes, except a game that was waiting for it (not playing
+// yet), which ends.
 const calibDialog = $('calibDialog');
 let calibBy = null;   // the input of the calibration asked
 function askCalib(by) {
   calibBy = by;
+  const input = calibInput(by);
+  calibDialog.dataset.input = input;
+  calibDialog.setAttribute('aria-labelledby', `calibTitle-${input}`);
   calibDialog.returnValue = '';
   calibDialog.showModal();
 }

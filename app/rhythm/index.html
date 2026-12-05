@@ -23,7 +23,7 @@
     <div class="stage" id="stage" data-nohandle>
       <section class="panel" aria-label="Measure beats" data-i18n-attr="aria-label:measureBeats">
         <p class="ready-label" id="readyLabel" data-i18n="getReady" hidden>Get Ready...</p>
-        <p class="calib-label" id="calibLabel" hidden><b data-i18n="calibration">Calibration</b> <span data-i18n="calibHint">tap all the beats with the click</span></p>
+        <p class="calib-label" id="calibLabel" data-input="pad" hidden><b data-i18n="calibration">Calibration</b> <span class="for-pad" data-i18n="calibHint">tap all the beats with the click</span></p>
         <div class="measures">
           <div class="beats" id="beats" role="img"><div class="cells" id="cells"></div></div>
           <div class="beats next" id="nextBeats" role="img"><div class="cells" id="nextCells"></div></div>
@@ -119,13 +119,20 @@
     </div>
   </main>
 
-  <!-- shown before every calibration (see askCalib in app.js) -->
-  <dialog class="seq-dialog" id="calibDialog" aria-labelledby="calibDlgTitle">
+  <!-- shown before every calibration, in the version of its input (data-input: mic or pad, see askCalib in app.js) -->
+  <dialog class="seq-dialog" id="calibDialog" aria-labelledby="calibTitle-mic" data-input="mic">
     <form method="dialog">
-      <p id="calibDlgTitle" class="dlg-title" data-i18n="calibration">Calibration</p>
-      <p class="help-text" data-i18n="calibIntro">You are about to calibrate the microphone or the tap, to compensate for the audio processing lag.</p>
-      <p class="help-text" data-i18n="calibMic">To calibrate the microphone, play all the beats, or just turn up the phone's volume so that the microphone hears the metronome click, and stay silent during the calibration.</p>
-      <p class="help-text" data-i18n="calibTap">To calibrate the tap, tap all the beats.</p>
+      <div class="for-mic">
+        <p id="calibTitle-mic" class="dlg-title" data-i18n="calibMicTitle">Microphone calibration</p>
+        <p class="help-text" data-i18n="calibMicIntro">You are about to calibrate the microphone, to compensate for the audio processing lag.</p>
+        <p class="help-text" data-i18n="calibMic">Play all the beats, or just turn up the phone's volume so that the microphone hears the metronome click, and stay silent during the calibration.</p>
+      </div>
+      <div class="for-pad">
+        <p id="calibTitle-pad" class="dlg-title" data-i18n="calibTapTitle">Tap calibration</p>
+        <p class="help-text" data-i18n="calibTapIntro">You are about to calibrate the tap, to compensate for the processing lag.</p>
+        <p class="help-text" data-i18n="calibTap">Tap all the beats, with the click.</p>
+        <p class="help-text" data-i18n="calibTapMicHint">To calibrate the microphone instead, turn on the microphone first, then press the Calibrate button again.</p>
+      </div>
       <div class="seq-actions">
         <button type="submit" class="btn" value="cancel" data-i18n="cancel">Cancel</button>
         <button type="submit" class="btn primary" value="start" data-i18n="start">Start</button>
