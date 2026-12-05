@@ -3,7 +3,7 @@
 // Worker-driven timer and rAF-synced lights as the metronome.
 
 const MIN_BEATS = 1, MAX_BEATS = 24;
-const MIN_BPM = 20, MAX_BPM = 300;
+const MIN_BPM = 6, MAX_BPM = 300;
 const LOOKAHEAD = 0.12;      // seconds of audio scheduled ahead
 const TICK_MS = 25;          // scheduler wake-up interval
 const TAP_RESET_MS = 2000;   // a pause longer than this starts a new tap series
@@ -141,6 +141,8 @@ function showEff() {
 
 function syncInputs() {
   totalInput.value = state.total;
+  $('totalVal').textContent = state.total;   // the values in the labels (small devices, see style.css)
+  $('activeVal').textContent = state.active;
   activeInput.max = state.total;
   activeInput.value = state.active;
   upForm.elements.up.value = state.up;

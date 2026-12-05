@@ -2,6 +2,12 @@
 :root[data-theme="light"] { --bg: #eee5ee; --field-border: #d3c2d3; --btn-hover: #f6eef6; }
 .app { overflow-y: auto; }   /* very short screens scroll */
 .modes, .choices { width: min(100%, 560px); }
+/* the answer panels: only the shown one takes room, so the block is as tall as its answers (switching exercise may
+   move the transport) */
+.choices .dlg-panel.off { display: none; }
+/* short windows (the page scrolls, .app above): the answers stay pinned at the bottom, just above the home page's
+   footer, and what is above them scrolls under them (no fill: transparent between the buttons) */
+.choices { position: sticky; bottom: 0; z-index: 1; }
 .question { width: min(100%, 560px); text-align: center; }
 .question p { margin: 0; color: var(--muted); }
 .question .hint { margin: 0 auto 12px; max-width: 34ch; font-size: .95rem; line-height: 1.35; color: var(--muted); }   /* what to do, per tab */
@@ -10,12 +16,59 @@
 .question .score { margin-top: 8px; font-size: .85rem; font-variant-numeric: tabular-nums; }
 /* the answer LED: off, or lit by data-state="right" (green) / "wrong" (red). The colour is a layer over the unlit disk,
    so that it can dim off: it lights at once and fades when the state is removed. */
-.question .led { position: relative; width: clamp(84px, 18dvh, 132px); aspect-ratio: 1; margin: 0 auto; border-radius: 50%; background: #5a5a5a; box-shadow: inset 0 3px 8px #0006; }   /* 1.5 × (56px, 12dvh, 88px) */
+/* the question fills the stage's height and the LED takes what is left of it, 72–132 px (its height, flexed; the
+   width follows) */
+.question { align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
+.question .led { position: relative; flex: 0 1 132px; min-height: 72px; width: auto; aspect-ratio: 1; margin: 0 auto; border-radius: 50%; background: #5a5a5a; box-shadow: inset 0 3px 8px #0006; }   /* 1.5 × (56px, 12dvh, 88px) */
 .question .led::before, .question .led::after { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: 0; transition: opacity .8s ease-out; }
 .question .led::before { background: radial-gradient(circle at 35% 30%, #b9ffbf, #2fcf45 45%, #168a28); box-shadow: 0 0 20px #2fcf45aa; }
 .question .led::after { background: radial-gradient(circle at 35% 30%, #ffc1bb, #f0392b 45%, #a31b12); box-shadow: 0 0 20px #f0392baa; }
 .question .led[data-state="right"]::before, .question .led[data-state="wrong"]::after { opacity: 1; transition: none; }
 .stage { min-height: 150px; }
+
+/* Settings: on tall screens as they were (the wrapper takes no box). Short screens (720 px or less: the home page's
+   iframe on a phone): those of Tonal grades collapsed into one line with their values (#settingsSum, as tall as a
+   select), shown under it when tapped (data-open); those of the other exercises (Intervals and Chords: Play style
+   toggle, Difficulty; Maqam: Root note, Speed, System) stay as they are, without the line; score and timer on one
+   line. */
+.settings { display: contents; }
+.settings-sum { display: none; }
+@media (max-height: 720px) {
+  .settings:not([data-open]) > #scaleRow { display: none; }
+  .app:has(#scaleRow[hidden]) .settings-sum { display: none; }
+  .app:has(.settings[data-open]) :is(.stage, .transport, .choices) { display: none; }   /* settings shown: only they, under the tabs */
+  .settings-sum {
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    width: min(100%, 560px); height: 44px; padding: 0 12px; border-radius: 10px;
+    border: 1px solid var(--field-border); background: var(--field); color: var(--text);
+    font: 600 .95rem system-ui, sans-serif; text-align: left; cursor: pointer;
+  }
+  .settings-sum span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .settings-sum svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 150ms; }
+  .settings-sum[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .settings-sum:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .question .readout { display: flex; justify-content: center; align-items: baseline; gap: 1.2em; margin-top: 8px; }
+  .question .readout .score, .question .readout .timer { margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .settings-sum svg { transition: none; } }
+
+/* The LED: one disk; on short screens a row of 5 identical ones, which all light together (they follow the row's
+   data-state). The row takes the stage's spare height (at least 36 px) and is a size container: each disk is as big
+   as fits both its height and the width (the 5 and their gaps, inside 16 px margins), at most 132 px. */
+.question .led > i { display: none; }
+@media (max-height: 720px) {
+  .question .led {
+    flex: 1 1 0; min-height: 36px; width: 100%; margin: 0; padding: 0 16px; aspect-ratio: auto; container-type: size;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    background: none; box-shadow: none; border-radius: 0;
+  }
+  .question .led::before, .question .led::after { display: none; }
+  .question .led > i { display: block; position: relative; flex: none; width: min(100cqh, (100cqw - 40px) / 5, 132px); aspect-ratio: 1; border-radius: 50%; background: #5a5a5a; box-shadow: inset 0 2px 5px #0006; }
+  .question .led > i::before, .question .led > i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: 0; transition: opacity .8s ease-out; }
+  .question .led > i::before { background: radial-gradient(circle at 35% 30%, #b9ffbf, #2fcf45 45%, #168a28); box-shadow: 0 0 12px #2fcf45aa; }
+  .question .led > i::after { background: radial-gradient(circle at 35% 30%, #ffc1bb, #f0392b 45%, #a31b12); box-shadow: 0 0 12px #f0392baa; }
+  .question .led[data-state="right"] > i::before, .question .led[data-state="wrong"] > i::after { opacity: 1; transition: none; }
+}
 .answers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .answers .btn { height: 44px; padding: 0 4px; }
 .answers.intervals .btn { font-family: Georgia, "Times New Roman", serif; }   /* roman numerals, as in the player */
@@ -29,10 +82,12 @@
 .answers.intervals .kind > .btn:not(:last-child) { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
 .scale-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 560px); }
 .scale-row[hidden] { display: none; }
-/* small screens: Tonic and Base scale on one line, Mode (the longest names) on the next, full width */
+/* small screens: Tonic and Base scale on one line, Mode (the longest names) on the next, full width, with its label
+   on its left (saves a line) */
 @media (max-width: 600px) {
   #scaleRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #scaleRow .field:last-child { grid-column: 1 / -1; }
+  #scaleRow .field:last-child { grid-column: 1 / -1; flex-direction: row; }
+  #scaleRow .field:last-child select { flex: 1 1 0; min-width: 0; }
 }
 .scale-row select { width: 100%; height: 44px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 .95rem system-ui, sans-serif; }
 .scale-row select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }

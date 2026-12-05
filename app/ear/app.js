@@ -35,6 +35,8 @@ function showTab(tab) {
     document.querySelector(`#playing input[value="${harmonic ? 'harmonic' : 'melodic'}"]`).checked = true;
   }
   showScore();
+  openSettings(false);
+  summarizeSettings();
   if (prefsReady) savePrefs();   // the last tab shown
 }
 let prefsReady = false;   // set once the saved preferences are restored, so that showing the first tab saves nothing
@@ -111,6 +113,37 @@ modeSel.addEventListener('change', () => { renderGrades(); resetQuestion(); });
 window.addEventListener('storage', (e) => { if (e.key === NOTATION_KEY) { renderTonics(); renderGrades(); } });
 I18N.onChange(renderScaleRow);
 renderScaleRow();
+
+// ---------- Settings line (short screens, see style.css) ----------
+// The values of the settings shown for the exercise, in one line; tapping it shows the settings under it, tapping it
+// again or anywhere else (or Esc) hides them.
+const settingsEl = document.getElementById('settings'), settingsSum = document.getElementById('settingsSum');
+function summarizeSettings() {
+  const row = [...settingsEl.children].find((r) => !r.hidden);
+  const parts = [];
+  for (const f of row?.querySelectorAll('.field') ?? []) {
+    if (getComputedStyle(f).display === 'none') continue;   // Difficulty, outside Chords
+    const sel = f.querySelector('select');
+    if (sel) { parts.push(sel.selectedOptions[0]?.textContent.trim()); continue; }
+    const label = f.querySelector('input:checked')?.closest('label');
+    const shown = label && [...label.querySelectorAll('span')].find((s) => getComputedStyle(s).display !== 'none');
+    if (label) parts.push((shown ?? label).textContent.trim());
+  }
+  document.getElementById('settingsText').textContent = parts.filter(Boolean).join(', ');
+}
+function openSettings(open) {
+  settingsEl.toggleAttribute('data-open', open);
+  settingsSum.setAttribute('aria-expanded', open);
+}
+settingsSum.addEventListener('click', () => openSettings(!settingsEl.hasAttribute('data-open')));
+settingsEl.addEventListener('change', summarizeSettings);   // after the controls' own handlers (bubbling)
+document.addEventListener('pointerdown', (e) => {
+  if (settingsEl.hasAttribute('data-open') && !settingsEl.contains(e.target) && !settingsSum.contains(e.target)) openSettings(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && settingsEl.hasAttribute('data-open')) { openSettings(false); settingsSum.focus(); }
+});
+I18N.onChange(summarizeSettings);
 
 // ---------- Sound ----------
 const NOTE_S = 1.8, GAP_S = 0.15;

@@ -19,6 +19,12 @@
       <button type="button" role="tab" id="tab-maqam" aria-controls="panel-maqam" aria-selected="false" data-i18n="maqam">Maqam</button>
     </div>
 
+    <!-- short screens: the settings of the exercise collapse into this one line (their values), tap to show them -->
+    <button type="button" class="settings-sum" id="settingsSum" aria-expanded="false" aria-controls="settings">
+      <span id="settingsText"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <div class="settings" id="settings">
     <div class="scale-row" id="scaleRow">
       <div class="field">
         <label for="tonic" data-i18n="tonic">Tonic</label>
@@ -73,13 +79,16 @@
         </select>
       </div>
     </div>
+    </div>
 
     <div class="stage">
       <section class="question" aria-live="polite">
         <p class="hint" id="exerciseHint"></p>
-        <div class="led" id="led" role="img"></div>
-        <p class="score"><span data-i18n="score">Score</span> <span id="scoreValue">0 / 0</span><span class="avg-time"><span data-i18n="avgTime">Average time</span> <span id="avgTimeValue">–</span></span></p>
-        <p class="timer" id="timer" aria-hidden="true">0.00</p>
+        <div class="led" id="led" role="img"><i></i><i></i><i></i><i></i><i></i></div>   <!-- the <i>: short screens only -->
+        <div class="readout">
+          <p class="score"><span data-i18n="score">Score</span> <span id="scoreValue">0 / 0</span><span class="avg-time"><span data-i18n="avgTime">Average time</span> <span id="avgTimeValue">–</span></span></p>
+          <p class="timer" id="timer" aria-hidden="true">0.00</p>
+        </div>
         <div class="mic-level" id="micLevel" aria-hidden="true"><span></span></div>
       </section>
     </div>

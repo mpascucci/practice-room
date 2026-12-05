@@ -40,8 +40,18 @@
     <div class="mic-level" id="micLevel" aria-hidden="true"><span></span></div>
 
     <div class="controls">
+      <form class="up-form" id="upForm">
+        <fieldset class="seg">
+          <legend data-i18n="upBeats">Up beats</legend>
+          <div class="seg-opts two">
+            <label title="normal" data-i18n-attr="title:normal"><input type="radio" name="up" value="normal" checked><i class="dot normal"></i><span class="txt" data-i18n="normal">normal</span></label>
+            <label title="silent" data-i18n-attr="title:silent"><input type="radio" name="up" value="silent"><i class="dot silent"></i><span class="txt" data-i18n="silent">silent</span></label>
+          </div>
+        </fieldset>
+      </form>
+
       <div class="field">
-        <label for="total" data-i18n="beats">Beats</label>
+        <label for="total" data-i18n="beats">Beats<span class="val" id="totalVal"></span></label>
         <div class="stepper">
           <button type="button" data-step="total" data-dir="-1" aria-label="Fewer beats" data-i18n-attr="aria-label:fewerBeats">−</button>
           <input id="total" type="number" inputmode="numeric" min="1" max="24" step="1" value="8">
@@ -50,27 +60,20 @@
       </div>
 
       <div class="field">
-        <label for="active" data-i18n="activeBeats">Active beats</label>
+        <label for="active" data-i18n="activeBeats">Accents<span class="val" id="activeVal"></span></label>
         <div class="stepper">
-          <button type="button" data-step="active" data-dir="-1" aria-label="Fewer active beats" data-i18n-attr="aria-label:fewerActive">−</button>
+          <button type="button" data-step="active" data-dir="-1" aria-label="Fewer accents" data-i18n-attr="aria-label:fewerActive">−</button>
           <input id="active" type="number" inputmode="numeric" min="0" max="8" step="1" value="3">
-          <button type="button" data-step="active" data-dir="1" aria-label="More active beats" data-i18n-attr="aria-label:moreActive">+</button>
+          <button type="button" data-step="active" data-dir="1" aria-label="More accents" data-i18n-attr="aria-label:moreActive">+</button>
         </div>
       </div>
-
-      <form class="up-form" id="upForm">
-        <fieldset class="seg">
-          <legend data-i18n="upBeats">Up beats</legend>
-          <div class="seg-opts two">
-            <label data-i18n="normal"><input type="radio" name="up" value="normal" checked><i class="dot normal"></i>normal</label>
-            <label data-i18n="silent"><input type="radio" name="up" value="silent"><i class="dot silent"></i>silent</label>
-          </div>
-        </fieldset>
-      </form>
     </div>
 
     <div class="transport">
-      <button type="button" class="btn calib-btn" id="calibBtn" data-i18n="calibrate">Calibrate</button>
+      <button type="button" class="btn calib-btn" id="calibBtn" aria-label="Calibrate" title="Calibrate" data-i18n-attr="aria-label:calibrate title:calibrate">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle class="dot" cx="16" cy="16" r="6.9"/><circle cx="16" cy="16" r="10"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/></svg>
+        <span class="txt" data-i18n="calibrate">Calibrate</span>
+      </button>
       <div class="mode-toggle" role="group" aria-label="Sound type" data-i18n-attr="aria-label:soundType">
         <button type="button" id="modeClick" aria-pressed="true" aria-label="Click" data-i18n-attr="aria-label:click"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21h11L14.500 3h-5z"/><path d="M12 16.500l4.500-8.500"/><path d="M8.500 13h7"/></svg><span class="txt" data-i18n="click">Click</span></button>
         <button type="button" id="modeMute" class="mute-btn" aria-pressed="false" aria-label="Mute: light only" title="Mute: no sound, light only" data-i18n-attr="aria-label:muteLabel title:muteTitle">
@@ -102,7 +105,7 @@
           </div>
           <div class="stepper">
             <button type="button" data-step="tempo" data-dir="-1" aria-label="Slower" data-i18n-attr="aria-label:slower">−</button>
-            <input id="tempo" type="number" inputmode="numeric" min="20" max="300" step="1" value="120">
+            <input id="tempo" type="number" inputmode="numeric" min="6" max="300" step="1" value="120">
             <button type="button" data-step="tempo" data-dir="1" aria-label="Faster" data-i18n-attr="aria-label:faster">+</button>
           </div>
           <button class="tap" id="tap" type="button" aria-label="Tap tempo" data-i18n-attr="aria-label:tapTempo">
@@ -110,7 +113,7 @@
             <span class="tap-info" id="tapInfo" aria-live="polite"></span>
           </button>
         </div>
-        <input id="tempoRange" type="range" min="20" max="300" step="1" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
+        <input id="tempoRange" type="range" min="6" max="300" step="1" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
       </div>
     </div>
   </main>

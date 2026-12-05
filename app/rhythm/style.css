@@ -17,8 +17,16 @@
 .mic-level.on { visibility: visible; }
 .mic-level span { display: block; height: 100%; --lvl: 0%; background: linear-gradient(90deg, var(--play) 70%, var(--ink-amber) 88%, #d63527); clip-path: inset(0 calc(100% - var(--lvl)) 0 0); }
 
-/* Calibrate, left of the sound type: a text button as tall as the sound type toggle (.btn: 40px) */
-.transport .calib-btn { padding: 0 12px; }
+/* Calibrate, left of the sound type: an icon button, as the microphone's: the tap meter's aim with the ball centred in it
+   (a hit right on the beat), drawn under the aim
+   (with its label, icon only on small devices, as the sound type) */
+.transport .calib-btn { height: 44px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 600px), (max-height: 480px) {
+  .transport .calib-btn { width: 44px; padding: 0; justify-content: center; }
+  .calib-btn .txt { display: none; }
+}
+.calib-btn svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.calib-btn svg .dot { fill: #1e9e35; stroke: none; }
 
 /* microphone toggle, left of Play: an icon button, inverted when on (as in ../ear/style.css) */
 .transport .btn.mic { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
@@ -86,6 +94,21 @@
 .up-form .seg legend { width: 100%; text-align: center; margin-bottom: 8px; font-weight: 600; color: var(--muted); }
 .up-form .seg-opts { height: 44px; }
 .up-form .seg-opts label { height: 100%; }
+/* small devices: Beats and Accents show their value in the label ("Beats 8"), their steppers only − and + (the
+   number field hidden), so that the three controls fit in one row */
+.controls label .val { display: none; }
+@media (max-width: 600px), (max-height: 480px) {
+  .controls label .val { display: inline; margin-left: .35em; color: var(--text); font-variant-numeric: tabular-nums; }
+  #total, #active { display: none; }
+}
+
+/* small devices: a narrower toggle, "Up beats" above it as elsewhere */
+@media (max-width: 600px), (max-height: 480px) {
+  .up-form { width: 120px; }
+  /* normal / silent: the dot only (bigger), the word kept for screen readers (it names the radio) and as tooltip */
+  .up-form .seg-opts .dot { width: 14px; height: 14px; }
+  .up-form .seg-opts .txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 /* phones in landscape: no room for the title */
 @media (max-height: 480px) and (orientation: landscape) {
