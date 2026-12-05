@@ -24,8 +24,8 @@ const readLen = (o) => (Number.isFinite(o?.noteLen) && o.noteLen > 0 ? snapLen(o
   : Number.isInteger(o?.denom) ? 1 / clamp(o.denom, MIN_DENOM, MAX_DENOM) : null);
 const lenLabel = (len) => (len < 1 ? `1/${Math.round(1 / len)}`
   : `${Math.floor(len)}${len % 1 ? '½' : ''}`);
-const LETTERS = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
-const SOLFEGE = ['DO', 'DO♯', 'RE', 'RE♯', 'MI', 'FA', 'FA♯', 'SOL', 'SOL♯', 'LA', 'SI♭', 'SI'];
+const LETTERS = ['C', 'C♯\uFE0E', 'D', 'D♯\uFE0E', 'E', 'F', 'F♯\uFE0E', 'G', 'G♯\uFE0E', 'A', 'B♭\uFE0E', 'B'];
+const SOLFEGE = ['DO', 'DO♯\uFE0E', 'RE', 'RE♯\uFE0E', 'MI', 'FA', 'FA♯\uFE0E', 'SOL', 'SOL♯\uFE0E', 'LA', 'SI♭\uFE0E', 'SI'];
 // Note-name notation, app-wide (set in the drone's tuner): 'both', 'solfege' or 'letters'. See drone/app.js.
 const NOTATION_KEY = 'practice-room:notation';
 const readNotation = () => { try { const v = localStorage.getItem(NOTATION_KEY); return ['solfege', 'letters'].includes(v) ? v : 'both'; } catch { return 'both'; } };

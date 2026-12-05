@@ -1,7 +1,7 @@
 // Drone — additive drone: one sine partial per harmonic, bellows-like breathing.
 
-const SOLFEGE = ['DO', 'DO♯', 'RE', 'RE♯', 'MI', 'FA', 'FA♯', 'SOL', 'SOL♯', 'LA', 'SI♭', 'SI'];
-const LETTERS = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
+const SOLFEGE = ['DO', 'DO♯\uFE0E', 'RE', 'RE♯\uFE0E', 'MI', 'FA', 'FA♯\uFE0E', 'SOL', 'SOL♯\uFE0E', 'LA', 'SI♭\uFE0E', 'SI'];
+const LETTERS = ['C', 'C♯\uFE0E', 'D', 'D♯\uFE0E', 'E', 'F', 'F♯\uFE0E', 'G', 'G♯\uFE0E', 'A', 'B♭\uFE0E', 'B'];
 // Note-name notation, app-wide (set in the tuner, also used by the metronome): 'both' ("DO - C4"), 'solfege' ("DO4")
 // or 'letters' ("C4"). Stored under its own key, shared by all panes; a change in one pane reaches the others as a
 // `storage` event.

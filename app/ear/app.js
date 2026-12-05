@@ -51,8 +51,8 @@ tabs.forEach((tab, i) => {
 });
 
 // ---------- Tonal grades: tonic, base scale, mode ----------
-const SOLFEGE = ['DO', 'DO♯', 'RE', 'RE♯', 'MI', 'FA', 'FA♯', 'SOL', 'SOL♯', 'LA', 'SI♭', 'SI'];
-const LETTERS = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
+const SOLFEGE = ['DO', 'DO♯\uFE0E', 'RE', 'RE♯\uFE0E', 'MI', 'FA', 'FA♯\uFE0E', 'SOL', 'SOL♯\uFE0E', 'LA', 'SI♭\uFE0E', 'SI'];
+const LETTERS = ['C', 'C♯\uFE0E', 'D', 'D♯\uFE0E', 'E', 'F', 'F♯\uFE0E', 'G', 'G♯\uFE0E', 'A', 'B♭\uFE0E', 'B'];
 // Note-name notation, app-wide (set in the drone's tuner): 'both', 'solfege' or 'letters'. See drone/app.js.
 const NOTATION_KEY = 'practice-room:notation';
 const readNotation = () => { try { const v = localStorage.getItem(NOTATION_KEY); return ['solfege', 'letters'].includes(v) ? v : 'both'; } catch { return 'both'; } };
@@ -75,7 +75,7 @@ function modeNotes(tonic, scale, mode) {
     const pc = tonic + steps[(mode + i) % 7] - steps[mode];
     const [natural, sol, letter] = NATURALS[(first + i) % 7];
     const shift = ((pc - natural + 18) % 12) - 6;
-    const acc = (shift > 0 ? '♯' : '♭').repeat(Math.abs(shift));
+    const acc = (shift > 0 ? '♯\uFE0E' : '♭\uFE0E').repeat(Math.abs(shift));
     return { solfege: sol + acc, letters: letter + acc, both: `${sol}${acc} - ${letter}${acc}` }[readNotation()];
   });
 }
@@ -634,7 +634,7 @@ const BASS_LOW = 36, VOICE_LOW = 48, VOICE_HIGH = 71, TOP_HIGH = 83;   // C2 (ba
 let chord = null;
 // Difficulty: the chords a question can use, and the layout of their buttons: rows of groups of CHORDS indices.
 // Simple is one row, Medium adds a second row with its chords, Hard has them all by family.
-const CHORD_LABELS = ['m7', 'm9', 'm11', 'm7♭5', '7', '9', '♯11', '♭9', '♭13', '7sus4', 'Δ', 'mΔ', 'Δ♭5', 'dim7', 'alt'];
+const CHORD_LABELS = ['m7', 'm9', 'm11', 'm7♭\uFE0E5', '7', '9', '♯\uFE0E11', '♭\uFE0E9', '♭\uFE0E13', '7sus4', 'Δ', 'mΔ', 'Δ♭\uFE0E5', 'dim7', 'alt'];
 const SIMPLE_ROW = [[0, 3], [4], [10]];                // m7 m7♭5 | 7 | Δ
 const LAYOUTS = {
   simple: [SIMPLE_ROW],
