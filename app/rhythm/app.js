@@ -428,6 +428,7 @@ document.querySelectorAll('[data-step]').forEach((btn) => {
 // Keyboard: Space = a tap on the pad (even with a button or radio focused), Enter = play/stop, T = tap tempo,
 // ←/→ = tempo ∓1 (Shift: ∓10), ↑/↓ = beats.
 document.addEventListener('keydown', (e) => {
+  if (calibDialog.open) return;   // its own keys (Escape, Enter, Space on its buttons)
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range' && e.target.type !== 'radio') return;
   if (e.key === ' ' && !(e.target instanceof HTMLSelectElement)) {
     e.preventDefault();   // no click of a focused button, no pick of a radio
@@ -515,7 +516,7 @@ async function setMic(on) {
   mic = { stream, src, analyser, buf: new Float32Array(analyser.fftSize), raf: 0, done: -Infinity, env: 0, lastHit: -Infinity };
   micLevel.classList.add('on');
   if (!game) startGame('mic');   // the game starts with the microphone
-  else if (state.latency.mic === null && !calib) startCalib('mic');   // added to a game of the pad: calibrated first
+  else if (state.latency.mic === null && !calib) askCalib('mic');   // added to a game of the pad: calibrated first
   let shown = 0;   // falls back slowly, rises at once
   const draw = () => {
     if (!mic) return;
@@ -641,7 +642,7 @@ function startGame(input) {
   resetScore();
   tapBall.hidden = true;
   tapMeter.hidden = scoreEl.hidden = false;
-  if (state.latency[input] === null) { startCalib(input); return; }
+  if (state.latency[input] === null) { askCalib(input); return; }
   render(leadMeasure(), randomMeasure());
   start();
   padUsed = input === 'pad';   // after start(), which resets it
@@ -672,7 +673,7 @@ function padHit(e) {
   padFlashTimer = setTimeout(() => padBtn.classList.remove('hit'), 90);
   if (!game && !calib) { startGame('pad'); return; }   // this tap starts the game (not judged)
   if (!state.playing) return;
-  if (state.latency.pad === null && !calib) { startCalib('pad'); return; }   // in a game of the microphone, never calibrated
+  if (state.latency.pad === null && !calib) { askCalib('pad'); return; }   // in a game of the microphone, never calibrated
   if (!calib) padUsed = true;
   hit(eventTime(e), 'pad');
 }
@@ -736,7 +737,22 @@ function finishCalib(input, offset) {
   endCalib();
 }
 
-$('calibBtn').addEventListener('click', () => startCalib('button'));
+// Every calibration is asked first (#calibDialog: what it measures and how). Start: it starts. Cancel (or Escape, or a
+// click on the backdrop): nothing changes, except a game that was waiting for it (not playing yet), which ends.
+const calibDialog = $('calibDialog');
+let calibBy = null;   // the input of the calibration asked
+function askCalib(by) {
+  calibBy = by;
+  calibDialog.returnValue = '';
+  calibDialog.showModal();
+}
+calibDialog.addEventListener('close', () => {
+  if (calibDialog.returnValue === 'start') startCalib(calibBy);
+  else if (game && !state.playing) endGame();
+});
+calibDialog.addEventListener('click', (e) => { if (e.target === calibDialog) calibDialog.close(); });
+
+$('calibBtn').addEventListener('click', () => askCalib('button'));
 
 // Each frame while calibrating: the calibration measures fully heard (and half a beat after) are evaluated.
 function evalCalib() {
