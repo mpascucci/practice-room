@@ -17,14 +17,27 @@
       <p class="subtitle" data-i18n="rhythmSubtitle">Play the randomly generated accents.</p>
     </header>
 
+    <!-- timing of the last hit: the ball left of the aim is early, right of it late (see showTap in app.js) -->
+    <div class="tap-meter" id="tapMeter" aria-hidden="true" hidden><svg class="aim" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/></svg><i class="ball" id="tapBall" hidden></i></div>
+
     <div class="stage" id="stage" data-nohandle>
       <section class="panel" aria-label="Measure beats" data-i18n-attr="aria-label:measureBeats">
+        <p class="calib-label" id="calibLabel" hidden><b data-i18n="calibration">Calibration</b> <span data-i18n="calibHint">tap all the beats with the click</span></p>
         <div class="measures">
           <div class="beats" id="beats" role="img"><div class="cells" id="cells"></div></div>
           <div class="beats next" id="nextBeats" role="img"><div class="cells" id="nextCells"></div></div>
         </div>
       </section>
     </div>
+
+    <!-- score since Play: right, almost (early or late), wrong (missed or extra), as the rings -->
+    <p class="score" id="score" hidden>
+      <span class="right" title="Right" data-i18n-attr="title:scoreRight"><svg viewBox="0 0 32 32" role="img" aria-label="Right" data-i18n-attr="aria-label:scoreRight"><circle cx="16" cy="16" r="10"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/></svg><b id="scoreRight">0</b></span>
+      <span class="almost" title="Almost (early or late)" data-i18n-attr="title:scoreAlmost"><svg viewBox="0 0 32 32" role="img" aria-label="Almost (early or late)" data-i18n-attr="aria-label:scoreAlmost"><circle cx="16" cy="16" r="10"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/></svg><b id="scoreAlmost">0</b></span>
+      <span class="wrong" title="Wrong (missed or extra)" data-i18n-attr="title:scoreWrong"><svg viewBox="0 0 32 32" role="img" aria-label="Wrong (missed or extra)" data-i18n-attr="aria-label:scoreWrong"><path d="M9 9l14 14M23 9L9 23"/></svg><b id="scoreWrong">0</b></span>
+    </p>
+
+    <div class="mic-level" id="micLevel" aria-hidden="true"><span></span></div>
 
     <div class="controls">
       <div class="field">
@@ -57,15 +70,22 @@
     </div>
 
     <div class="transport">
+      <button type="button" class="btn calib-btn" id="calibBtn" data-i18n="calibrate">Calibrate</button>
       <div class="mode-toggle" role="group" aria-label="Sound type" data-i18n-attr="aria-label:soundType">
         <button type="button" id="modeClick" aria-pressed="true" aria-label="Click" data-i18n-attr="aria-label:click"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21h11L14.500 3h-5z"/><path d="M12 16.500l4.500-8.500"/><path d="M8.500 13h7"/></svg><span class="txt" data-i18n="click">Click</span></button>
         <button type="button" id="modeMute" class="mute-btn" aria-pressed="false" aria-label="Mute: light only" title="Mute: no sound, light only" data-i18n-attr="aria-label:muteLabel title:muteTitle">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
         </button>
       </div>
+      <button type="button" class="btn mic" id="mic" aria-pressed="false" aria-label="Microphone" title="Microphone" data-i18n-attr="aria-label:microphone title:microphone">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+      </button>
       <button class="play" id="play" type="button" aria-pressed="false" aria-label="Play" data-i18n-attr="aria-label:play">
         <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
         <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+      </button>
+      <button type="button" class="pad" id="pad" aria-label="Tap the accents" title="Tap the accents" data-i18n-attr="aria-label:tapAccents title:tapAccents">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13V6.5a1.5 1.5 0 0 1 3 0V12M13 11a1.5 1.5 0 0 1 3 0v1M16 11.500a1.5 1.5 0 0 1 3 0V16a5.5 5.5 0 0 1-5.5 5.5h-1a5 5 0 0 1-4.100-2.100l-2.600-3.700a1.500 1.500 0 0 1 2.400-1.800L10 15.500"/><path d="M7 5.500a4.500 4.500 0 0 1 9 0"/></svg>
       </button>
     </div>
 

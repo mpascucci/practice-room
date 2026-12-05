@@ -1,7 +1,7 @@
-const APPS = ['metronome', 'drummer', 'drone', 'ear', 'player'];
-// Hidden apps share a tab with a visible one (metronome / drummer, drone / ear training): a double click / tap on it,
+const APPS = ['metronome', 'rhythm', 'drone', 'ear', 'player'];
+// Hidden apps share a tab with a visible one (metronome / rhythm, drone / ear training): a double click / tap on it,
 // when active, turns it into the other.
-const TWINS = { metronome: 'drummer', drummer: 'metronome', drone: 'ear', ear: 'drone' };
+const TWINS = { metronome: 'rhythm', rhythm: 'metronome', drone: 'ear', ear: 'drone' };
 const DBL_MS = 400;
 const TAB_KEY = 'home:tab';
 const VOL_KEY = 'home:vol';
@@ -29,7 +29,7 @@ function select(app, focus = false) {
     if (on && focus) tab.focus();
   }
   history.replaceState(null, '', `#${app}`);
-  if (app !== 'drummer' && app !== 'ear') { try { localStorage.setItem(TAB_KEY, app); } catch {} }   // the app never reopens on a hidden app
+  if (app !== 'rhythm' && app !== 'ear') { try { localStorage.setItem(TAB_KEY, app); } catch {} }   // the app never reopens on a hidden app
 }
 
 let lastTwinClick = { app: null, at: 0 };   // the last click on a tab that has a twin
@@ -61,12 +61,12 @@ document.querySelector('.bar').addEventListener('keydown', (e) => {
 // ---------- Per-app volume ----------
 // Each app has an independent output level (0-100, perceptual: gain = (v/100)^2), kept here and sent
 // to the app as {type:'cmd', action:'volume', value: gain}.
-const vols = { metronome: 100, drone: 100, player: 100, drummer: 100, ear: 100 };
+const vols = { metronome: 100, drone: 100, player: 100, rhythm: 100, ear: 100 };
 try {
   const saved = JSON.parse(localStorage.getItem(VOL_KEY));
   for (const a of APPS) if (saved && Number.isFinite(saved[a])) vols[a] = Math.min(100, Math.max(0, Math.round(saved[a])));
 } catch {}
-vols.ear = vols.drummer = 100;   // the exercise twins have no volume button (see style.css): always full, whatever was saved
+vols.ear = vols.rhythm = 100;   // the exercise twins have no volume button (see style.css): always full, whatever was saved
 
 const volGain = (app) => (vols[app] / 100) ** 2;
 const sendVol = (app) => pane(app).contentWindow?.postMessage({ type: 'cmd', action: 'volume', value: volGain(app) }, '*');

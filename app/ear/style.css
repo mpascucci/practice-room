@@ -1,4 +1,4 @@
-/* Ear training: only what differs from ../metronome/style.css, loaded before this file. Same colours as the drummer. */
+/* Ear training: only what differs from ../metronome/style.css, loaded before this file. Same colours as rhythm practice. */
 :root[data-theme="light"] { --bg: #eee5ee; --field-border: #d3c2d3; --btn-hover: #f6eef6; }
 .app { overflow-y: auto; }   /* very short screens scroll */
 .modes, .choices { width: min(100%, 560px); }
