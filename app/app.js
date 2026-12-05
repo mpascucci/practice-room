@@ -295,7 +295,7 @@ creditsDialog.addEventListener('click', (e) => { if (e.target === creditsDialog)
 
 // ---------- Changelog dialog ----------
 // Shown at startup after an update, at every load until dismissed: CHANGELOG.md (English) and its translations
-// CHANGELOG.<lang>.md (it, fr, es, de; all cached by the service worker) list the releases, newest first, each under
+// CHANGELOG.<lang>.md (it, fr, es, de, pt; all cached by the service worker) list the releases, newest first, each under
 // the same "## " heading. The newest heading dismissed (closed with "Do not show again" checked) is kept in
 // localStorage; while the file's top heading differs, the dialog shows the releases above the one dismissed. On a
 // first visit nothing is shown, the newest heading is just recorded. To announce a release: add a "## " section at

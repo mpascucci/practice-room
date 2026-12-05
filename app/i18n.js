@@ -13,7 +13,7 @@
 // In JS: t('key', {name: value}) with {name} placeholders; a plural is {one: '…', other: '…'} chosen by {n}.
 // I18N.onChange(fn) re-renders strings built in JS after a language switch.
 (() => {
-  const LANGS = ['en', 'it', 'fr', 'es', 'de'];
+  const LANGS = ['en', 'it', 'fr', 'es', 'de', 'pt'];
   const KEY = 'practice-room:lang';
   const dict = Object.fromEntries(LANGS.map((l) => [l, {}]));
   const handlers = [];
