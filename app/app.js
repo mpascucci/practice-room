@@ -294,13 +294,16 @@ document.getElementById('creditsClose').addEventListener('click', () => creditsD
 creditsDialog.addEventListener('click', (e) => { if (e.target === creditsDialog) creditsDialog.close(); });   // backdrop
 
 // ---------- Changelog dialog ----------
-// Shown once at startup after an update: CHANGELOG.md (English) and its translations CHANGELOG.<lang>.md (it, fr, es,
-// de; all cached by the service worker) list the releases, newest first, each under the same "## " heading. The newest heading seen is kept in localStorage; when the file's top
-// heading differs, the dialog shows the releases above the one seen. On a first visit nothing is shown, the newest
-// heading is just recorded. To announce a release: add a "## " section at the top of CHANGELOG.md and of each
-// translation (and bump VERSION in sw.js, as for every release). A missing translation falls back to English.
+// Shown at startup after an update, at every load until dismissed: CHANGELOG.md (English) and its translations
+// CHANGELOG.<lang>.md (it, fr, es, de; all cached by the service worker) list the releases, newest first, each under
+// the same "## " heading. The newest heading dismissed (closed with "Do not show again" checked) is kept in
+// localStorage; while the file's top heading differs, the dialog shows the releases above the one dismissed. On a
+// first visit nothing is shown, the newest heading is just recorded. To announce a release: add a "## " section at
+// the top of CHANGELOG.md and of each translation (and bump VERSION in sw.js, as for every release). A missing
+// translation falls back to English.
 const CHANGELOG_KEY = 'home:changelogSeen';
 const changelogDialog = document.getElementById('changelogDialog');
+const changelogDismiss = document.getElementById('changelogDismiss');
 async function showChangelog() {
   let md = null;
   for (const file of [I18N.lang === 'en' ? null : `CHANGELOG.${I18N.lang}.md`, 'CHANGELOG.md']) {
@@ -321,12 +324,27 @@ async function showChangelog() {
   let seen = preview;
   if (preview === null) {
     try { seen = localStorage.getItem(CHANGELOG_KEY); } catch {}
-    try { localStorage.setItem(CHANGELOG_KEY, releases[0][0]); } catch {}
+    if (seen === null) { try { localStorage.setItem(CHANGELOG_KEY, releases[0][0]); } catch {} }   // first visit
     if (seen === null || seen === releases[0][0]) return;   // first visit, or nothing new
+    // Closed in any way (Close, backdrop, Esc): dismissed for good only with the box checked.
+    changelogDialog.addEventListener('close', () => {
+      if (changelogDismiss.checked) try { localStorage.setItem(CHANGELOG_KEY, releases[0][0]); } catch {}
+    }, { once: true });
   }
   const i = releases.findIndex(([h]) => h === seen);
   const fresh = releases.slice(0, i <= 0 ? 1 : i);   // seen heading gone (renamed), or the newest (preview): the newest release only
-  renderMarkdown(fresh.map(([, text]) => '## ' + text).join('\n'), document.getElementById('changelogBody'));
+  // One section per release: its heading as a rehearsal mark (see style.css), its notes beside it.
+  document.getElementById('changelogBody').replaceChildren(...fresh.map(([heading, text]) => {
+    const section = document.createElement('section'), mark = document.createElement('h3'), notes = document.createElement('div');
+    section.className = 'release';
+    mark.className = 'mark';
+    mark.textContent = heading;
+    notes.className = 'notes';
+    const nl = text.indexOf('\n');
+    renderMarkdown(nl < 0 ? '' : text.slice(nl + 1), notes);
+    section.append(mark, notes);
+    return section;
+  }));
   changelogDialog.showModal();
 }
 document.getElementById('changelogClose').addEventListener('click', () => changelogDialog.close());
