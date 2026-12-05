@@ -101,8 +101,29 @@
 #drone[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
 /* microphone level under the score, -60..0 dB (--lvl, set by app.js): shown while the mic is on, its place kept when off.
    The colours are fixed along the bar (green, amber near the top, red at the end) and the level reveals them. */
+/* Intonation bar (see showTune in app.js), as the tap meter of ../rhythm/style.css: the note to guess as a viewfinder
+   centre in the middle (32 px ring, overflows the bar), the heard pitch as a ball at --x (-1..1 of the half width).
+   Zones from the thresholds (app.js sets them as % of the whole width): green in tune (--right), yellow still that note
+   (--late), red beyond. Shown while the mic is on, its place kept when off (as the level bar). */
+.tune-meter {
+  position: relative; width: min(80%, 320px); height: 14px; margin: 16px auto 0; border-radius: 7px; border: 1px solid var(--field-border);
+  visibility: hidden;
+  --right: 40%; --late: 80%;
+  --g0: calc(50% - var(--right) / 2); --g1: calc(50% + var(--right) / 2);
+  --y0: calc(50% - var(--late) / 2); --y1: calc(50% + var(--late) / 2);
+  background: linear-gradient(90deg, #d6352766 var(--y0), #f2c21b66 var(--y0) var(--g0), #1e9e3566 var(--g0) var(--g1),
+    #f2c21b66 var(--g1) var(--y1), #d6352766 var(--y1)), var(--field);
+}
+.tune-meter.on { visibility: visible; }
+.tune-meter .aim { position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.tune-meter .ball { position: absolute; top: 50%; left: calc(50% + var(--x, 0) * 50%); width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #1e9e35; box-shadow: 0 0 0 1.5px var(--bg); transition: left 80ms ease-out; }
+.tune-meter .ball[hidden] { display: none; }
 .mic-level { width: min(60%, 200px); height: 6px; margin: 10px auto 0; border-radius: 3px; background: var(--field); border: 1px solid var(--field-border); overflow: hidden; visibility: hidden; }
 .mic-level.on { visibility: visible; }
+/* the least level heard as a sound (MIC_RMS_GATE, --gate set by app.js): a tick across the bar, the bar red under it */
+.mic-level { position: relative; }
+.mic-level::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--gate, 33%); width: 2px; margin-left: -1px; background: var(--text); opacity: .7; }
+.mic-level.low span { background: #d63527; }
 .mic-level span { display: block; height: 100%; --lvl: 0%; background: linear-gradient(90deg, var(--play) 70%, var(--ink-amber) 88%, #d63527); clip-path: inset(0 calc(100% - var(--lvl)) 0 0); }
 /* Replay: round and as big as Play, with the play symbol, but neutral so that Play stays the main button */
 .play.replay { background: var(--field); color: var(--text); border: 1px solid var(--field-border); box-shadow: none; }
@@ -110,8 +131,15 @@
 /* microphone toggle, left of Play: an icon button, inverted when on like Drone */
 .transport .btn.mic { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
 .btn.mic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-#mic[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
-#drone[hidden], #mic[hidden] { display: none; }   /* Tonal grades only */
+#mic[aria-pressed="true"], #droneCut[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+.transport #droneCut { width: 77px; }   /* wider than the mic button (44 px): room for the long arrow */
+#droneCut svg { width: 100%; height: 22px; }   /* viewBox 82 × 24 for the 75 × 22 px inside of the button, the scale of the mic icon; the arrow 80% of it */
+#droneCut[aria-pressed="true"] .cut-off, #droneCut:not([aria-pressed="true"]) .cut-on { display: none; }   /* off: the plain arrow; on: with the filter */
+#droneCut { align-content: center; gap: 1px; }   /* the icon, and "filter" in small type below it */
+#droneCut .cut-label { font-size: .6rem; line-height: 1; font-weight: 600; }
+#droneCut .cut-label::after { content: " OFF"; }   /* the state after "filter", the same in every language */
+#droneCut[aria-pressed="true"] .cut-label::after { content: " ON"; }
+#drone[hidden], #mic[hidden], #droneCut[hidden] { display: none; }   /* Tonal grades only */
 /* Play while a question is on: red (the shared pressed style) with a trash icon, to clear the score */
 .play .icon-trash { display: none; width: 50%; height: 50%; justify-self: center; align-self: center; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .play[aria-pressed="true"] .icon-trash { display: block; }

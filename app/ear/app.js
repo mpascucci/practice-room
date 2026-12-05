@@ -19,7 +19,7 @@ function showTab(tab) {
     document.getElementById(other.getAttribute('aria-controls')).classList.toggle('off', other !== tab);
   }
   document.getElementById('scaleRow').hidden = tab.id !== 'tab-grades';
-  droneBtn.hidden = tab.id !== 'tab-grades';
+  droneBtn.hidden = droneCutBtn.hidden = tab.id !== 'tab-grades';
   micBtn.hidden = tab.id !== 'tab-grades';   // the microphone answers Tonal grades only
   if (micBtn.hidden) setMic(false);
   document.getElementById('rootRow').hidden = tab.id !== 'tab-maqam';
@@ -151,6 +151,7 @@ const SECOND_AFTER_S = 0.95;   // intervals, one after the other: the second not
 const NEXT_AFTER_S = 0.8;      // grades and intervals: pause before the next question, after a right answer
 let ctx = null, out = null, shellVol = 1, voices = [];
 let listenFrom = 0;   // audio time when the last note played here has died away: the microphone is judged only after it
+let noteFrom = 0;     // audio time when the last note played here starts (see freezeTune)
 function audio() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -183,35 +184,77 @@ function playNote(midi, at, level = 0.4, dur = NOTE_S) {
   osc.connect(env).connect(out);
   osc.start(at);
   osc.stop(at + dur);
+  Object.assign(osc, { from: at, to: at + MUTE_S });   // the microphone is muted for its first MUTE_S (micMuted)
   voices.push(osc);
   listenFrom = Math.max(listenFrom, at + dur);
+  noteFrom = Math.max(noteFrom, at);
 }
+// The microphone is muted (taken as silence: no level, no pitch) for the first MUTE_S of a note played here, so that it
+// does not hear the speakers' attack. A silenced note no longer counts (silence() empties `voices`).
+const MUTE_S = 0.25;
+const micMuted = () => voices.some((v) => v.from <= ctx.currentTime && ctx.currentTime < v.to);
 
-// ---------- Drone: the tonic, one octave below, held while the button is on (Tonal grades only) ----------
+// ---------- Drone: the tonic, one octave below, and the octave under it, held while the button is on (Tonal grades only) ----------
 const droneBtn = document.getElementById('drone');
-let drone = null;   // { osc, env } while sounding
+let drone = null;   // { oscs, env } while sounding
 function startDrone() {
   audio();
-  const osc = ctx.createOscillator(), env = ctx.createGain();
-  osc.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(6), new Float32Array([0, 1, 0.5, 0.25, 0.12, 0.06])));
-  osc.frequency.value = 440 * 2 ** ((tonicMidi() - 12 - 69) / 12);
+  const env = ctx.createGain();
+  const wave = ctx.createPeriodicWave(new Float32Array(6), new Float32Array([0, 1, 0.5, 0.25, 0.12, 0.06]));
+  // the drone's note at 80 % of the level of the octave below it
+  const oscs = [[1, 0.8], [0.5, 1]].map(([f, level]) => {
+    const osc = ctx.createOscillator(), gain = new GainNode(ctx, { gain: level });
+    osc.setPeriodicWave(wave);
+    osc.frequency.value = droneHz() * f;
+    osc.connect(gain).connect(env);
+    osc.start();
+    return osc;
+  });
   env.gain.setValueAtTime(0, ctx.currentTime);
-  env.gain.linearRampToValueAtTime(0.075, ctx.currentTime + 0.1);   // -6 dB from the first level (0.15)
-  osc.connect(env).connect(out);
-  osc.start();
-  drone = { osc, env };
+  env.gain.linearRampToValueAtTime(0.075, ctx.currentTime + 0.1);   // -6 dB from the first level (0.15), the lower octave
+  env.connect(out);
+  drone = { oscs, env };
 }
 function stopDrone() {
   if (!drone) return;
   drone.env.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
-  drone.osc.stop(ctx.currentTime + 0.2);
+  for (const osc of drone.oscs) osc.stop(ctx.currentTime + 0.2);
   drone = null;
 }
 function setDrone(on) {
   stopDrone();
   if (on) startDrone();
   droneBtn.setAttribute('aria-pressed', String(on));
+  droneCutBtn.disabled = !on;   // the cut only with the drone on; off with it
+  if (!on) droneCutBtn.setAttribute('aria-pressed', 'false');
+  routeMic();   // the cut follows the drone (on / off, new tonic)
 }
+
+// Drone cut (filter button right of Drone, enabled with the drone): the microphone input goes through a steep
+// high-pass before the analyser: a Butterworth of order 2 × DRONE_CUT_STAGES (2nd-order stages with the Butterworth Qs,
+// 12 dB/octave each: 72 dB/octave in all, flat above the cut-off), cutting the drone's fundamental (about 60 dB) so that the pitch detection hears the voice or instrument, not the drone from the speakers. The cut-off
+// is a minor 7th above the drone, just under the central tonic: the notes of the drone's octave are cut as well, so
+// answer from the central tonic up (any octave counts). The drone's upper harmonics (from the central tonic) pass.
+const droneCutBtn = document.getElementById('droneCut');
+const DRONE_CUT_STAGES = 6, DRONE_CUT_SEMITONES = 10;
+// Q of stage k of a Butterworth high-pass of order 2n: 1 / (2 cos((2k + 1) π / 4n))
+const DRONE_CUT_Q = Array.from({ length: DRONE_CUT_STAGES }, (_, k) => 1 / (2 * Math.cos((2 * k + 1) * Math.PI / (4 * DRONE_CUT_STAGES))));
+const droneHz = () => 440 * 2 ** ((tonicMidi() - 12 - 69) / 12);
+function routeMic() {
+  if (!mic) return;
+  mic.src.disconnect();
+  for (const f of mic.cut) f.disconnect();
+  if (droneCutBtn.getAttribute('aria-pressed') === 'true' && drone) {
+    const hz = droneHz() * 2 ** (DRONE_CUT_SEMITONES / 12);
+    let node = mic.src;
+    for (const f of mic.cut) { f.frequency.value = hz; node = node.connect(f); }
+    node.connect(mic.analyser);
+  } else mic.src.connect(mic.analyser);
+}
+droneCutBtn.addEventListener('click', () => {
+  droneCutBtn.setAttribute('aria-pressed', String(droneCutBtn.getAttribute('aria-pressed') !== 'true'));
+  routeMic();
+});
 droneBtn.addEventListener('click', () => setDrone(!drone));
 tonicSel.addEventListener('change', () => { if (drone) setDrone(true); });   // follow the new tonic
 
@@ -220,13 +263,16 @@ tonicSel.addEventListener('change', () => { if (drone) setDrone(true); });   // 
 // automatic gain, which would bend the level (and later the pitch).
 const micBtn = document.getElementById('mic');
 const micLevel = document.getElementById('micLevel'), micFill = micLevel.firstElementChild;
-let mic = null;   // { stream, src, analyser, buf, raf } while on
+let mic = null;   // { stream, src, analyser, cut, buf, raf } while on
 const MIC_FLOOR_DB = -60;   // the empty bar
+const micBarLevel = (rms) => Math.min(1, Math.max(0, 1 - 20 * Math.log10(rms || 1e-6) / MIC_FLOOR_DB));   // 0..1 of the bar
 async function setMic(on) {
   if (!on) {
-    if (mic) { cancelAnimationFrame(mic.raf); mic.stream.getTracks().forEach((t) => t.stop()); mic.src.disconnect(); mic = null; }
+    if (mic) { cancelAnimationFrame(mic.raf); mic.stream.getTracks().forEach((t) => t.stop()); mic.src.disconnect(); mic.cut.forEach((f) => f.disconnect()); mic = null; }
     micLevel.classList.remove('on');
     micFill.style.setProperty('--lvl', '0%');
+    tuneMeter.classList.remove('on');
+    tuneBall.hidden = true;
     micBtn.setAttribute('aria-pressed', 'false');
     return;
   }
@@ -243,21 +289,26 @@ async function setMic(on) {
   audio();
   const src = ctx.createMediaStreamSource(stream), analyser = ctx.createAnalyser();
   analyser.fftSize = 2048;
-  src.connect(analyser);
-  mic = { stream, src, analyser, buf: new Float32Array(analyser.fftSize), raf: 0 };
+  // the drone cut's filters (see routeMic): connected between the source and the analyser while it is on
+  const cut = DRONE_CUT_Q.map((q) => new BiquadFilterNode(ctx, { type: 'highpass', Q: 20 * Math.log10(q) }));   // Web Audio: Q in dB for high-pass
+  mic = { stream, src, analyser, cut, buf: new Float32Array(analyser.fftSize), raf: 0 };
+  routeMic();
   micLevel.classList.add('on');
+  tuneMeter.classList.add('on');
   let shown = 0;   // falls back slowly, rises at once
   const draw = () => {
     if (!mic) return;
     analyser.getFloatTimeDomainData(mic.buf);
     let sum = 0;
-    for (const v of mic.buf) sum += v * v;
-    const db = 10 * Math.log10(sum / mic.buf.length || 1e-12);
-    const level = Math.min(1, Math.max(0, 1 - db / MIC_FLOOR_DB));
-    shown = Math.max(level, shown - 0.02);
-    micFill.style.setProperty('--lvl', (shown * 100).toFixed(1) + '%');
+    const muted = micMuted();
+    if (!muted) for (const v of mic.buf) sum += v * v;
     const rms = Math.sqrt(sum / mic.buf.length);
-    micHear(rms >= MIC_RMS_GATE ? yinPitch(mic.buf, ctx.sampleRate) : 0);
+    shown = Math.max(micBarLevel(rms), shown - 0.02);
+    micFill.style.setProperty('--lvl', (shown * 100).toFixed(1) + '%');
+    micLevel.classList.toggle('low', shown < GATE_LEVEL);   // red: too soft to be heard as a note
+    const f = rms >= MIC_RMS_GATE ? yinPitch(mic.buf, ctx.sampleRate) : 0;
+    micHear(f);
+    showTune(f, muted);
     mic.raf = requestAnimationFrame(draw);
   };
   draw();
@@ -266,6 +317,9 @@ micBtn.addEventListener('click', () => setMic(micBtn.getAttribute('aria-pressed'
 
 // Pitch of the microphone input: YIN, as in the drone's tuner (see drone/app.js). Returns Hz or 0.
 const MIC_MIN_HZ = 50, MIC_MAX_HZ = 2000, MIC_RMS_GATE = 0.01, MIC_YIN_THRESHOLD = 0.12;
+// Under MIC_RMS_GATE no pitch is looked for (silence): its place on the level bar is marked, and the bar is red under it.
+const GATE_LEVEL = micBarLevel(MIC_RMS_GATE);
+micLevel.style.setProperty('--gate', (GATE_LEVEL * 100).toFixed(1) + '%');
 function yinPitch(buf, sampleRate) {
   const half = buf.length >> 1;
   const minTau = Math.max(2, Math.floor(sampleRate / MIC_MAX_HZ));
@@ -300,7 +354,36 @@ function yinPitch(buf, sampleRate) {
 // (C2 to B5, MIDI 36..83). It counts as if its button was pressed: the button lights green or red, the note is played
 // back; a note outside the scale is just wrong. Dropouts of the detector shorter than MIC_GAP_MS do not break a note.
 // The same held note is judged once: the next answer needs silence or another note first.
-const MIC_HOLD_MS = 200, MIC_CENTS = 25, MIC_GAP_MS = 80, MIC_LOW = 36, MIC_HIGH = 83;
+const MIC_HOLD_MS = 200, MIC_CENTS = 20, MIC_GAP_MS = 80, MIC_LOW = 36, MIC_HIGH = 83;
+
+// Intonation bar (mic on, above the level bar, as the tap meter of ../rhythm): the heard pitch against the note to
+// guess, in cents, the octave ignored (wrapped to ±600). Its half width is TUNE_SPAN; zones: green within ±TUNE_GOOD,
+// yellow up to ±MIC_CENTS (still taken as that note), red beyond. Further than TUNE_SPAN (another note): the ball stops
+// at the end of the red. No pitch for TUNE_HIDE_MS, or no question: no ball.
+const TUNE_GOOD = 10, TUNE_SPAN = 50, TUNE_HIDE_MS = 250;
+const tuneMeter = document.getElementById('tuneMeter'), tuneBall = document.getElementById('tuneBall');
+tuneMeter.style.setProperty('--right', (100 * TUNE_GOOD / TUNE_SPAN) + '%');
+tuneMeter.style.setProperty('--late', (100 * MIC_CENTS / TUNE_SPAN) + '%');
+let tuneLast = 0;   // when a pitch was last shown
+// After a guess the ball stays where it was (the intonation of the answer) until the note it sets off starts: the next
+// note to guess after a right one, the pressed note after a wrong press (a wrong answer sung: none, it goes on). From
+// then the microphone is muted at the start of the note (micMuted): no ball.
+let tuneFrozenUntil = 0;   // audio time
+const freezeTune = () => { tuneFrozenUntil = noteFrom; };
+function showTune(f, muted) {
+  if (ctx.currentTime < tuneFrozenUntil) { tuneLast = performance.now(); return; }
+  if (muted) { tuneBall.hidden = true; return; }
+  const now = performance.now();
+  if (!f || exercise !== 'grades' || target === null) {
+    if (now - tuneLast > TUNE_HIDE_MS) tuneBall.hidden = true;
+    return;
+  }
+  tuneLast = now;
+  let d = (1200 * Math.log2(f / 440) + 6900 - 100 * midiOf(target)) % 1200;
+  if (d > 600) d -= 1200; else if (d <= -600) d += 1200;
+  tuneBall.hidden = false;
+  tuneBall.style.setProperty('--x', (Math.max(-1, Math.min(1, d / TUNE_SPAN)) * 0.94).toFixed(3));   // 0.94: the ball inside the bar
+}
 let heard = null, heardSince = 0, heardLast = 0, judged = null;   // the steady note (MIDI), since when, last frame; the last one judged
 function micHear(f) {
   const now = performance.now();
@@ -435,6 +518,7 @@ function guess(degree, fromMic = false) {
     missed = true;
     setLed('wrong');
     if (!fromMic) gradeNote(midiOf(k), at);   // a wrong answer sounds, to compare (not one from the mic: you just played it)
+    freezeTune();
     return 'wrong';
   }
   // Right: the answer is not played, the next note follows (as in the intervals).
@@ -442,6 +526,7 @@ function guess(degree, fromMic = false) {
   newTarget();
   setReady(at + NEXT_AFTER_S);
   gradeNote(midiOf(target), readyAt);
+  freezeTune();
   return 'right';
 }
 // A right answer: green light, and the question counts (as right only if guessed at the first press).
@@ -514,6 +599,9 @@ function flash(b, state) {
   if (state) b.dataset.state = state; else delete b.dataset.state;
   b.classList.add('flash');
 }
+// Done: the class goes, otherwise the animation would play again whenever its tab is shown (display: none and back
+// restarts CSS animations).
+document.addEventListener('animationend', (e) => { if (e.animationName === 'answer-flash') e.target.classList.remove('flash'); });
 document.querySelectorAll('#panel-intervals .answers .btn').forEach((b, i) => b.addEventListener('click', () => flash(b, guessInterval(i + 1))));
 
 // ---------- Chords (tab-intervals2): the exercise ----------
