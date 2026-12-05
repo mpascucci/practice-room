@@ -1,4 +1,4 @@
-## v5.46
+## v5.47
 
 **Exercise Mode**
 
