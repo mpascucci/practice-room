@@ -7,10 +7,22 @@ let exercise = 'grades';   // the shown tab: 'grades', 'intervals', 'intervals2'
 const scores = { grades: [0, 0], intervals: [0, 0], intervals2: [0, 0], maqam: [0, 0] };   // [right, asked] of each tab
 const times = { grades: [0, 0], intervals: [0, 0], intervals2: [0, 0], maqam: [0, 0] };    // [seconds in all, right answers] of each tab
 const showScore = () => {
-  document.getElementById('scoreValue').textContent = scores[exercise].join(' / ');
+  const [right, asked] = scores[exercise];
+  document.getElementById('scoreRight').textContent = right;
+  document.getElementById('scoreWrong').textContent = asked - right;   // missed at least once, or given up
   const [sum, n] = times[exercise];
   document.getElementById('avgTimeValue').textContent = n ? (sum / n).toFixed(1) + ' s' : '–';
 };
+// The hint above the LED: what to listen for and what to press (data-i18n, so a language switch updates it). Tonal
+// grades with Notes > 1: repeat the sequence.
+function renderHint() {
+  const hint = document.getElementById('exerciseHint');
+  hint.dataset.i18n = {
+    grades: +notesSel.value > 1 ? 'hintSequence' : 'hintGrades', intervals: 'hintIntervals',
+    intervals2: { ext1: 'hintChordsExt', ext2: 'hintChordsExt2' }[difficultySel.value] ?? 'hintChords', maqam: 'hintMaqam',
+  }[exercise];
+  hint.textContent = t(hint.dataset.i18n);
+}
 function showTab(tab) {
   if (tab.getAttribute('aria-selected') !== 'true') { resetQuestion(); setDrone(false); }
   for (const other of tabs) {
@@ -21,15 +33,14 @@ function showTab(tab) {
   document.getElementById('scaleRow').hidden = tab.id !== 'tab-grades';
   droneBtn.hidden = droneCutBtn.hidden = tab.id !== 'tab-grades';
   micBtn.hidden = tab.id !== 'tab-grades';   // the microphone answers Tonal grades only
+  bassBtn.hidden = giveUpBtn.hidden = tab.id !== 'tab-intervals2';   // Root, Give up
   if (micBtn.hidden) setMic(false);
   document.getElementById('rootRow').hidden = tab.id !== 'tab-maqam';
   document.getElementById('harmonicRow').hidden = !tab.id.startsWith('tab-intervals');
   document.getElementById('harmonicRow').toggleAttribute('data-chords', tab.id === 'tab-intervals2');   // Melodic / Harmonic read Arpeggio / Chord there
   exercise = tab.id.slice(4);
-  // The hint above the LED: what to listen for and what to press (data-i18n, so a language switch updates it).
-  const hint = document.getElementById('exerciseHint');
-  hint.dataset.i18n = { grades: 'hintGrades', intervals: 'hintIntervals', intervals2: 'hintChords', maqam: 'hintMaqam' }[exercise];
-  hint.textContent = t(hint.dataset.i18n);
+  renderHint();
+  renderSeqDots();
   if (exercise in harmonicOf) {   // the Play style of this tab
     harmonic = harmonicOf[exercise];
     document.querySelector(`#playing input[value="${harmonic ? 'harmonic' : 'melodic'}"]`).checked = true;
@@ -62,18 +73,26 @@ const noteName = (i) => ({ solfege: SOLFEGE[i], letters: LETTERS[i], both: `${SO
 const MODES = {
   major: ['ionian', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'aeolian', 'locrian'],
   harmonicMinor: ['harmonicMinor', 'locrian6', 'ionian5', 'dorian4', 'phrygianDominant', 'lydian2', 'superlocrian'],
+  pentatonic: ['pentaMajor', 'pentaMinor'],
 };
+// The starting grade of each mode, when it is not its position in MODES: minor pentatonic = the major one from its 5th
+// note (C D E G A -> A C D E G).
+const MODE_START = { pentatonic: [0, 4] };
+const modeStart = (scale, mode) => MODE_START[scale]?.[mode] ?? mode;
 
 // Notes of the selected mode, from the tonic. Each degree takes the next letter, with the accidentals it needs
 // (F major has B♭, not A♯).
-const STEPS = { major: [0, 2, 4, 5, 7, 9, 11], harmonicMinor: [0, 2, 3, 5, 7, 8, 11] };   // semitones of the base scales
+// A pentatonic skips letters: each note takes the letter of its interval from the tonic (a minor third, two letters up).
+const STEPS = { major: [0, 2, 4, 5, 7, 9, 11], harmonicMinor: [0, 2, 3, 5, 7, 8, 11], pentatonic: [0, 2, 4, 7, 9] };   // semitones of the base scales
 const NATURALS = [[0, 'DO', 'C'], [2, 'RE', 'D'], [4, 'MI', 'E'], [5, 'FA', 'F'], [7, 'SOL', 'G'], [9, 'LA', 'A'], [11, 'SI', 'B']];
+const LETTER_OF = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6];   // letters up from the tonic, by semitones (pentatonic)
 function modeNotes(tonic, scale, mode) {
-  const steps = STEPS[scale];
-  const first = NATURALS.findIndex((n) => n[2] === LETTERS[tonic][0]);
+  const steps = STEPS[scale], n = steps.length, start = modeStart(scale, mode);
+  const first = NATURALS.findIndex((nat) => nat[2] === LETTERS[tonic][0]);
   return steps.map((_, i) => {
-    const pc = tonic + steps[(mode + i) % 7] - steps[mode];
-    const [natural, sol, letter] = NATURALS[(first + i) % 7];
+    const up = (steps[(start + i) % n] - steps[start] + 12) % 12;
+    const pc = tonic + up;
+    const [natural, sol, letter] = NATURALS[(first + (n === 7 ? i : LETTER_OF[up])) % 7];
     const shift = ((pc - natural + 18) % 12) - 6;
     const acc = (shift > 0 ? '♯\uFE0E' : '♭\uFE0E').repeat(Math.abs(shift));
     return { solfege: sol + acc, letters: letter + acc, both: `${sol}${acc} - ${letter}${acc}` }[readNotation()];
@@ -85,6 +104,7 @@ const tonicSel = document.getElementById('tonic');
 const tonicMidi = () => { const m = 60 + +tonicSel.value; return m >= 63 ? m - 12 : m; };
 const scaleSel = document.getElementById('scale');
 const modeSel = document.getElementById('mode');
+const notesSel = document.getElementById('notes');   // Tonal grades: notes per question (1: one note, as before)
 const rootSel = document.getElementById('root');   // maqam tab
 // (Re)fills a list, keeping the selected position.
 function fillSelect(sel, items) {
@@ -97,9 +117,12 @@ function renderTonics() {
 }
 const renderModes = () => fillSelect(modeSel, MODES[scaleSel.value].map((key, i) => [i, t(key)]));
 const gradeButtons = [...document.querySelectorAll('.answers.grades .btn')];
+const scaleSize = () => STEPS[scaleSel.value].length;   // notes per octave: 7, or 5 (pentatonic)
+// One button per note, plus the tonic again (for symmetry); a pentatonic hides the last two (3 per row, .penta).
 function renderGrades() {
-  const notes = modeNotes(+tonicSel.value, scaleSel.value, modeSel.selectedIndex);
-  gradeButtons.forEach((b, i) => { b.textContent = notes[i % 7]; });   // the eighth button repeats the tonic, for symmetry
+  const notes = modeNotes(+tonicSel.value, scaleSel.value, modeSel.selectedIndex), n = notes.length;
+  gradeButtons.forEach((b, i) => { b.textContent = notes[i % n]; b.hidden = i > n; });
+  gradeButtons[0].parentElement.classList.toggle('penta', n === 5);
 }
 function renderScaleRow() {
   renderTonics();
@@ -107,9 +130,11 @@ function renderScaleRow() {
   renderModes();
   renderGrades();
 }
-scaleSel.addEventListener('change', () => { modeSel.selectedIndex = 0; renderModes(); renderGrades(); resetQuestion(); });
-tonicSel.addEventListener('change', () => { renderGrades(); resetQuestion(); });
-modeSel.addEventListener('change', () => { renderGrades(); resetQuestion(); });
+// Any change of these settings stops the game, as Stop does (the question cleared; the score stays until the next Play).
+scaleSel.addEventListener('change', () => { modeSel.selectedIndex = 0; renderModes(); renderGrades(); stopGame(); });
+tonicSel.addEventListener('change', () => { renderGrades(); stopGame(); });
+modeSel.addEventListener('change', () => { renderGrades(); stopGame(); });
+notesSel.addEventListener('change', () => { renderHint(); stopGame(); renderSeqDots(); });
 window.addEventListener('storage', (e) => { if (e.key === NOTATION_KEY) { renderTonics(); renderGrades(); } });
 I18N.onChange(renderScaleRow);
 renderScaleRow();
@@ -124,6 +149,7 @@ function summarizeSettings() {
   for (const f of row?.querySelectorAll('.field') ?? []) {
     if (getComputedStyle(f).display === 'none') continue;   // Difficulty, outside Chords
     const sel = f.querySelector('select');
+    if (sel === notesSel) { parts.push(t('notesN', { n: +sel.value })); continue; }   // "3 notes", not a bare "3"
     if (sel) { parts.push(sel.selectedOptions[0]?.textContent.trim()); continue; }
     const label = f.querySelector('input:checked')?.closest('label');
     const shown = label && [...label.querySelectorAll('span')].find((s) => getComputedStyle(s).display !== 'none');
@@ -400,8 +426,11 @@ function micHear(f) {
   if (midi === judged || now - heardSince < MIC_HOLD_MS || midi < MIC_LOW || midi > MIC_HIGH) return;
   judged = midi;
   const pc = midi % 12;
-  const degree = [0, 1, 2, 3, 4, 5, 6].find((dg) => midiOf(dg) % 12 === pc);
-  if (degree === undefined) { missed = true; setLed('wrong'); return; }   // not in the scale: no button to light
+  const degree = Array.from({ length: scaleSize() }, (_, dg) => dg).find((dg) => midiOf(dg) % 12 === pc);
+  if (degree === undefined) {   // not in the scale: no button to light
+    if (seqMode()) guess(-1, true); else { missed = true; setLed('wrong'); }
+    return;
+  }
   flash(gradeButtons[degree], guess(degree, true));
 }
 
@@ -410,7 +439,7 @@ function micHear(f) {
 const GRADE_NOTE_S = NOTE_S * 1.3;
 const gradeNote = (midi, at) => playNote(midi, at, 0.4, GRADE_NOTE_S);
 const led = document.getElementById('led');
-let target = null;      // note to guess, in scale steps from the central tonic (-7..7), null: no question yet
+let target = null;      // note to guess, in scale steps from the central tonic (-7..7; pentatonic -5..5), null: no question yet
 let readyAt = 0;        // audio time from which answers count (the new note has started)
 // Answer time: from the first start of the question's second note (the note to guess, the interval's second note, the
 // maqam's last note; Replay does not restart it) to the right answer.
@@ -431,12 +460,11 @@ requestAnimationFrame(tickTimer);
 function setReady(at) { readyAt = at; if (askedAt === null) askedAt = at; }
 let missed = false;     // a wrong guess on this question
 // Notes are counted in scale steps from the central tonic (below E♭4, see tonicMidi). They span two octaves, from the
-// drone's note (an octave below it) to an octave above it.
-const SPAN = 7;   // steps on each side of the central tonic
-const degreeOf = (k) => ((k % 7) + 7) % 7;
+// drone's note (an octave below it) to an octave above it: an octave of steps (scaleSize) on each side.
+const degreeOf = (k) => { const n = scaleSize(); return ((k % n) + n) % n; };
 function midiOf(k) {
-  const steps = STEPS[scaleSel.value], mode = modeSel.selectedIndex;
-  return tonicMidi() + 12 * Math.floor(k / 7) + (steps[(mode + degreeOf(k)) % 7] - steps[mode] + 12) % 12;
+  const steps = STEPS[scaleSel.value], n = steps.length, start = modeStart(scaleSel.value, modeSel.selectedIndex);
+  return tonicMidi() + 12 * Math.floor(k / n) + (steps[(start + degreeOf(k)) % n] - steps[start] + 12) % 12;
 }
 let ledTimer = 0;
 const LIT_MS = 700;   // how long the green or red light stays before dimming off
@@ -457,14 +485,75 @@ function pick(weights) {
 //   up and down are even. At the ends of the range only the way back is left.
 // - interval: its weight is 1 / length in steps (a second 1, a third 1/2, … an octave 1/7). No unison.
 function newTarget() {
+  const span = scaleSize();   // steps on each side of the central tonic
   const from = target ?? 0;
   const away = 1 / (1 + Math.abs(from));
-  const dirs = [1, -1].filter((d) => Math.abs(from + d) <= SPAN);
+  const dirs = [1, -1].filter((d) => Math.abs(from + d) <= span);
   const dir = dirs[pick(dirs.map((d) => (d * from < 0 ? 1 : away)))];
-  const room = SPAN - dir * from;   // steps left in that direction
-  const lengths = Array.from({ length: Math.min(room, 7) }, (_, i) => i + 1);
+  const room = span - dir * from;   // steps left in that direction
+  const lengths = Array.from({ length: Math.min(room, span) }, (_, i) => i + 1);
   target = from + dir * lengths[pick(lengths.map((n) => 1 / n))];
   missed = false;
+}
+// Sequences (Notes > 1): each round plays that many notes, chained like single questions (newTarget from the previous
+// one); then the user answers them in order, with the buttons (each one sounds its note) or the microphone. Every
+// answer flashes blue and moves on to the next note (`target` = the note expected next); once all are answered, the
+// round is judged: right, green light and a new sequence; wrong, red light and the same sequence again.
+const seqMode = () => +notesSel.value > 1;
+let seq = [], seqPos = 0, seqWrong = false;   // the notes (scale steps), the next one to answer, a wrong answer so far
+let seqMarks = [];                            // per note: 'right' / 'wrong' once answered (the LED's disks)
+// The LED in a sequence (.seq): one disk per note, each lit as its note is answered; else one plain disk (its <i>
+// draws it on short screens). Shown so in Tonal grades with Notes > 1, even before a game.
+function renderSeqDots() {
+  const seqOn = exercise === 'grades' && +notesSel.value > 1, n = seqOn ? +notesSel.value : 1;
+  led.classList.toggle('seq', seqOn);
+  led.style.setProperty('--n', n);
+  if (led.children.length !== n) led.replaceChildren(...Array.from({ length: n }, () => document.createElement('i')));
+  [...led.children].forEach((d, i) => { if (seqOn && seqMarks[i]) d.dataset.state = seqMarks[i]; else delete d.dataset.state; });
+}
+const clearMarks = () => { seqMarks = []; renderSeqDots(); };
+const SEQ_STEP_S = 0.65, SEQ_NOTE_S = 1.2;    // from one note of a sequence to the next; how long each one rings
+const SEQ_AGAIN_S = 1;                        // after the last answer: pause before the next or the same sequence
+function newSequence() {
+  if (seq.length) target = seq[seq.length - 1];   // the new sequence goes on from the last one
+  seq = Array.from({ length: +notesSel.value }, () => { newTarget(); return target; });
+  restartSequence();
+  missed = false;
+}
+function restartSequence() { seqPos = 0; seqWrong = false; target = seq[0]; }
+// The sequence from `at` (with the tonic first if `tonic`); answers count from its last note.
+function playSequence(at, tonic = false) {
+  let from = at;
+  if (tonic) {
+    gradeNote(midiOf(0), at);
+    lightTonic(true);
+    from = at + (NOTE_S + GAP_S) / 2;
+    tonicTimer = setTimeout(() => lightTonic(false), (from - ctx.currentTime) * 1000);
+  }
+  scaleTimers.push(setTimeout(clearMarks, Math.max(0, at - ctx.currentTime) * 1000));   // the last round's marks stay until then
+  seq.forEach((k, i) => playNote(midiOf(k), from + i * SEQ_STEP_S, 0.4, SEQ_NOTE_S));
+  setReady(from + (seq.length - 1) * SEQ_STEP_S);
+}
+// One answer of a sequence (`degree` -1: a sung note outside the scale). Returns the button's flash state.
+function seqAnswer(degree, k, at, fromMic) {
+  if (!fromMic) gradeNote(midiOf(k), at);   // the pressed note sounds (not a sung one: you just sang it)
+  const right = degree === degreeOf(seq[seqPos]);
+  if (!right) seqWrong = true;
+  seqMarks[seqPos] = right ? 'right' : 'wrong';
+  renderSeqDots();
+  freezeTune();
+  if (++seqPos < seq.length) { target = seq[seqPos]; return 'given'; }
+  const again = at + SEQ_AGAIN_S;
+  if (seqWrong) {
+    missed = true;
+    setLed('wrong');
+    restartSequence();
+  } else {
+    scoreRight(missed);
+    newSequence();
+  }
+  playSequence(again);
+  return 'given';
 }
 // The tonic, then the note to guess.
 // With `scale`, the mode's scale first, upwards from the tonic to its octave (Play), then a pause.
@@ -476,16 +565,19 @@ function ask(scale = false) {
   silence();
   const at = ctx.currentTime + 0.05;
   if (scale) {
-    for (let k = 0; k <= 7; k++) {
+    for (let k = 0, n = scaleSize(); k <= n; k++) {
       const t = at + k * SCALE_STEP_S, b = gradeButtons[k];
       playNote(midiOf(k), t, 0.4, GRADE_NOTE_S * 0.7);   // the scale decays 30 % faster than the other notes
       scaleTimers.push(setTimeout(() => b.classList.add('sounding'), (t - ctx.currentTime) * 1000));
       scaleTimers.push(setTimeout(() => b.classList.remove('sounding'), (t + SCALE_STEP_S - ctx.currentTime) * 1000));
     }
-    setReady(at + 7 * SCALE_STEP_S + SCALE_PAUSE_S);
+    const after = at + scaleSize() * SCALE_STEP_S + SCALE_PAUSE_S;
+    if (seqMode()) { playSequence(after); return; }
+    setReady(after);
     gradeNote(midiOf(target), readyAt);
     return;
   }
+  if (seqMode()) { playSequence(at, true); return; }
   setReady(at + (NOTE_S + GAP_S) / 2);   // the note to guess ~1 s after the tonic, while it still rings
   gradeNote(midiOf(0), at);
   lightTonic(true);
@@ -497,7 +589,8 @@ function play(scale = false) {
   if (exercise === 'intervals2') return playChord();
   if (exercise === 'intervals') return playInterval();
   if (exercise === 'maqam') return playMaqam();
-  if (target === null) newTarget();
+  if (target === null) { if (seqMode()) newSequence(); else newTarget(); }
+  else if (seqMode()) restartSequence();   // heard again: answer it from its first note
   setLed(null);
   ask(scale);
 }
@@ -511,9 +604,10 @@ function guess(degree, fromMic = false) {
   // The pressed degree sounds in the octave nearest to the note to guess (the central one with no question), even
   // just outside the exercise's two octaves.
   const near = target ?? 0;
-  const k = [-14, -7, 0, 7, 14].map((o) => o + degree)
+  const k = [-2, -1, 0, 1, 2].map((o) => o * scaleSize() + degree)
     .reduce((a, b) => (Math.abs(b - near) < Math.abs(a - near) ? b : a));
   if (target === null) { gradeNote(midiOf(k), at); return; }   // no question: the buttons just sound their note
+  if (seqMode()) return seqAnswer(degree, k, at, fromMic);
   if (degree !== degreeOf(target)) {
     missed = true;
     setLed('wrong');
@@ -626,6 +720,11 @@ const CHORDS = [
   [0, 4, 6, 11],          // Δ♭5 = maj7♭5
   [0, 3, 6, 9],           // dim7
   [0, 4, 10, 15, 20],     // alt = 7alt (♯9, ♭13)
+  [0, 4, 8, 11],          // Δ♯5 = maj7♯5, the III of harmonic minor (Tetrachords only)
+  [0, 3, 6],              // dim (triads: Triads only)
+  [0, 3, 7],              // m
+  [0, 4, 7],              // M
+  [0, 4, 8],              // aug
 ];
 const ARP_S = 0.3;   // Arpeggio: from one note to the next
 const CHORD_NOTE_S = NOTE_S * 2;   // chord notes ring twice as long as the other exercises' notes
@@ -633,26 +732,62 @@ const BASS_LOW = 36, VOICE_LOW = 48, VOICE_HIGH = 71, TOP_HIGH = 83;   // C2 (ba
 // chord: { pc (root, 0 = C), index (in CHORDS), inv (inversion), oct (octave choice), missed }, null: no question yet
 let chord = null;
 // Difficulty: the chords a question can use, and the layout of their buttons: rows of groups of CHORDS indices.
-// Simple is one row, Medium adds a second row with its chords, Hard has them all by family.
-const CHORD_LABELS = ['m7', 'm9', 'm11', 'm7♭\uFE0E5', '7', '9', '♯\uFE0E11', '♭\uFE0E9', '♭\uFE0E13', '7sus4', 'Δ', 'mΔ', 'Δ♭\uFE0E5', 'dim7', 'alt'];
+// Simple is one row, Medium adds a second row with its chords, Hard has them all by family. Tetrachords: the seventh
+// chords of the major scale (Δ, m7, 7, m7♭5) and of the harmonic minor (mΔ, m7♭5, Δ♯5, m7, 7, Δ, dim7).
+const CHORD_LABELS = ['m7', 'm9', 'm11', 'm7♭\uFE0E5', '7', '9', '♯\uFE0E11', '♭\uFE0E9', '♭\uFE0E13', '7sus4', 'Δ', 'mΔ', 'Δ♭\uFE0E5', 'dim7', 'alt', 'Δ♯\uFE0E5', 'dim', 'm', 'M', 'aug'];
 const SIMPLE_ROW = [[0, 3], [4], [10]];                // m7 m7♭5 | 7 | Δ
 const LAYOUTS = {
   simple: [SIMPLE_ROW],
   medium: [SIMPLE_ROW, [[13, 6], [5, 14]]],           // + dim7 ♯11 | 9 alt
   hard: [[[0, 1, 2, 3]], [[4, 5, 6, 7, 8, 9]], [[10, 11, 12], [13, 14]]],
+  triads: [[[16, 17], [18, 19]]],                    // dim m | M aug: the triads of major and harmonic minor
+  tetrachords: [[[13, 3], [0, 11]], [[4, 10], [15]]],   // dim7 m7♭5 | m7 mΔ, then 7 Δ | Δ♯5
+  ext1: [[[0, 11], [4, 10]]],                         // m7 mΔ | 7 Δ, each with one extension (EXTENSIONS)
+  ext2: [[[0, 11], [4, 10]]],                         // the same, with two
 };
+// Extensions (1) and (2): one or two extension notes on the chord, in semitones above the root, with their button labels.
+// The answer takes two steps: the chord, then the extensions (in any order).
+const EXTENSIONS = [[14, '9'], [13, '♭\uFE0E9'], [17, '11'], [18, '♯\uFE0E11'], [21, '13'], [20, '♭\uFE0E13']];
+// Only the common extended chords of the major and harmonic minor scales (their usual tensions, by CHORDS index):
+// major: IΔ 9 13, ii m7 9 11, iii m7 11, IVΔ 9 ♯11 13, V7 9 13, vi m7 9 11; harmonic minor: i mΔ 9 11, iv m7 9 13,
+// V7 ♭9 ♭13, VIΔ ♯11 13.
+const CHORD_EXTS = { 0: [14, 17, 21], 11: [14, 17], 4: [14, 13, 21, 20], 10: [14, 18, 21] };   // m7, mΔ, 7, Δ
+// Extensions (2): the common pairs, from the same chords of the same scales (ii m7 9 11 13, vi m7 9 11, iv m7 9 13;
+// i mΔ 9 11; V7 9 13 in major, ♭9 ♭13 in harmonic minor; IΔ 9 13, IVΔ 9 ♯11 13, VIΔ ♯11 13).
+const CHORD_EXTS2 = {
+  0: [[14, 17], [14, 21], [17, 21]],    // m7: m11, m13, m7 11 13
+  11: [[14, 17]],                       // mΔ: mΔ9 11
+  4: [[14, 21], [13, 20]],              // 7: 13 (9), 7♭9♭13
+  10: [[14, 21], [14, 18], [18, 21]],   // Δ: Δ13 (9), Δ9♯11, Δ13♯11
+};
+const extCount = () => ({ ext1: 1, ext2: 2 })[difficultySel.value] ?? 0;
+const withExt = () => extCount() > 0;
 const difficultySel = document.getElementById('difficulty');
 const chordPool = () => LAYOUTS[difficultySel.value].flat(2);
+// Root (#rootBtn, toggle left of Play, Chords only; on by default, saved as `bass`): the root in the bass octave under
+// the chord, or not. A change counts from the next time a chord is played.
+const bassBtn = document.getElementById('rootBtn');
+let bassOn = true;
+const noBass = () => !bassOn;
+const renderBass = () => bassBtn.setAttribute('aria-pressed', String(bassOn));
+bassBtn.addEventListener('click', () => { bassOn = !bassOn; renderBass(); savePrefs(); });
 function newChord() {
   const pool = chordPool(), index = pool[randomInt(pool.length)];
   chord = { pc: randomInt(12), index, inv: randomInt(CHORDS[index].length), oct: Math.random(), missed: false };
+  if (withExt()) {
+    const choices = extCount() === 2 ? CHORD_EXTS2[index] : CHORD_EXTS[index].map((n) => [n]);
+    chord.exts = choices[randomInt(choices.length)];
+  }
+  clearPick();
 }
 // The notes (MIDI) of chord `index` on the question's root, in its inversion: the bass, then the chord's notes from
 // its inv-th note, each the nearest above the previous one. Of the octaves where they fit (see below), the question's
 // `oct` (0..1) picks one; if none does, the notes too high are folded down.
-function voicing(index) {
-  const tones = CHORDS[index].map((n) => (chord.pc + n) % 12);
-  const k = chord.inv % tones.length;
+// Extensions (1) and (2): the extensions `exts` (the question's by default) come after the chord's notes; the inversion
+// is always one of the chord's own notes, never an extension.
+function voicing(index, exts = chord.exts) {
+  const tones = [...CHORDS[index], ...(withExt() && exts ? exts : [])].map((n) => (chord.pc + n) % 12);
+  const k = chord.inv % CHORDS[index].length;
   const order = [...tones.slice(k), ...tones.slice(0, k)];
   const rel = [order[0]];
   for (const pc of order.slice(1)) { const prev = rel[rel.length - 1]; rel.push(prev + ((pc - prev % 12 + 12) % 12 || 12)); }
@@ -661,7 +796,8 @@ function voicing(index) {
   const fits = (base) => base + rel[rel.length - 1] <= TOP_HIGH && (rel.length < 2 || base + rel[rel.length - 2] <= VOICE_HIGH);
   const starts = [];
   for (let base = VOICE_LOW; fits(base); base += 12) starts.push(base);
-  if (starts.length) return [BASS_LOW + chord.pc, ...rel.map((n) => starts[Math.floor(chord.oct * starts.length)] + n)];
+  const bass = noBass() ? [] : [BASS_LOW + chord.pc];
+  if (starts.length) return [...bass, ...rel.map((n) => starts[Math.floor(chord.oct * starts.length)] + n)];
   // Too wide: the lowest note in octave 3; the top note stays if it is within TOP_HIGH, and the other notes above
   // VOICE_HIGH go an octave down. They land in the octave under VOICE_HIGH, still above the lowest note (which is under
   // it by more than an octave), so the inversion stays the same, in an open voicing.
@@ -672,16 +808,17 @@ function voicing(index) {
     while (m > VOICE_HIGH) m -= 12;
     return m;
   });
-  return [BASS_LOW + chord.pc, ...up.sort((x, y) => x - y)];
+  return [...bass, ...up.sort((x, y) => x - y)];
 }
 // Chord `index` from time `at`, as voiced above. Returns when its last note starts. Together, the notes are softer,
 // so that the chord is about as loud as one note of the arpeggio.
-function playChordAt(index, at, notes = voicing(index)) {
+function playChordAt(index, at, notes = voicing(index)) {   // `notes`: e.g. other extensions (pickAnswer)
   const level = harmonic ? Math.min(0.4, 0.9 / notes.length) : 0.4;
   if (harmonic) { notes.forEach((n) => playNote(n, at, level, CHORD_NOTE_S)); return at; }
-  // Arpeggio: the bass sounds with the first note above it and rings twice as long, under the whole arpeggio.
-  const [bass, ...upper] = notes;
-  playNote(bass, at, level, CHORD_NOTE_S * 2);
+  // Arpeggio: the bass sounds with the first note above it and rings twice as long, under the whole arpeggio (no bass:
+  // all the notes one after the other).
+  const [bass, ...upper] = noBass() ? [null, ...notes] : notes;
+  if (bass !== null) playNote(bass, at, level, CHORD_NOTE_S * 2);
   upper.forEach((n, i) => playNote(n, at + i * ARP_S, level, CHORD_NOTE_S));
   return at + (upper.length - 1) * ARP_S;
 }
@@ -710,14 +847,90 @@ function guessChord(index) {
   askChord(at + NEXT_AFTER_S);
   return 'right';
 }
-// The answer buttons of the level, each with its chord (data-chord, index in CHORDS).
+// Extensions (1) and (2): the buttons are toggles, one chord (radio in its row) and as many extensions as asked (a
+// further one replaces the oldest; radio with one). They stay pressed until the answer is complete, then it is judged
+// as a whole: right, green and the next chord; wrong, red (missed), the chord answered sounds on the same root to
+// compare, and the toggles are released. Presses with no question, or while it is still starting, do not count.
+let chosen = { chord: null, exts: [] };
+function renderPick() {
+  for (const b of chordAnswers.querySelectorAll('.btn')) {
+    const on = b.dataset.ext != null ? chosen.exts.includes(+b.dataset.ext) : chosen.chord === +b.dataset.chord;
+    if (withExt()) b.setAttribute('aria-pressed', String(on)); else b.removeAttribute('aria-pressed');
+  }
+}
+function clearPick() { chosen = { chord: null, exts: [] }; renderPick(); }
+function pickAnswer(b) {
+  audio();
+  if (!chord || ctx.currentTime < readyAt) { flash(b); return; }
+  if (b.dataset.ext != null) {
+    const n = +b.dataset.ext;
+    if (chosen.exts.includes(n)) chosen.exts = chosen.exts.filter((x) => x !== n);   // pressed again: released
+    else { chosen.exts.push(n); if (chosen.exts.length > extCount()) chosen.exts.shift(); }
+  } else {
+    const i = +b.dataset.chord;
+    chosen.chord = chosen.chord === i ? null : i;
+  }
+  renderPick();
+  if (chosen.chord === null || chosen.exts.length < extCount()) return;
+  silence();
+  const at = ctx.currentTime + 0.02;
+  const right = chosen.chord === chord.index && chosen.exts.length === chord.exts.length && chosen.exts.every((x) => chord.exts.includes(x));
+  // All the toggled buttons light up together, green or red, released, and fade out together.
+  const toggled = [...chordAnswers.querySelectorAll('.btn[aria-pressed="true"]')];
+  const lightUp = (state) => { clearPick(); toggled.forEach((tb) => flash(tb, state)); };
+  if (!right) {
+    chord.missed = true;
+    setLed('wrong');
+    playChordAt(chosen.chord, at, voicing(chosen.chord, chosen.exts));   // the answer, on the same root and inversion
+    lightUp('wrong');
+    return;
+  }
+  lightUp('right');
+  scoreRight(chord.missed);
+  newChord();
+  askChord(at + NEXT_AFTER_S);
+}
+// The answer buttons of the level, each with its chord (data-chord, index in CHORDS); the Extension levels add a row of extensions
+// (data-ext, semitones).
 const chordAnswers = document.getElementById('chordAnswers');
 function onChordButton(b) {
+  if (withExt()) { pickAnswer(b); return; }
   const i = +b.dataset.chord;
   if (!chord) { previewChord(i); flash(b); }
   else flash(b, guessChord(i));
 }
+// Give up (flag left of Replay, Chords only): the question counts as asked, not right; the buttons of its answer (the
+// chord, and its extensions) light up for SOLUTION_MS, answers not counting meanwhile, then the next chord plays.
+const giveUpBtn = document.getElementById('giveUp');
+const SOLUTION_MS = 2000;
+let solutionTimer = 0;
+const clearSolution = () => {
+  clearTimeout(solutionTimer);
+  solutionTimer = 0;
+  for (const b of chordAnswers.querySelectorAll('.solution')) b.classList.remove('solution');
+};
+giveUpBtn.addEventListener('click', () => {
+  if (exercise !== 'intervals2' || !chord || solutionTimer) return;
+  audio();
+  scores[exercise][1]++;
+  showScore();
+  askedAt = null;
+  timerFrozen = null;
+  setLed(null);
+  clearPick();
+  readyAt = Infinity;   // no answer counts until the next chord
+  for (const b of chordAnswers.querySelectorAll('.btn'))
+    if (b.dataset.ext != null ? chord.exts?.includes(+b.dataset.ext) : +b.dataset.chord === chord.index) b.classList.add('solution');
+  solutionTimer = setTimeout(() => {
+    clearSolution();
+    newChord();
+    silence();
+    askChord(ctx.currentTime + 0.05);
+  }, SOLUTION_MS);
+});
 function applyDifficulty() {
+  renderBass();
+  renderHint();   // the Extension levels have their own
   chordAnswers.dataset.level = difficultySel.value;   // Hard keeps its groups fused (see style.css)
   chordAnswers.replaceChildren(...LAYOUTS[difficultySel.value].map((groups) => {
     const row = document.createElement('div');
@@ -739,6 +952,20 @@ function applyDifficulty() {
     }
     return row;
   }));
+  if (!withExt()) return;
+  const row = document.createElement('div');
+  row.className = 'row exts';
+  for (const [n, label] of EXTENSIONS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn';
+    b.dataset.ext = n;
+    b.textContent = label;
+    b.addEventListener('click', () => pickAnswer(b));
+    row.append(b);
+  }
+  chordAnswers.append(row);
+  renderPick();
 }
 difficultySel.addEventListener('change', () => { if (exercise === 'intervals2') resetQuestion(); applyDifficulty(); });   // the current chord may be out of the new set
 applyDifficulty();
@@ -837,58 +1064,73 @@ rootSel.addEventListener('change', resetQuestion);
 function resetQuestion() {
   maqam = null;
   chord = null;
+  clearPick();
+  clearSolution();
   pair = null;
   silence();
   target = null;
+  seq = [];
+  clearMarks();
   readyAt = 0;
   askedAt = null;
   timerFrozen = null;
   setLed(null);
-  syncPlay();   // Play, not trash, once the question is gone
+  syncPlay();   // Play, not Stop, once the question is gone
 }
-// Play starts a question, the shown tab's score from 0 / 0. While a question is on, it is a red trash button (pressed)
-// that clears the score and the question, and turns back into Play. Replay repeats the current question.
+// Play starts a question, the shown tab's score from 0 / 0. While a question is on, it is a red Stop button (pressed)
+// that ends the game (the question cleared, the score kept until the next Play) and turns back into Play. Replay
+// repeats the current question.
 const playBtn = document.querySelector('.transport > .play');
 const questionOn = () => (exercise === 'grades' ? target !== null : exercise === 'intervals' ? !!pair : exercise === 'intervals2' ? !!chord : !!maqam);
 function syncPlay() {
   const on = questionOn();
   playBtn.setAttribute('aria-pressed', String(on));
-  playBtn.dataset.i18nAttr = on ? 'aria-label:resetScore title:resetScore' : 'aria-label:play';
-  playBtn.setAttribute('aria-label', t(on ? 'resetScore' : 'play'));
-  if (on) playBtn.title = t('resetScore'); else playBtn.removeAttribute('title');
+  playBtn.dataset.i18nAttr = on ? 'aria-label:stop title:stop' : 'aria-label:play';
+  playBtn.setAttribute('aria-label', t(on ? 'stop' : 'play'));
+  if (on) playBtn.title = t('stop'); else playBtn.removeAttribute('title');
 }
+// The shown tab's game stopped: no question; its score stays shown until the next Play (Stop, or a changed setting).
+function stopGame() {
+  resetQuestion();
+  syncPlay();
+}
+// Play: a new game, the shown tab's score and timer from 0. Stop: the game ends, the score stays.
 playBtn.addEventListener('click', () => {
   const on = questionOn();
-  scores[exercise] = [0, 0];
-  times[exercise] = [0, 0];
-  showScore();
-  resetQuestion();
-  if (!on) play(true);   // Tonal grades: the scale first
+  stopGame();
+  if (!on) {
+    scores[exercise] = [0, 0];
+    times[exercise] = [0, 0];
+    showScore();
+    play(true);   // Tonal grades: the scale first
+  }
   syncPlay();
 });
 // Replay: the question again; in Tonal grades only the note to guess, without the tonic.
+// A sequence: all its notes, to answer again from the first.
 function replayNote() {
   audio();
   silence();
   setLed(null);
+  if (seqMode()) { restartSequence(); playSequence(ctx.currentTime + 0.05); return; }
   setReady(ctx.currentTime + 0.05);
   gradeNote(midiOf(target), readyAt);
 }
 document.getElementById('replay').addEventListener('click', () => { if (exercise === 'grades' && target !== null) replayNote(); else play(); syncPlay(); });
-gradeButtons.forEach((b, i) => b.addEventListener('click', () => flash(b, guess(i % 7))));
+gradeButtons.forEach((b, i) => b.addEventListener('click', () => flash(b, guess(i % scaleSize()))));
 
 // ---------- Preferences ----------
 // The settings of every tab and the last tab shown, kept in localStorage ('ear:v1') and restored on load: Tonal
-// grades tonic, base scale and mode; Intervals and Chords play style; Chords difficulty; Maqam root, speed and system.
+// grades tonic, base scale, mode and notes; Intervals and Chords play style; Chords difficulty and bass; Maqam root, speed and system.
 // Not the scores, nor the microphone or the drone.
 const PREFS_KEY = 'ear:v1';
 const maqamSelects = { root: rootSel, speed: maqamSpeedSel, system: maqamSystemSel };
 function savePrefs() {
   const prefs = {
     tab: tabs.find((tb) => tb.getAttribute('aria-selected') === 'true')?.id,
-    tonic: tonicSel.value, scale: scaleSel.value, mode: modeSel.selectedIndex,
+    tonic: tonicSel.value, scale: scaleSel.value, mode: modeSel.selectedIndex, notes: notesSel.value,
     harmonic: { ...harmonicOf },
-    difficulty: difficultySel.value,
+    difficulty: difficultySel.value, bass: bassOn,
     ...Object.fromEntries(Object.entries(maqamSelects).map(([k, sel]) => [k, sel.value])),
   };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
@@ -904,9 +1146,11 @@ function loadPrefs() {
   renderModes();
   if (Number.isInteger(p.mode) && p.mode >= 0 && p.mode < modeSel.options.length) modeSel.selectedIndex = p.mode;
   renderGrades();
+  pick(notesSel, p.notes);
   if (p.harmonic && typeof p.harmonic === 'object')
     for (const k of Object.keys(harmonicOf)) if (typeof p.harmonic[k] === 'boolean') harmonicOf[k] = p.harmonic[k];
   pick(difficultySel, p.difficulty);
+  if (typeof p.bass === 'boolean') bassOn = p.bass;
   applyDifficulty();
   for (const [k, sel] of Object.entries(maqamSelects)) pick(sel, p[k]);
   buildMaqamButtons();

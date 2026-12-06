@@ -1,0 +1,2 @@
+/* Patterns: only what differs from ../metronome/style.css, loaded before this file. Same colours as the other exercises. */
+:root[data-theme="light"] { --bg: #eee5ee; --field-border: #d3c2d3; --btn-hover: #f6eef6; }

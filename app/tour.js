@@ -129,6 +129,7 @@
       choices.hidden = false;
       appBtn.textContent = t('tourWholeApp');
       tabBtn.textContent = t('tourThisTab', { app: t(app) });
+      tabBtn.hidden = !TOURS[app];   // an app without a tour yet
       count.textContent = '';
       skipBtn.hidden = false;
       skipBtn.textContent = t('tourCancel');

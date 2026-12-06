@@ -90,7 +90,7 @@ body {
 }
 .slot[data-app="drone"] { --c: var(--drone); }
 .slot[data-app="player"] { --c: var(--player); }
-.slot[data-app="rhythm"], .slot[data-app="ear"] { --c: var(--rhythm); }
+.slot:is([data-app="rhythm"], [data-app="ear"], [data-app="patterns"]) { --c: var(--rhythm); }
 .slot[hidden] { display: none; }   /* a hidden app and its twin share one place in the bar */
 .slot { border-color: color-mix(in srgb, var(--c) 35%, var(--line)); }   /* thin border... */
 .slot.active { background: var(--tab-active); border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }   /* ...2px when selected (inset shadow: no layout shift) */
@@ -99,7 +99,7 @@ body {
 :root[data-theme="light"] .slot[data-app="metronome"] { --tint: #e2eaf5; }
 :root[data-theme="light"] .slot[data-app="drone"] { --tint: #e9e3d8; }
 :root[data-theme="light"] .slot[data-app="player"] { --tint: #e3ebe8; }
-:root[data-theme="light"] .slot[data-app="rhythm"], :root[data-theme="light"] .slot[data-app="ear"] { --tint: #eee5ee; }
+:root[data-theme="light"] .slot:is([data-app="rhythm"], [data-app="ear"], [data-app="patterns"]) { --tint: #eee5ee; }
 .slot.active::after {
   content: "";
   position: absolute;
@@ -239,10 +239,11 @@ body {
 .twin { --tc: var(--rhythm); background: color-mix(in srgb, var(--tc) 18%, var(--muted) 12%); }   /* the target app's colour, greyed (gray-pink, gray-blue, gray-amber) */
 .twin[data-twin="metronome"] { --tc: var(--metronome); }
 .twin[data-twin="drone"] { --tc: var(--drone); }
+.twin[data-twin="player"] { --tc: var(--player); }
 .twin:hover { background: color-mix(in srgb, var(--tc) 30%, var(--muted) 15%); }
 .twin svg { width: 20px; height: 20px; }   /* switches to the twin app (metronome -> rhythm practice): large displays only */
 .slot.muted .vol .waves { display: none; }
-.slot:is([data-app="ear"], [data-app="rhythm"]) :is(.vol, .play) { display: none; }   /* the exercise twins (ear training, rhythm practice): no volume or play button */
+.slot:is([data-app="ear"], [data-app="rhythm"], [data-app="patterns"]) :is(.vol, .play) { display: none; }   /* the exercise twins (ear training, rhythm practice, patterns): no volume or play button */
 
 .volpop {
   position: fixed; z-index: 10;
@@ -420,7 +421,7 @@ body {
 .tour-bubble[data-arrow="none"]::before { display: none; }
 .tour-text { margin: 0 0 12px; }
 .tour-choices { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
-.tour-choices[hidden], .tour-next[hidden] { display: none; }
+.tour-choices[hidden], .tour-choices [hidden], .tour-next[hidden] { display: none; }
 .tour-choices .dlg-btn { padding: 0 14px; }
 .tour-foot { display: flex; align-items: center; gap: 10px; }
 .tour-skip { padding: 4px 2px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .9rem; text-decoration: underline; cursor: pointer; }
