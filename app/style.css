@@ -227,15 +227,20 @@ body {
 .lang-pick:has(select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 
 /* ---------- Per-app volume button + popover ---------- */
-.vol {
+.vol, .twin {
   position: relative; z-index: 1; flex: 0 0 auto;
   width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%;
   background: var(--hover); color: var(--muted); cursor: pointer;   /* disk background */
   display: grid; place-items: center;
 }
-.vol:hover, .vol[aria-expanded="true"] { color: var(--text); background: var(--press); }
-.vol:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.vol:hover, .vol[aria-expanded="true"], .twin:hover { color: var(--text); background: var(--press); }
+.vol:focus-visible, .twin:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
 .vol svg { width: 20px; height: 20px; }
+.twin { --tc: var(--rhythm); background: color-mix(in srgb, var(--tc) 18%, var(--muted) 12%); }   /* the target app's colour, greyed (gray-pink, gray-blue, gray-amber) */
+.twin[data-twin="metronome"] { --tc: var(--metronome); }
+.twin[data-twin="drone"] { --tc: var(--drone); }
+.twin:hover { background: color-mix(in srgb, var(--tc) 30%, var(--muted) 15%); }
+.twin svg { width: 20px; height: 20px; }   /* switches to the twin app (metronome -> rhythm practice): large displays only */
 .slot.muted .vol .waves { display: none; }
 .slot:is([data-app="ear"], [data-app="rhythm"]) :is(.vol, .play) { display: none; }   /* the exercise twins (ear training, rhythm practice): no volume or play button */
 
@@ -264,6 +269,7 @@ body {
   .slot.playing .name .ico { color: var(--c); }
   .led { display: none; }
   .info:not(.warn) { display: none; }
+  .twin { display: none; }
   .vol { width: 28px; height: 28px; }
   .vol svg { width: 18px; height: 18px; }
   .play { width: 36px; height: 36px; }
@@ -384,3 +390,43 @@ body {
 #shareCopy.done { color: var(--ok); border-color: var(--ok); }
 #shareNative { border: 0; background: var(--native-bg); color: var(--native-fg); }
 #shareNative[hidden] { display: none; }
+
+/* ---------- Guided tour (tour.js) ----------
+   The dialog covers the window and is transparent; the dimming is the huge shadow of .tour-hole, a box around the
+   target. tour.js positions the hole and the bubble;
+   data-arrow (up / down / none) and --ax (its x in the bubble) place the bubble's arrow. */
+.tour {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden;
+}
+.tour::backdrop { background: transparent; }
+.tour-hole {
+  position: fixed; border-radius: 10px; pointer-events: none;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / .6), 0 0 0 2px var(--focus) inset;
+  transition: left .25s, top .25s, width .25s, height .25s;
+}
+.tour-bubble {
+  position: fixed; width: min(320px, calc(100vw - 16px));
+  padding: 14px 16px 12px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--tab-active); color: var(--text); box-shadow: 0 12px 36px var(--shadow);
+  font: .95rem/1.45 system-ui, sans-serif;
+}
+.tour-bubble::before {   /* the arrow: a square turned by 45°, half hidden under the bubble */
+  content: ""; position: absolute; left: calc(var(--ax, 50%) - 7px); width: 14px; height: 14px;
+  background: var(--tab-active); border: 1px solid var(--line); transform: rotate(45deg);
+}
+.tour-bubble[data-arrow="up"]::before { top: -8px; border-right: 0; border-bottom: 0; }
+.tour-bubble[data-arrow="down"]::before { bottom: -8px; border-left: 0; border-top: 0; }
+.tour-bubble[data-arrow="none"]::before { display: none; }
+.tour-text { margin: 0 0 12px; }
+.tour-choices { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
+.tour-choices[hidden], .tour-next[hidden] { display: none; }
+.tour-choices .dlg-btn { padding: 0 14px; }
+.tour-foot { display: flex; align-items: center; gap: 10px; }
+.tour-skip { padding: 4px 2px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .9rem; text-decoration: underline; cursor: pointer; }
+.tour-skip[hidden] { display: none; }
+.tour-skip:hover { color: var(--text); }
+.tour-skip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+.tour-count { flex: 1; text-align: center; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tour-next { padding: 0 18px; min-height: 36px; background: var(--focus); border-color: var(--focus); color: var(--native-fg); }
+@media (prefers-reduced-motion: reduce) { .tour-hole { transition: none; } }

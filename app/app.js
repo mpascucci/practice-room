@@ -44,6 +44,7 @@ for (const app of APPS) {
     lastTwinClick = TWINS[app] && !twice ? { app, at: now } : { app: null, at: 0 };
     select(twice ? TWINS[app] : app, twice);
   });
+  s.querySelector('.twin')?.addEventListener('click', (e) => select(e.currentTarget.dataset.twin, true));
   s.querySelector('.play').addEventListener('click', () => {
     pane(app).contentWindow.postMessage({ type: 'cmd', action: 'toggle' }, '*');
   });
@@ -300,7 +301,7 @@ creditsDialog.addEventListener('click', (e) => { if (e.target === creditsDialog)
 // localStorage; while the file's top heading differs, the dialog shows the releases above the one dismissed. On a
 // first visit nothing is shown, the newest heading is just recorded. To announce a release: add a "## " section at
 // the top of CHANGELOG.md and of each translation (and bump VERSION in sw.js, as for every release). A missing
-// translation falls back to English.
+// translation falls back to English. Not shown at the load that shows the guided tour's intro (tour.js).
 const CHANGELOG_KEY = 'home:changelogSeen';
 const changelogDialog = document.getElementById('changelogDialog');
 const changelogDismiss = document.getElementById('changelogDismiss');
@@ -311,6 +312,7 @@ async function showChangelog() {
     try { const res = await fetch(file); if (res.ok) { md = await res.text(); break; } } catch {}
   }
   if (md === null) return;
+  if (window.tourFirstRun && !new URLSearchParams(location.search).has('changelog')) return;   // the tour's intro replaces it at this load
   // Split into releases: [heading, text] in file order (newest first); text before the first heading is ignored.
   const releases = [];
   for (const part of md.split(/^## /m).slice(1)) {
