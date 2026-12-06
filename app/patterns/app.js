@@ -6,7 +6,7 @@
 // that many scale steps away (semitones in the chromatic), the generator repeated from the last note while within
 // Octaves of the start note (that many octaves excluded: 2 from C4, up to B5). Play plays it.
 const tabs = [...document.querySelectorAll('[role="tab"]')];
-let exercise = 'giacomo';   // the shown tab
+let exercise = 'giacomo';   // the shown tab: 'giacomo' (Generator) or 'dynamics' (Dynamics: the microphone level)
 function showTab(tab) {
   if (tab.getAttribute('aria-selected') !== 'true') stopPlaying();
   for (const other of tabs) {
@@ -14,7 +14,10 @@ function showTab(tab) {
     other.tabIndex = other === tab ? 0 : -1;
     document.getElementById(other.getAttribute('aria-controls')).classList.toggle('off', other !== tab);
   }
-  for (const id of ['scaleRow', 'genRow', 'tempoRow', 'dirBtn']) document.getElementById(id).hidden = tab.id !== 'tab-giacomo';
+  for (const id of ['scaleRow', 'genRow', 'tempoRow', 'dirBtn', 'patternNotes']) document.getElementById(id).hidden = tab.id !== 'tab-giacomo';
+  for (const id of ['dynMeter', 'mic', 'calibBtn']) document.getElementById(id).hidden = tab.id !== 'tab-dynamics';
+  for (const el of document.querySelectorAll('.transport .play')) el.hidden = tab.id === 'tab-dynamics';   // Play, Replay: nothing to play there
+  if (tab.id !== 'tab-dynamics') setMic(false);
   exercise = tab.id.slice(4);
   openSettings(false);
   summarizeSettings();
@@ -212,6 +215,153 @@ function playSequence(seq, order, done) {
   });
 }
 
+// ---------- Dynamics: the microphone level ----------
+// A vertical LED bar (DYN_SEGMENTS segments, dyn.min..dyn.max of the microphone's RMS level, dBFS) with the dynamic
+// markings as its scale, each at its level (dyn.marks: by default DYNAMICS, only approximate, the microphone and its
+// distance being unknown; after a calibration, pp and ff as measured and the others evenly between; pp and ff at
+// DYN_EDGE from the bar's ends). The level rises at once and falls back by DYN_FALL_DB per second; the peak is
+// held for DYN_HOLD_MS, then falls the same way. The microphone: its button (#mic, Dynamics only), opened raw (no echo
+// cancellation, noise suppression or gain control, as in the ear training); off when leaving the tab or the page.
+const DYN_SEGMENTS = 30, DYN_FALL_DB = 24, DYN_HOLD_MS = 1200, DYN_EDGE = 0.05;   // pp and ff at 5 % and 95 % of the bar
+const MARKS = ['pp', 'p', 'mp', 'mf', 'f', 'ff'];
+const DYN_DEFAULT = { pp: -60, ff: -20 };   // the markings 8 dB apart
+let dyn = null;   // { pp, ff, min, max, marks: [dB per marking] }
+const dynFrac = (db) => Math.min(1, Math.max(0, (db - dyn.min) / (dyn.max - dyn.min)));
+const dynLeds = document.getElementById('dynLeds'), micBtn = document.getElementById('mic'), dynMsg = document.getElementById('dynMsg');
+const leds = Array.from({ length: DYN_SEGMENTS }, (_, i) => {
+  const led = document.createElement('i');
+  led.style.setProperty('--f', (i + 0.5) / DYN_SEGMENTS);
+  return led;
+});
+dynLeds.append(...leds);
+const dynScale = document.getElementById('dynScale');
+// The scale from pp and ff (dB): the markings evenly between, pp at DYN_EDGE of the bar's height and ff at 1 - DYN_EDGE.
+function setDynamics(pp, ff) {
+  const step = (ff - pp) / (MARKS.length - 1), edge = DYN_EDGE * (ff - pp) / (1 - 2 * DYN_EDGE);
+  dyn = { pp, ff, min: pp - edge, max: ff + edge, marks: MARKS.map((_, i) => pp + i * step) };
+  dynScale.replaceChildren(...MARKS.map((mark, i) => {
+    const span = Object.assign(document.createElement('span'), { textContent: mark });
+    span.style.setProperty('--y', `${dynFrac(dyn.marks[i]) * 100}%`);
+    return span;
+  }));
+}
+setDynamics(DYN_DEFAULT.pp, DYN_DEFAULT.ff);
+
+// Calibration (#calibBtn opens #calDialog, in steps: its elements are shown when their data-steps lists the step): intro (what will happen; OK turns the microphone
+// on), ff (the player's loudest note), pp (the softest), done (the result: the scale
+// set from them and saved; or why not, with Repeat: pp and ff less than CAL_MIN_DB apart, or no microphone). ff and
+// pp: a CAL_MS countdown (3 2 1, nothing measured), then PLAY! for CAL_MS, the levels measured meanwhile. Each
+// level is the median of the louder half of the levels heard (so a late start or a breath does not count). Cancel,
+// Esc or closing the dialog, and the microphone off, stop it.
+const CAL_MS = 3000, CAL_MIN_DB = 10;
+const calibBtn = document.getElementById('calibBtn'), calDialog = document.getElementById('calDialog');
+const calCount = document.getElementById('calCount'), calResult = document.getElementById('calResult');
+let cal = null;   // { step: 'ff' | 'pp', from, levels, ff } while measuring
+function calStep(step, failed = false) {
+  for (const el of calDialog.querySelectorAll('[data-steps]')) {
+    const steps = el.dataset.steps.split(' ');
+    el.hidden = !steps.includes(step) && !(failed && steps.includes('failed'));
+  }
+  calDialog.classList.toggle('failed', failed);
+}
+function calShowCount(now) {
+  const left = cal.from + CAL_MS - now, go = left <= 0;   // the countdown, then PLAY!
+  calCount.textContent = go ? t('calGo') : Math.max(1, Math.ceil(left / 1000));
+  calCount.classList.toggle('go', go);
+}
+function calEnd(text, failed) {
+  cal = null;
+  calResult.textContent = text;
+  calStep('done', failed);
+}
+const louderMedian = (levels) => { const l = [...levels].sort((a, b) => b - a).slice(0, Math.max(1, levels.length >> 1)); return l[l.length >> 1]; };
+// Each level heard while measuring (from the meter's loop).
+function calFeed(db, now) {
+  if (cal.from === null) cal.from = now;   // the first level heard starts the step's countdown
+  const elapsed = now - cal.from;
+  if (elapsed < 2 * CAL_MS) { if (elapsed >= CAL_MS) cal.levels.push(db); calShowCount(now); return; }   // only during PLAY!
+  const level = louderMedian(cal.levels);
+  if (cal.step === 'ff') { cal = { step: 'pp', from: now, levels: [], ff: level }; calStep('pp'); calShowCount(now); return; }   // its countdown from now
+  if (cal.ff - level < CAL_MIN_DB) { calEnd(t('calTooClose'), true); return; }
+  setDynamics(level, cal.ff);
+  savePrefs();
+  calEnd(t('calDone'), false);
+}
+// From the intro (OK) or a failed result (Repeat): the microphone on, then the loudest note.
+async function calStart() {
+  await setMic(true);
+  if (!calDialog.open) return;   // closed meanwhile
+  if (!mic) { calEnd(t('micError'), true); return; }
+  cal = { step: 'ff', from: null, levels: [] };
+  calCount.textContent = Math.ceil(CAL_MS / 1000);
+  calCount.classList.remove('go');
+  calStep('ff');
+}
+calibBtn.addEventListener('click', () => { calStep('intro'); calibBtn.setAttribute('aria-pressed', 'true'); calDialog.showModal(); });
+document.getElementById('calOk').addEventListener('click', calStart);
+document.getElementById('calRepeat').addEventListener('click', calStart);
+// Cancel, Close: at once; Esc: when the dialog has closed
+function calClose() {
+  cal = null;
+  calibBtn.setAttribute('aria-pressed', 'false');
+  if (calDialog.open) calDialog.close();
+}
+document.getElementById('calCancel').addEventListener('click', calClose);
+document.getElementById('calClose').addEventListener('click', calClose);
+calDialog.addEventListener('close', calClose);
+// Lights the bar: the segments up to `level` (0..1), and the one of `peak`.
+function showLevel(level, peak) {
+  const lit = Math.round(level * DYN_SEGMENTS), top = Math.round(peak * DYN_SEGMENTS) - 1;
+  leds.forEach((led, i) => { led.classList.toggle('on', i < lit); led.classList.toggle('peak', i === top && i >= lit); });
+  dynLeds.setAttribute('aria-valuenow', Math.round(level * 100));
+}
+let mic = null;   // { stream, src, analyser, buf, raf } while on
+async function setMic(on) {
+  if (!on) {
+    if (mic) { cancelAnimationFrame(mic.raf); mic.stream.getTracks().forEach((t) => t.stop()); mic.src.disconnect(); mic = null; }
+    if (calDialog.open && cal) calEnd(t('micError'), true);   // the microphone gone while measuring
+    micBtn.setAttribute('aria-pressed', 'false');
+    showLevel(0, 0);
+    return;
+  }
+  if (mic) return;
+  micBtn.setAttribute('aria-pressed', 'true');
+  dynMsg.hidden = true;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch {
+    micBtn.setAttribute('aria-pressed', 'false');   // refused or no microphone: back to off, said under the bar
+    dynMsg.hidden = false;
+    return;
+  }
+  if (micBtn.getAttribute('aria-pressed') !== 'true') { stream.getTracks().forEach((t) => t.stop()); return; }   // turned off while asking
+  audio();
+  const src = ctx.createMediaStreamSource(stream), analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  src.connect(analyser);   // not to the output
+  mic = { stream, src, analyser, buf: new Float32Array(analyser.fftSize), raf: 0 };
+  let shown = -100, peak = -100, peakAt = 0, last = performance.now();
+  const draw = (now) => {
+    if (!mic) return;
+    const dt = (now - last) / 1000;
+    last = now;
+    analyser.getFloatTimeDomainData(mic.buf);
+    let sum = 0;
+    for (const v of mic.buf) sum += v * v;
+    const db = 10 * Math.log10(sum / mic.buf.length + 1e-12);
+    if (cal) calFeed(db, now);
+    shown = Math.max(db, shown - DYN_FALL_DB * dt);
+    if (shown >= peak) { peak = shown; peakAt = now; }
+    else if (now - peakAt > DYN_HOLD_MS) peak = Math.max(shown, peak - DYN_FALL_DB * dt);
+    showLevel(dynFrac(shown), dynFrac(peak));
+    mic.raf = requestAnimationFrame(draw);
+  };
+  mic.raf = requestAnimationFrame(draw);
+}
+micBtn.addEventListener('click', () => setMic(micBtn.getAttribute('aria-pressed') !== 'true'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) setMic(false); });   // the microphone only while seen
+
 // ---------- Settings line (short screens, see ../ear/style.css) ----------
 // The values of the settings shown for the exercise, in one line; tapping it shows the settings under it, tapping it
 // again or anywhere else (or Esc) hides them. Giacomo's second row has its own line (#genSum, #genSettings), the same
@@ -300,6 +450,7 @@ function stopPlaying() {
   syncPlay();
 }
 function playPattern() {
+  if (exercise !== 'giacomo') return;   // Dynamics: nothing to play yet
   if (!sequence) { genInput.focus(); return; }
   playing = true;
   syncPlay();
@@ -309,7 +460,7 @@ playBtn.addEventListener('click', () => (playing ? stopPlaying() : playPattern()
 document.getElementById('replay').addEventListener('click', playPattern);
 
 // ---------- Preferences ----------
-// The last tab shown and Giacomo's settings (tonic, base scale, mode, start note, octave, generator, octaves, tempo, direction), kept in localStorage ('patterns:v1') and
+// The last tab shown, Giacomo's settings (tonic, base scale, mode, start note, octave, generator, octaves, tempo, direction) and Dynamics' calibration, kept in localStorage ('patterns:v1') and
 // restored on load.
 const PREFS_KEY = 'patterns:v1';
 function savePrefs() {
@@ -317,6 +468,7 @@ function savePrefs() {
     tab: tabs.find((tb) => tb.getAttribute('aria-selected') === 'true')?.id,
     tonic: tonicSel.value, scale: scaleSel.value, mode: modeSel.selectedIndex,
     start: startSel.selectedIndex, octave: octaveSel.value, generator: genInput.value, octaves: octavesSel.value, bpm, direction,
+    dynamics: dyn.pp === DYN_DEFAULT.pp && dyn.ff === DYN_DEFAULT.ff ? undefined : [dyn.pp, dyn.ff],   // Dynamics' calibration
   };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
 }
@@ -336,6 +488,7 @@ function loadPrefs() {
   pick(octavesSel, p.octaves);
   if (Number.isFinite(p.bpm)) setBpm(p.bpm);
   setDirection(p.direction);
+  if (Array.isArray(p.dynamics) && p.dynamics.every(Number.isFinite) && p.dynamics[1] - p.dynamics[0] >= CAL_MIN_DB) setDynamics(...p.dynamics);
   if (typeof p.generator === 'string') genInput.value = p.generator;   // checked by regenerate()
   return tabs.find((tb) => tb.id === p.tab);
 }
@@ -347,9 +500,10 @@ regenerate();
 document.querySelector('.app').addEventListener('change', savePrefs);   // any select
 
 // ---------- Embedding (home page) ----------
-// The home page's commands (see ../app.js): leaving the tab stops the playback. Language and theme follow by themselves
+// The home page's commands (see ../app.js): leaving the tab stops the playback and turns the microphone off. Language and theme follow by themselves
 // (../i18n.js, ../theme.js).
 window.addEventListener('message', (e) => {
   if (e.source !== window.parent || e.data?.type !== 'cmd') return;
   if (e.data.action === 'stop' || e.data.action === 'leave') stopPlaying();
+  if (e.data.action === 'leave') setMic(false);
 });

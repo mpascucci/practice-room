@@ -16,6 +16,7 @@
     <div class="dlg-tabs modes" role="tablist" aria-label="Exercise" data-i18n-attr="aria-label:exercise">
       <!-- a name, the same in every language -->
       <button type="button" role="tab" id="tab-giacomo" aria-controls="panel-giacomo" aria-selected="true" data-i18n="tabGenerator">Generator</button>
+      <button type="button" role="tab" id="tab-dynamics" aria-controls="panel-dynamics" aria-selected="false" data-i18n="tabDynamics">Dynamics</button>
     </div>
 
     <!-- short screens: the settings of the exercise collapse into this one line (their values), tap to show them
@@ -70,11 +71,27 @@
     <div class="stage">
       <section class="question">
         <div class="pattern" id="patternNotes"></div>   <!-- Giacomo: the generated sequence, one line per octave, its sounding note lit -->
+        <!-- Dynamics: the microphone level, a vertical LED bar (segments built by app.js, green at the bottom to red at
+             the top) with the dynamic markings as its scale (not translated) -->
+        <div class="dyn-meter" id="dynMeter" hidden>
+          <div class="dyn-scale" id="dynScale" aria-hidden="true"></div>
+          <div class="dyn-leds" id="dynLeds" role="meter" aria-label="Microphone level" data-i18n-attr="aria-label:micLevel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        </div>
+        <p class="dyn-msg" id="dynMsg" hidden data-i18n="micError">Microphone not available</p>
       </section>
     </div>
 
     <div class="transport">
       <div class="side start">
+        <!-- Dynamics: calibration, pp and ff measured from the player (as rhythm practice's Calibrate button) -->
+        <button type="button" class="btn calib-btn" id="calibBtn" hidden aria-pressed="false" aria-label="Calibrate" title="Calibrate" data-i18n-attr="aria-label:calibrate title:calibrate">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><circle class="dot" cx="16" cy="16" r="6.9"/><circle cx="16" cy="16" r="10"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/></svg>
+          <span class="txt" data-i18n="calibrate">Calibrate</span>
+        </button>
+        <!-- Dynamics: the microphone, a toggle (as the ear training's) -->
+        <button type="button" class="btn mic" id="mic" aria-pressed="false" hidden aria-label="Microphone" title="Microphone" data-i18n-attr="aria-label:microphone title:microphone">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+        </button>
         <!-- Giacomo: the direction, a 3-way toggle (up, down: the up sequence backwards, up-down), its icon showing the
              current one (dirBtn in app.js) -->
         <button type="button" class="btn mic" id="dirBtn" data-dir="up" aria-label="Up" title="Up">
@@ -98,6 +115,9 @@
       <div class="dlg-panel" id="panel-giacomo" role="tabpanel" aria-labelledby="tab-giacomo">
         <div class="answers" id="giacomoAnswers"></div>   <!-- empty for now -->
       </div>
+      <div class="dlg-panel off" id="panel-dynamics" role="tabpanel" aria-labelledby="tab-dynamics">
+        <div class="answers" id="dynamicsAnswers"></div>   <!-- Dynamics: empty for now -->
+      </div>
     </div>
   </main>
 
@@ -109,6 +129,25 @@
       <p data-i18n="genInfo2">When the numbers are over, they start again from the last note, until the sequence would leave the octave span.</p>
       <p data-i18n="genInfo3">Example, C major from C: 2 -1 gives C E D F E G …</p>
       <div class="dlg-actions"><button type="submit" class="btn" data-i18n="close">Close</button></div>
+    </form>
+  </dialog>
+
+  <!-- Dynamics: the calibration, in steps (calStep in app.js shows the elements whose data-steps lists the current one):
+       intro (instructions, OK), ff and pp (a 3-second countdown each, measuring), done (the result; failed: Repeat) -->
+  <dialog class="seq-dialog info-dlg cal-dlg" id="calDialog" aria-labelledby="calTitle">
+    <form method="dialog">
+      <p id="calTitle" class="dlg-title" data-i18n="calibration">Calibration</p>
+      <p data-steps="intro" data-i18n="calIntro">The calibration fits the dynamic markings to your instrument and your room. Place the device where you will practise. Twice, after a 3-second countdown, play when PLAY! appears and hold the note for 3 seconds: first your loudest note, then your softest.</p>
+      <p data-steps="ff" data-i18n="calFf">Play your loudest note (ff)</p>
+      <p data-steps="pp" data-i18n="calPp">Play your softest note (pp)</p>
+      <p class="cal-count" data-steps="ff pp" id="calCount">3</p>
+      <p data-steps="done" id="calResult" aria-live="polite"></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn" data-steps="intro ff pp" id="calCancel" data-i18n="cancel">Cancel</button>
+        <button type="button" class="btn" data-steps="failed" id="calRepeat" data-i18n="repeat">Repeat</button>
+        <button type="button" class="btn" data-steps="done" id="calClose" data-i18n="close">Close</button>
+        <button type="button" class="btn primary" data-steps="intro" id="calOk">OK</button>
+      </div>
     </form>
   </dialog>
 

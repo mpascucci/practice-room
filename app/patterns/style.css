@@ -16,6 +16,7 @@
 /* two columns: the octave numbers (right-aligned) and the notes, which wrap within theirs (small screens), aligned with
    the first note of the line; the block centred, as wide as its longest line */
 .question .pattern { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .6em; row-gap: .15em; width: fit-content; max-width: 100%; margin-inline: auto; text-align: left; }
+.question .pattern[hidden] { display: none; }   /* another tab than Generator */
 .question .pattern .oct { color: var(--muted); text-align: right; }   /* the line's octave number */
 .question .pattern .notes { display: flex; flex-wrap: wrap; column-gap: .6em; }
 .question .pattern .notes span { white-space: nowrap; }   /* "DO - C" stays whole */
@@ -74,3 +75,59 @@
 .info-dlg .dlg-title { margin: 0; font-weight: 600; font-size: 1.05rem; }
 .info-dlg p { margin: 0; line-height: 1.45; }
 .info-dlg .dlg-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
+
+/* Dynamics: the microphone level as an old LED bar, vertical: segments in a dark housing, each in its colour along the
+   bar (--f, 0 at the bottom: hue 120 green, through yellow, to 0 red), dim when off, lit and glowing when on (.on) or
+   as the held peak (.peak); the dynamic markings beside it, each at its level (--y, set by app.js) */
+.dyn-meter[hidden], .dyn-msg[hidden] { display: none; }
+/* the bar centred on its own: the markings hang to its left, out of the layout */
+/* ...and as tall as the stage allows (the question is a full-height column, ../ear/style.css), at least 160 px */
+.dyn-meter { position: relative; display: flex; width: fit-content; flex: 1 1 0; min-height: 160px; margin: 8px auto; }
+.dyn-leds {
+  display: flex; flex-direction: column-reverse; gap: 3px; width: 138px; padding: 8px 9px; border-radius: 6px;
+  background: #121212; border: 1px solid #000; box-shadow: inset 0 2px 8px #000c, 0 1px 0 #ffffff14;
+}
+.dyn-leds i {
+  --c: hsl(calc(120deg - 120deg * var(--f)) 90% 50%);
+  flex: 1 1 0; border-radius: 2px; background: color-mix(in srgb, var(--c) 16%, #1a1a1a);
+}
+.dyn-leds i.on, .dyn-leds i.peak { background: var(--c); box-shadow: 0 0 6px var(--c), inset 0 1px 0 #ffffff55; }
+.dyn-scale { position: absolute; right: calc(100% + 10px); top: 8px; bottom: 8px; width: 2.4em; }   /* the LEDs' inner height (the housing's padding) */
+.dyn-scale span {
+  position: absolute; right: 0; bottom: var(--y); transform: translateY(50%);
+  font: italic 700 1.1rem/1 Georgia, "Times New Roman", serif; color: var(--muted); padding-right: 8px;
+}
+.dyn-scale span::after { content: ""; position: absolute; right: 0; top: 50%; width: 5px; border-top: 1px solid var(--muted); }   /* the tick */
+.dyn-msg { margin: 8px 0 0; color: var(--error); font-size: .9rem; }
+
+/* Dynamics: no Play or Replay; the microphone is a round button as big as Play, neutral (as Replay), inverted when on
+   (../ear/style.css) */
+.transport .play[hidden] { display: none; }
+.transport #mic {
+  width: clamp(56px, 12dvh, 84px); height: clamp(56px, 12dvh, 84px); border-radius: 50%;
+  background: var(--field); border: 1px solid var(--field-border);
+}
+.transport #mic:hover { background: var(--btn-hover); }
+.transport #mic[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+.transport #mic svg { width: 42%; height: 42%; }
+@media (max-height: 480px), (max-width: 600px) {
+  .transport #mic { width: max(44px, calc(clamp(56px, 12dvh, 84px) * 0.7)); height: max(44px, calc(clamp(56px, 12dvh, 84px) * 0.7)); }
+}
+
+/* Dynamics: Calibrate, left of the microphone (rhythm practice's look: target icon and label; small screens: the icon
+   only), pressed while calibrating; its instructions under the bar */
+.transport .calib-btn { height: 44px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; align-self: center; }
+.transport .calib-btn[hidden] { display: none; }
+.calib-btn svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.calib-btn svg .dot { fill: #1e9e35; stroke: none; }
+.calib-btn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+@media (max-width: 600px) {
+  .transport .calib-btn { width: 44px; padding: 0; justify-content: center; }
+  .calib-btn .txt { display: none; }
+}
+/* the calibration dialog: only the parts of its step (hidden by calStep in app.js); the countdown big */
+.cal-dlg [hidden] { display: none; }
+.cal-dlg .dlg-actions { gap: 8px; }
+.cal-dlg .cal-count { margin: 4px 0; text-align: center; font: 700 3.2rem/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.cal-dlg.failed #calResult { color: var(--error); }
+.cal-dlg .cal-count.go { color: #1e9e35; }   /* PLAY! */
