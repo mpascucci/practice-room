@@ -231,7 +231,6 @@ droneCutBtn.addEventListener('click', () => {
   routeMic();
 });
 droneBtn.addEventListener('click', () => setDrone(!drone));
-tonicSel.addEventListener('change', () => { if (drone) setDrone(true); });   // follow the new tonic
 
 // ---------- Microphone: on / off, with its level under the score ----------
 // The input goes to an analyser only (never to the speakers). Raw signal: no echo cancellation, noise suppression or
@@ -922,6 +921,10 @@ applyDifficulty();
 // ---------- Maqam: the exercise ----------
 // The first tetrachord of each maqam, in cents above its root, in the order of the answer buttons; System: Arabic
 // (quarter tones) or Turkish (Arel-Ezgi-Uzdilek, in commas of 1/53 octave: B = 4, S = 5, K = 8, T = 9, A = 12/13).
+// Turkish, for the ear: a difference of 1 comma cannot be heard, so Rast's K step is played as 7 commas (the next
+// step one more), 2 commas from Çârgâh at III; and Uşşak, going down, has its II a comma lower (7 commas, as the K
+// step played lower descending), 2 commas from Bûselik. A third item, when there is one: the tetrachord going down,
+// if not the same notes as going up.
 // Nikriz is played by its first four notes, whose augmented 4th sets it apart.
 // Grouped by similarity (one joined group of buttons each): by the 3rd, then by the 2nd, so the tetrachords that are
 // easiest to mistake for each other sit side by side. Same groups in both systems where they match.
@@ -935,8 +938,8 @@ const MAQAMS = {
     [['Ajam', [0, 200, 400, 500]], ['Hijaz', [0, 100, 400, 500]]],                  // major 3rd
   ],
   turkish: [
-    [['Rast', turkish(9, 8, 5)], ['Çârgâh', turkish(9, 9, 4)], ['Hicaz', turkish(5, 12, 5)]],   // T K S, T T B, S A S: major 3rd
-    [['Uşşak', turkish(8, 5, 9)], ['Saba', turkish(8, 5, 5)]],                         // K S T, K S S: minor 3rd, K 2nd
+    [['Rast', turkish(9, 7, 6)], ['Çârgâh', turkish(9, 9, 4)], ['Hicaz', turkish(5, 12, 5)]],   // T K S (K as 7), T T B, S A S: major 3rd
+    [['Uşşak', turkish(8, 5, 9), turkish(7, 6, 9)], ['Saba', turkish(8, 5, 5)]],      // K S T (down: II as 7), K S S: minor 3rd, K 2nd
     [['Bûselik', turkish(9, 4, 9)], ['Kürdî', turkish(4, 9, 9)], ['Nikriz', turkish(9, 4, 13)]],   // T B T, B T T, T B A (S): minor 3rd
   ],
 };
@@ -953,13 +956,13 @@ function newMaqam() {
 // quicker and its notes decaying 30 % sooner; Fast 32 % quicker than Normal (× 1.2 × 1.1), its notes decaying as much sooner.
 const maqamSpeedSel = document.getElementById('maqamSpeed');
 function playTetrachord(index, at) {
-  const root = 60 + +rootSel.value, up = maqamList()[index][1];
+  const root = 60 + +rootSel.value, [, up, down = up] = maqamList()[index];   // down: its own notes, if any
   const f = { slow: 1, normal: 1.3, fast: 1.3 * 1.2 * 1.1 }[maqamSpeedSel.value];
   const step = SECOND_AFTER_S / f, dur = NOTE_S * 1.3 / f;
   // The first 4th is held twice as long: the way down starts one step later, and it rings twice as long (as long as
   // the others at Fast).
   const held = maqamSpeedSel.value === 'fast' ? dur : dur * 2;
-  [...up, ...[...up].reverse()].forEach((cents, i) => playNote(root + cents / 100, at + (i > 3 ? i + 1 : i) * step, 0.4, i === 3 ? held : dur));
+  [...up, ...[...down].reverse()].forEach((cents, i) => playNote(root + cents / 100, at + (i > 3 ? i + 1 : i) * step, 0.4, i === 3 ? held : dur));
   return at + 3 * step;
 }
 // Answers count once the 4th note has started (during the way down too).
@@ -972,9 +975,11 @@ function playMaqam() {
   askMaqam(ctx.currentTime + 0.05);
 }
 // Returns 'right' or 'wrong', or nothing when the press does not count (no question yet, or it is still starting).
+// No game (Play not pressed): the pressed maqam is played, to listen to it, and nothing is judged.
 function guessMaqam(index) {
   audio();
-  if (!maqam || ctx.currentTime < readyAt) return;
+  if (!maqam) { silence(); playTetrachord(index, ctx.currentTime + 0.05); return; }
+  if (ctx.currentTime < readyAt) return;
   silence();
   const at = ctx.currentTime + 0.02;
   if (index !== maqam.index) {
@@ -1038,16 +1043,20 @@ function syncPlay() {
   playBtn.setAttribute('aria-label', t(on ? 'stop' : 'play'));
   if (on) playBtn.title = t('stop'); else playBtn.removeAttribute('title');
 }
-// The shown tab's game stopped: no question; its score stays shown until the next Play (Stop, or a changed setting).
+// The shown tab's game stopped: no question; its score stays shown until the next Play (Stop, or a changed setting:
+// tonic, base scale, mode, notes). The drone stops too.
 function stopGame() {
   resetQuestion();
   syncPlay();
+  setDrone(false);
 }
-// Play: a new game, the shown tab's score and timer from 0. Stop: the game ends, the score stays.
+// Play: a new game, the shown tab's score and timer from 0 (the drone left as it is). Stop: the game ends, the score
+// stays, and the drone stops.
 playBtn.addEventListener('click', () => {
   const on = questionOn();
-  stopGame();
-  if (!on) {
+  if (on) stopGame();
+  else {
+    resetQuestion();
     scores[exercise] = [0, 0];
     times[exercise] = [0, 0];
     showScore();
