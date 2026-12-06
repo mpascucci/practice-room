@@ -6,14 +6,115 @@
   <meta name="theme-color" content="#222222">
   <title>Patterns</title>
   <script src="../theme.js"></script>
-  <!-- same look as the other exercises: the metronome's styles, plus the exercises' colours in style.css -->
+  <!-- same look and layout as the ear training: the metronome's styles, the ear training's, then what differs in style.css -->
   <link rel="stylesheet" href="../metronome/style.css">
+  <link rel="stylesheet" href="../ear/style.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="app"></main>   <!-- empty for now -->
+  <main class="app">
+    <div class="dlg-tabs modes" role="tablist" aria-label="Exercise" data-i18n-attr="aria-label:exercise">
+      <!-- a name, the same in every language -->
+      <button type="button" role="tab" id="tab-giacomo" aria-controls="panel-giacomo" aria-selected="true" data-i18n="tabGenerator">Generator</button>
+    </div>
+
+    <!-- short screens: the settings of the exercise collapse into this one line (their values), tap to show them
+         (as in the ear training, ../ear/style.css) -->
+    <button type="button" class="settings-sum" id="settingsSum" aria-expanded="false" aria-controls="settings">
+      <span id="settingsText"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <div class="settings" id="settings">
+    <!-- Giacomo: Tonic, Base scale, Mode, Notes; built by ../scales/scales.js (shared with the ear training) -->
+    <div class="scale-row" id="scaleRow"></div>
+    </div>
+    <!-- short screens: the second row collapses the same way into its own line (Start, Octave, Generator, Octaves) -->
+    <button type="button" class="settings-sum" id="genSum" aria-expanded="false" aria-controls="genSettings">
+      <span id="genText"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <div class="gen-settings" id="genSettings">
+    <!-- Giacomo: the start note (a note of the scale, and its octave) and the generator: scale steps (semitones in the
+         chromatic) added one after the other from the start note -->
+    <div class="scale-row" id="genRow">
+      <div class="field start-field">   <!-- the start note: a note of the scale and its octave, under one label -->
+        <label for="startNote" data-i18n="startNote">Start note</label>
+        <div class="start-pair">
+          <select id="startNote"></select>
+          <select id="startOctave" aria-label="Octave" title="Octave" data-i18n-attr="aria-label:octave title:octave"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select>
+        </div>
+      </div>
+      <div class="field gen-field">
+        <div class="label-row">
+          <label for="generator" data-i18n="generator">Pattern generator</label>
+          <button type="button" class="info-btn" id="genInfoBtn" aria-haspopup="dialog" aria-label="About the pattern generator" data-i18n-attr="aria-label:genInfoBtn">i</button>
+        </div>
+        <input id="generator" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="2 -1" value="4 -2"
+               title="Whole numbers separated by spaces, e.g. 2 -1" data-i18n-attr="title:genHelp">
+      </div>
+      <div class="field">   <!-- the range of the sequence around the start note, that many octaves excluded -->
+        <label for="octaves" data-i18n="octaves">Octave span</label>
+        <select id="octaves"><option>1</option><option>2</option><option selected>3</option><option>4</option></select>
+      </div>
+    </div>
+    </div>
+    <!-- Giacomo: the tempo of the sequence, one note per beat: its value in the label, set by the slider (steps of 5).
+         Always shown, also on short screens. -->
+    <div class="scale-row" id="tempoRow">
+      <div class="field tempo-field">
+        <label for="bpmRange"><span data-i18n="tempo">Tempo</span> <output id="bpmValue" for="bpmRange">180</output> <span class="unit">BPM</span></label>
+        <input id="bpmRange" type="range" min="30" max="240" step="5" value="180">
+      </div>
+    </div>
+
+    <div class="stage">
+      <section class="question">
+        <div class="pattern" id="patternNotes"></div>   <!-- Giacomo: the generated sequence, one line per octave, its sounding note lit -->
+      </section>
+    </div>
+
+    <div class="transport">
+      <div class="side start">
+        <!-- Giacomo: the direction, a 3-way toggle (up, down: the up sequence backwards, up-down), its icon showing the
+             current one (dirBtn in app.js) -->
+        <button type="button" class="btn mic" id="dirBtn" data-dir="up" aria-label="Up" title="Up">
+          <svg class="dir-up" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+          <svg class="dir-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+          <svg class="dir-updown" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>
+        </button>
+      </div>
+      <button class="play" type="button" aria-pressed="false" aria-label="Play" data-i18n-attr="aria-label:play">
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+      </button>
+      <div class="side end">
+        <button type="button" class="play replay" id="replay" aria-label="Replay" title="Replay" data-i18n-attr="aria-label:replay title:replay">
+          <svg class="icon-restart" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.7-6M4 4v5h5"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="dlg-panels choices">
+      <div class="dlg-panel" id="panel-giacomo" role="tabpanel" aria-labelledby="tab-giacomo">
+        <div class="answers" id="giacomoAnswers"></div>   <!-- empty for now -->
+      </div>
+    </div>
+  </main>
+
+  <!-- the pattern generator's syntax, opened by the (i) next to its label (the metronome's dialog look) -->
+  <dialog class="seq-dialog info-dlg" id="genInfoDialog" aria-labelledby="genInfoTitle">
+    <form method="dialog">
+      <p id="genInfoTitle" class="dlg-title" data-i18n="generator">Pattern generator</p>
+      <p data-i18n="genInfo1">Whole numbers separated by spaces. From the start note, each number adds a note that many steps of the scale away: 1 is the next note up, -1 the next one down, 0 repeats the note. In the chromatic scale a step is a semitone.</p>
+      <p data-i18n="genInfo2">When the numbers are over, they start again from the last note, until the sequence would leave the octave span.</p>
+      <p data-i18n="genInfo3">Example, C major from C: 2 -1 gives C E D F E G …</p>
+      <div class="dlg-actions"><button type="submit" class="btn" data-i18n="close">Close</button></div>
+    </form>
+  </dialog>
 
   <script src="../i18n.js" defer></script>
+  <script src="../scales/strings.js" defer></script>
+  <script src="../scales/scales.js" defer></script>
   <script src="strings.js" defer></script>
   <script src="app.js" defer></script>
 </body>

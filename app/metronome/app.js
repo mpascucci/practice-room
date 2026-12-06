@@ -26,9 +26,9 @@ const lenLabel = (len) => (len < 1 ? `1/${Math.round(1 / len)}`
   : `${Math.floor(len)}${len % 1 ? '½' : ''}`);
 const LETTERS = ['C', 'C♯\uFE0E', 'D', 'D♯\uFE0E', 'E', 'F', 'F♯\uFE0E', 'G', 'G♯\uFE0E', 'A', 'B♭\uFE0E', 'B'];
 const SOLFEGE = ['DO', 'DO♯\uFE0E', 'RE', 'RE♯\uFE0E', 'MI', 'FA', 'FA♯\uFE0E', 'SOL', 'SOL♯\uFE0E', 'LA', 'SI♭\uFE0E', 'SI'];
-// Note-name notation, app-wide (set in the drone's tuner): 'both', 'solfege' or 'letters'. See drone/app.js.
-const NOTATION_KEY = 'practice-room:notation';
-const readNotation = () => { try { const v = localStorage.getItem(NOTATION_KEY); return ['solfege', 'letters'].includes(v) ? v : 'both'; } catch { return 'both'; } };
+// Note-name notation, app-wide (set in the drone's tuner, else the language's default): see I18N.notation in ../i18n.js.
+const NOTATION_KEY = I18N.NOTATION_KEY;
+const readNotation = () => I18N.notation();   // the chosen one, else the language's default (../i18n.js)
 const noteName = (i) => { const v = readNotation(); return v === 'solfege' ? SOLFEGE[i] : v === 'letters' ? LETTERS[i] : `${SOLFEGE[i]} - ${LETTERS[i]}`; };
 const MIN_OCT = 1, MAX_OCT = 6;
 const MIN_MIDI = 12 * (MIN_OCT + 1), MAX_MIDI = 12 * (MAX_OCT + 1) + 11;
@@ -1154,6 +1154,7 @@ if (matchMedia('(pointer: coarse)').matches) {
 // ---------- Language ----------
 // Static text is switched by i18n.js; re-render what is built here.
 I18N.onChange(() => {
+  renderNoteNames();   // with no notation chosen, the new language's default (../i18n.js)
   renderBeats();
   playBtn.setAttribute('aria-label', t(state.playing ? 'stop' : 'play'));
   if (tapInfo.textContent) tapInfo.textContent = t('tapAgain');

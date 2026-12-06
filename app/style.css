@@ -271,11 +271,17 @@ body {
   .led { display: none; }
   .info:not(.warn) { display: none; }
   .twin { display: none; }
+  /* ...except in the exercise slots (ear training, rhythm practice, patterns): the way back to their twin, at the right
+     end (they have no volume or play button), small like the volume buttons */
+  .slot:is([data-app="ear"], [data-app="rhythm"], [data-app="patterns"]) .twin { display: grid; width: 28px; height: 28px; margin-left: auto; }
+  .slot:is([data-app="ear"], [data-app="rhythm"], [data-app="patterns"]) .twin svg { width: 18px; height: 18px; }
   .vol { width: 28px; height: 28px; }
   .vol svg { width: 18px; height: 18px; }
   .play { width: 36px; height: 36px; }
   .theme-label { display: none; }
   #themeBtn svg { margin-right: 0; }   /* icon only: no gap before the separator */
+  .share-label { display: none; }   /* Share: its icon only (its name in aria-label / title) */
+  #shareBtn .share-ico { margin-left: 0; }   /* beats .linklike .share-ico below */
   .gh-link { display: none; }   /* footer room for the language picker and longer translations */
 }
 
@@ -284,7 +290,7 @@ body {
 /* very small screens: no room for Credits in the footer */
 @media (max-width: 349px) { .credits-link { display: none; } }
 
-/* Small screens, only while the Install button is shown: "Buy me a coffee ☕" shrinks to "coffee? ☕" */
+/* Small screens, only while the Install button is shown: "Buy me a coffee ☕" shrinks to "Coffee? ☕" */
 @media (max-width: 600px) {
   @media not (display-mode: standalone) {
     .copyright:has(#installBtn:not([hidden])) .cof-long { display: none; }

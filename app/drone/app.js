@@ -5,9 +5,9 @@ const LETTERS = ['C', 'C♯\uFE0E', 'D', 'D♯\uFE0E', 'E', 'F', 'F♯\uFE0E', '
 // Note-name notation, app-wide (set in the tuner, also used by the metronome): 'both' ("DO - C4"), 'solfege' ("DO4")
 // or 'letters' ("C4"). Stored under its own key, shared by all panes; a change in one pane reaches the others as a
 // `storage` event.
-const NOTATION_KEY = 'practice-room:notation';
+const NOTATION_KEY = I18N.NOTATION_KEY;
 const NOTATIONS = ['both', 'solfege', 'letters'];
-const readNotation = () => { try { const v = localStorage.getItem(NOTATION_KEY); return NOTATIONS.includes(v) ? v : 'both'; } catch { return 'both'; } };
+const readNotation = () => I18N.notation();   // the chosen one, else the language's default (../i18n.js)
 let notation = readNotation();
 const noteName = (sol, letter, oct = '') => (notation === 'solfege' ? `${sol}${oct}`
   : notation === 'letters' ? `${letter}${oct}` : `${sol} - ${letter}${oct}`);
@@ -1873,6 +1873,7 @@ window.addEventListener('message', (e) => {
 // ---------- Language ----------
 // Static text is switched by i18n.js; re-render what is built here.
 I18N.onChange(() => {
+  applyNotation(readNotation());   // with no notation chosen, the new language's default (../i18n.js)
   playBtn.setAttribute('aria-label', t(playing ? 'stop' : 'play'));
   rowEls.forEach(rowLabels);
   tailLabels();

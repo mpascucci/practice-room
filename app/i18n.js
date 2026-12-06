@@ -12,6 +12,10 @@
 //   data-i18n-attr="title:key aria-label:k" attributes
 // In JS: t('key', {name: value}) with {name} placeholders; a plural is {one: '…', other: '…'} chosen by {n}.
 // I18N.onChange(fn) re-renders strings built in JS after a language switch.
+//
+// Note names: I18N.notation() is 'letters' (C D E), 'solfege' (DO RE MI) or 'both' ("DO - C"): the one chosen in the
+// drone's tuner ('practice-room:notation' in localStorage, I18N.NOTATION_KEY), else the language's default
+// (NOTATION_DEFAULT: letters in English and German, solfège in the others), so it follows a language switch.
 (() => {
   const LANGS = ['en', 'it', 'fr', 'es', 'de', 'pt'];
   const KEY = 'practice-room:lang';
@@ -79,8 +83,18 @@
     if (window.parent !== window && e.source === window.parent && e.data?.type === 'cmd' && e.data.action === 'lang') set(e.data.value);
   });
 
+  const NOTATION_KEY = 'practice-room:notation', NOTATIONS = ['both', 'solfege', 'letters'];
+  const NOTATION_DEFAULT = { en: 'letters', de: 'letters', it: 'solfege', fr: 'solfege', es: 'solfege', pt: 'solfege' };
+  function notation() {
+    let v = null;
+    try { v = localStorage.getItem(NOTATION_KEY); } catch {}
+    return NOTATIONS.includes(v) ? v : NOTATION_DEFAULT[lang];
+  }
+
   window.I18N = {
     LANGS,
+    NOTATION_KEY,
+    notation,
     get lang() { return lang; },
     // Called once by each strings.js; translates the page right away, before app.js runs.
     add(d) { for (const l of Object.keys(d)) if (dict[l]) Object.assign(dict[l], d[l]); apply(); },

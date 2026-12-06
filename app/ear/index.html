@@ -25,24 +25,8 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
     </button>
     <div class="settings" id="settings">
-    <div class="scale-row" id="scaleRow">
-      <div class="field">
-        <label for="tonic" data-i18n="tonic">Tonic</label>
-        <select id="tonic"></select>
-      </div>
-      <div class="field">
-        <label for="scale" data-i18n="baseScale">Base scale</label>
-        <select id="scale"></select>
-      </div>
-      <div class="field mode-field">
-        <label for="mode" data-i18n="mode">Mode</label>
-        <select id="mode"></select>
-      </div>
-      <div class="field notes-field">
-        <label for="notes" data-i18n="notes">Notes</label>
-        <select id="notes"><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option></select>   <!-- length of the sequence to reproduce -->
-      </div>
-    </div>
+    <!-- Tonal grades: Tonic, Base scale, Mode, Notes; built by ../scales/scales.js (shared with Patterns) -->
+    <div class="scale-row" id="scaleRow"></div>
 
     <div class="scale-row root-row" id="rootRow" hidden>
       <div class="field">
@@ -151,6 +135,11 @@
           <button type="button" class="btn">VI</button>
           <button type="button" class="btn">VII</button>
           <button type="button" class="btn">I</button>
+          <!-- diminished and chromatic only (renderGrades in app.js) -->
+          <button type="button" class="btn" hidden></button>
+          <button type="button" class="btn" hidden></button>
+          <button type="button" class="btn" hidden></button>
+          <button type="button" class="btn" hidden></button>
         </div>
       </div>
       <div class="dlg-panel off" id="panel-intervals" role="tabpanel" aria-labelledby="tab-intervals">
@@ -174,6 +163,8 @@
   </main>
 
   <script src="../i18n.js" defer></script>
+  <script src="../scales/strings.js" defer></script>
+  <script src="../scales/scales.js" defer></script>
   <script src="strings.js" defer></script>
   <script src="app.js" defer></script>
 </body>

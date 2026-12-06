@@ -1,2 +1,76 @@
-/* Patterns: only what differs from ../metronome/style.css, loaded before this file. Same colours as the other exercises. */
-:root[data-theme="light"] { --bg: #eee5ee; --field-border: #d3c2d3; --btn-hover: #f6eef6; }
+/* Patterns: only what differs from ../metronome/style.css and ../ear/style.css, loaded before this file (the ear
+   training's light colours and layout come with the latter). */
+
+/* Giacomo's second row: Start note (the note and its octave, side by side under one label), the generator (the
+   widest) and Octave span */
+#genRow { grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) minmax(0, 1fr); }
+#genRow .start-pair { display: flex; gap: 8px; width: 100%; }
+#genRow .start-pair #startNote { flex: 1 1 auto; min-width: 0; }
+#genRow .start-pair #startOctave { flex: none; width: 4.5rem; }
+#genRow input { width: 100%; height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 .95rem system-ui, sans-serif; }
+#genRow input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+#genRow input.invalid { border-color: var(--error); outline-color: var(--error); }
+/* the generated sequence: one line per octave (a div each, its number first, built by app.js); the
+   sounding note in amber */
+.question .pattern { min-height: 1.4em; margin: 0 0 10px; font: 600 1rem/1.5 system-ui, sans-serif; color: var(--text); }
+/* two columns: the octave numbers (right-aligned) and the notes, which wrap within theirs (small screens), aligned with
+   the first note of the line; the block centred, as wide as its longest line */
+.question .pattern { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .6em; row-gap: .15em; width: fit-content; max-width: 100%; margin-inline: auto; text-align: left; }
+.question .pattern .oct { color: var(--muted); text-align: right; }   /* the line's octave number */
+.question .pattern .notes { display: flex; flex-wrap: wrap; column-gap: .6em; }
+.question .pattern .notes span { white-space: nowrap; }   /* "DO - C" stays whole */
+/* a note of another octave than its line's: blue, its octave in subscript (amber still wins while it sounds) */
+.question .pattern .other-oct { color: var(--ink-blue); }
+.question .pattern sub { font-size: .7em; line-height: 0; }
+.question .pattern .sounding { color: var(--ink-amber); }
+
+/* Giacomo: no Notes in the shared scale row (the generator sets the length of the sequence): Tonic, Base scale and
+   Mode share the row; small screens: Mode alone on the second line, with its label on its left (../ear/style.css) */
+#scaleRow .notes-field { display: none; }
+#scaleRow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 600px) {
+  #scaleRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #scaleRow .field:nth-child(2) { grid-column: 2; }
+  #scaleRow .mode-field { grid-column: 1 / -1; }
+}
+/* small screens, the full width: Start note on the left (the note as wide as its longest name), Octave span on the
+   right (the space between keeps the two octave selects apart); the generator alone on the next line */
+@media (max-width: 600px) {
+  #genRow { grid-template-columns: max-content 1fr 6rem; }
+  #genRow .start-pair #startNote { flex: none; width: auto; }
+  #genRow .gen-field { grid-column: 1 / -1; grid-row: 2; }
+  #genRow > .field:last-child { grid-column: 3; grid-row: 1; }   /* Octave span */
+}
+
+/* Short screens (as the first row, ../ear/style.css): the second row collapsed into its own line (#genSum, the same
+   look), shown under it when tapped (data-open). While either row is open, the written sequence is hidden. A generator
+   that is not valid outlines the line in red. */
+.gen-settings { display: contents; }
+@media (max-height: 720px) {
+  .gen-settings:not([data-open]) > #genRow { display: none; }
+  .app:has(.settings[data-open], .gen-settings[data-open]) #patternNotes { display: none; }
+  #genSum.invalid { border-color: var(--error); }
+}
+
+/* Giacomo's third row, the tempo: its value in the label (in the text colour), the slider the full width (its look:
+   ../metronome/style.css) */
+#tempoRow { grid-template-columns: minmax(0, 1fr); }
+#tempoRow output { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Giacomo's direction toggle, left of Play (an icon button, as the ear training's microphone): the icon of the current
+   direction only */
+#dirBtn:not([data-dir="up"]) .dir-up, #dirBtn:not([data-dir="down"]) .dir-down, #dirBtn:not([data-dir="updown"]) .dir-updown { display: none; }
+#dirBtn[hidden] { display: none; }
+
+/* the (i) next to the generator's label (as the drone's), and the dialog it opens (../metronome/style.css .seq-dialog) */
+.label-row { display: flex; align-items: center; gap: 6px; }
+.info-btn {
+  position: relative; width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1px solid var(--muted);
+  background: none; color: var(--muted); font: italic 600 .66rem/1 Georgia, serif; cursor: pointer;
+}
+.info-btn::after { content: ''; position: absolute; inset: -12px; }   /* larger touch target */
+.info-btn:hover { color: var(--text); border-color: var(--text); }
+.info-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.info-dlg .dlg-title { margin: 0; font-weight: 600; font-size: 1.05rem; }
+.info-dlg p { margin: 0; line-height: 1.45; }
+.info-dlg .dlg-actions { display: flex; justify-content: flex-end; margin-top: 6px; }

@@ -61,83 +61,31 @@ tabs.forEach((tab, i) => {
   });
 });
 
-// ---------- Tonal grades: tonic, base scale, mode ----------
-const SOLFEGE = ['DO', 'DO♯\uFE0E', 'RE', 'RE♯\uFE0E', 'MI', 'FA', 'FA♯\uFE0E', 'SOL', 'SOL♯\uFE0E', 'LA', 'SI♭\uFE0E', 'SI'];
-const LETTERS = ['C', 'C♯\uFE0E', 'D', 'D♯\uFE0E', 'E', 'F', 'F♯\uFE0E', 'G', 'G♯\uFE0E', 'A', 'B♭\uFE0E', 'B'];
-// Note-name notation, app-wide (set in the drone's tuner): 'both', 'solfege' or 'letters'. See drone/app.js.
-const NOTATION_KEY = 'practice-room:notation';
-const readNotation = () => { try { const v = localStorage.getItem(NOTATION_KEY); return ['solfege', 'letters'].includes(v) ? v : 'both'; } catch { return 'both'; } };
-const noteName = (i) => ({ solfege: SOLFEGE[i], letters: LETTERS[i], both: `${SOLFEGE[i]} - ${LETTERS[i]}` })[readNotation()];
-
-// The modes of each base scale, by starting grade (translation keys).
-const MODES = {
-  major: ['ionian', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'aeolian', 'locrian'],
-  harmonicMinor: ['harmonicMinor', 'locrian6', 'ionian5', 'dorian4', 'phrygianDominant', 'lydian2', 'superlocrian'],
-  pentatonic: ['pentaMajor', 'pentaMinor'],
-};
-// The starting grade of each mode, when it is not its position in MODES: minor pentatonic = the major one from its 5th
-// note (C D E G A -> A C D E G).
-const MODE_START = { pentatonic: [0, 4] };
-const modeStart = (scale, mode) => MODE_START[scale]?.[mode] ?? mode;
-
-// Notes of the selected mode, from the tonic. Each degree takes the next letter, with the accidentals it needs
-// (F major has B♭, not A♯).
-// A pentatonic skips letters: each note takes the letter of its interval from the tonic (a minor third, two letters up).
-const STEPS = { major: [0, 2, 4, 5, 7, 9, 11], harmonicMinor: [0, 2, 3, 5, 7, 8, 11], pentatonic: [0, 2, 4, 7, 9] };   // semitones of the base scales
-const NATURALS = [[0, 'DO', 'C'], [2, 'RE', 'D'], [4, 'MI', 'E'], [5, 'FA', 'F'], [7, 'SOL', 'G'], [9, 'LA', 'A'], [11, 'SI', 'B']];
-const LETTER_OF = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6];   // letters up from the tonic, by semitones (pentatonic)
-function modeNotes(tonic, scale, mode) {
-  const steps = STEPS[scale], n = steps.length, start = modeStart(scale, mode);
-  const first = NATURALS.findIndex((nat) => nat[2] === LETTERS[tonic][0]);
-  return steps.map((_, i) => {
-    const up = (steps[(start + i) % n] - steps[start] + 12) % 12;
-    const pc = tonic + up;
-    const [natural, sol, letter] = NATURALS[(first + (n === 7 ? i : LETTER_OF[up])) % 7];
-    const shift = ((pc - natural + 18) % 12) - 6;
-    const acc = (shift > 0 ? '♯\uFE0E' : '♭\uFE0E').repeat(Math.abs(shift));
-    return { solfege: sol + acc, letters: letter + acc, both: `${sol}${acc} - ${letter}${acc}` }[readNotation()];
-  });
-}
-
-const tonicSel = document.getElementById('tonic');
+// ---------- Tonal grades: tonic, base scale, mode, notes ----------
+// The row, the scales and the note names are shared with Patterns: see ../scales/scales.js (its listeners run first).
 // The central tonic (MIDI), always below E♭4: C4..D4, or E♭3..B3.
 const tonicMidi = () => { const m = 60 + +tonicSel.value; return m >= 63 ? m - 12 : m; };
-const scaleSel = document.getElementById('scale');
-const modeSel = document.getElementById('mode');
-const notesSel = document.getElementById('notes');   // Tonal grades: notes per question (1: one note, as before)
 const rootSel = document.getElementById('root');   // maqam tab
-// (Re)fills a list, keeping the selected position.
-function fillSelect(sel, items) {
-  const at = Math.max(0, sel.selectedIndex);
-  sel.replaceChildren(...items.map(([value, text]) => new Option(text, value)));
-  sel.selectedIndex = at;
-}
-function renderTonics() {
-  for (const sel of [tonicSel, rootSel]) fillSelect(sel, SOLFEGE.map((_, i) => [i, noteName(i)]));
-}
-const renderModes = () => fillSelect(modeSel, MODES[scaleSel.value].map((key, i) => [i, t(key)]));
+const renderRoots = () => fillSelect(rootSel, SOLFEGE.map((_, i) => [i, noteName(i)]));
 const gradeButtons = [...document.querySelectorAll('.answers.grades .btn')];
-const scaleSize = () => STEPS[scaleSel.value].length;   // notes per octave: 7, or 5 (pentatonic)
-// One button per note, plus the tonic again (for symmetry); a pentatonic hides the last two (3 per row, .penta).
+// One button per note, plus the tonic again (for symmetry): 8, 4 per row; a pentatonic 6 and a diminished 9, 3 per
+// row (.three); the chromatic its 12 notes, 4 per row, without the tonic again (the 4 last buttons are only for the
+// diminished and the chromatic).
 function renderGrades() {
   const notes = modeNotes(+tonicSel.value, scaleSel.value, modeSel.selectedIndex), n = notes.length;
-  gradeButtons.forEach((b, i) => { b.textContent = notes[i % n]; b.hidden = i > n; });
-  gradeButtons[0].parentElement.classList.toggle('penta', n === 5);
-}
-function renderScaleRow() {
-  renderTonics();
-  fillSelect(scaleSel, Object.keys(MODES).map((key) => [key, t(key)]));
-  renderModes();
-  renderGrades();
+  const shown = n === 12 ? 12 : n + 1;
+  gradeButtons.forEach((b, i) => { b.textContent = notes[i % n]; b.hidden = i >= shown; });
+  gradeButtons[0].parentElement.classList.toggle('three', n === 5 || n === 8);
 }
 // Any change of these settings stops the game, as Stop does (the question cleared; the score stays until the next Play).
-scaleSel.addEventListener('change', () => { modeSel.selectedIndex = 0; renderModes(); renderGrades(); stopGame(); });
+scaleSel.addEventListener('change', () => { renderGrades(); stopGame(); });
 tonicSel.addEventListener('change', () => { renderGrades(); stopGame(); });
 modeSel.addEventListener('change', () => { renderGrades(); stopGame(); });
 notesSel.addEventListener('change', () => { renderHint(); stopGame(); renderSeqDots(); });
-window.addEventListener('storage', (e) => { if (e.key === NOTATION_KEY) { renderTonics(); renderGrades(); } });
-I18N.onChange(renderScaleRow);
-renderScaleRow();
+window.addEventListener('storage', (e) => { if (e.key === NOTATION_KEY) { renderRoots(); renderGrades(); } });
+I18N.onChange(() => { renderRoots(); renderGrades(); });
+renderRoots();
+renderGrades();
 
 // ---------- Settings line (short screens, see style.css) ----------
 // The values of the settings shown for the exercise, in one line; tapping it shows the settings under it, tapping it
@@ -149,6 +97,7 @@ function summarizeSettings() {
   for (const f of row?.querySelectorAll('.field') ?? []) {
     if (getComputedStyle(f).display === 'none') continue;   // Difficulty, outside Chords
     const sel = f.querySelector('select');
+    if (sel?.disabled) continue;   // Mode, for the chromatic
     if (sel === notesSel) { parts.push(t('notesN', { n: +sel.value })); continue; }   // "3 notes", not a bare "3"
     if (sel) { parts.push(sel.selectedOptions[0]?.textContent.trim()); continue; }
     const label = f.querySelector('input:checked')?.closest('label');
@@ -439,7 +388,7 @@ function micHear(f) {
 const GRADE_NOTE_S = NOTE_S * 1.3;
 const gradeNote = (midi, at) => playNote(midi, at, 0.4, GRADE_NOTE_S);
 const led = document.getElementById('led');
-let target = null;      // note to guess, in scale steps from the central tonic (-7..7; pentatonic -5..5), null: no question yet
+let target = null;      // note to guess, in scale steps from the central tonic (± scaleSize(): -7..7, pentatonic -5..5…), null: no question yet
 let readyAt = 0;        // audio time from which answers count (the new note has started)
 // Answer time: from the first start of the question's second note (the note to guess, the interval's second note, the
 // maqam's last note; Replay does not restart it) to the right answer.
