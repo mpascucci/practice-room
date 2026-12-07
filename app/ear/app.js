@@ -33,6 +33,8 @@ function showTab(tab) {
     document.getElementById(other.getAttribute('aria-controls')).classList.toggle('off', other !== tab);
   }
   document.getElementById('scaleRow').hidden = tab.id !== 'tab-grades';
+  document.getElementById('gradeShow').hidden = tab.id !== 'tab-grades';   // left of Play
+  document.getElementById('selectBtn').hidden = tab.id !== 'tab-intervals';   // Intervals only, left of Play
   droneBtn.hidden = tab.id !== 'tab-grades' && tab.id !== 'tab-maqam';   // Drone: Tonal grades and Modes
   droneCutBtn.hidden = tab.id !== 'tab-grades';   // its cut: with the microphone, Tonal grades only
   micBtn.hidden = tab.id !== 'tab-grades';   // the microphone answers Tonal grades only
@@ -82,6 +84,7 @@ tabs.forEach((tab, i) => {
 const tonicMidi = () => { const m = 60 + +tonicSel.value; return m >= 63 ? m - 12 : m; };
 const rootSel = document.getElementById('root');   // maqam tab
 const renderRoots = () => fillSelect(rootSel, SOLFEGE.map((_, i) => [i, noteName(i)]));
+const showGrades = () => document.querySelector('#gradeShow input:checked').value === 'grades';   // Display: Notes / Grades
 const gradeButtons = [...document.querySelectorAll('.answers.grades .btn')];
 // One button per note, plus the tonic again (for symmetry): 8, 4 per row; a pentatonic 6 and a diminished 9, 3 per
 // row (.three); the chromatic its 12 notes, 4 per row, without the tonic again (the 4 last buttons are only for the
@@ -89,13 +92,15 @@ const gradeButtons = [...document.querySelectorAll('.answers.grades .btn')];
 function renderGrades() {
   const notes = modeNotes(+tonicSel.value, scaleSel.value, modeSel.selectedIndex), n = notes.length;
   const shown = n === 12 ? 12 : n + 1;
-  gradeButtons.forEach((b, i) => { b.textContent = notes[i % n]; b.hidden = i >= shown; });
+  const grades = showGrades();
+  gradeButtons.forEach((b, i) => { b.textContent = grades ? (i % n) + 1 : notes[i % n]; b.hidden = i >= shown; });
   gradeButtons[0].parentElement.classList.toggle('three', n === 5 || n === 8);
 }
 // Any change of these settings stops the game, as Stop does (the question cleared; the score stays until the next Play).
 scaleSel.addEventListener('change', () => { renderGrades(); stopGame(); });
 tonicSel.addEventListener('change', () => { renderGrades(); stopGame(); });
 modeSel.addEventListener('change', () => { renderGrades(); stopGame(); });
+document.getElementById('gradeShow').addEventListener('change', renderGrades);
 notesSel.addEventListener('change', () => { renderHint(); stopGame(); renderSeqDots(); });
 window.addEventListener('storage', (e) => { if (e.key === NOTATION_KEY) { renderRoots(); renderGrades(); } });
 I18N.onChange(() => { renderRoots(); renderGrades(); });
@@ -626,8 +631,19 @@ let harmonic = false;   // the Play style toggle of the shown tab: notes one aft
 const harmonicOf = { intervals: false, intervals2: true };   // each tab's own choice; Chords starts on Chord
 let pair = null;   // { first (midi), size (semitones), dir (1 up, -1 down), missed }, null: no question yet
 const randomInt = (n) => Math.floor(Math.random() * n);
+// Intervals, Select: the buttons pressed while it is on (sizes in semitones, 1..12) are outlined in blue; a run (from
+// Play) asks only those, or all of them if none is selected.
+const pickedSizes = new Set();
+let runSizes = [];   // the selection when the run started
+const selectBtn = document.getElementById('selectBtn');
+const selecting = () => selectBtn.getAttribute('aria-pressed') === 'true';
+function setSelecting(on) {
+  selectBtn.setAttribute('aria-pressed', on);
+  document.querySelector('#panel-intervals .answers').classList.toggle('selecting', on);   // the buttons glow (style.css)
+}
+selectBtn.addEventListener('click', () => setSelecting(!selecting()));
 function newPair() {
-  const size = 1 + randomInt(12), dir = Math.random() < 0.5 ? 1 : -1;
+  const size = runSizes.length ? runSizes[randomInt(runSizes.length)] : 1 + randomInt(12), dir = Math.random() < 0.5 ? 1 : -1;
   const low = 48 + +tonicSel.value + randomInt(24 - size + 1);
   pair = { first: dir > 0 ? low : low + size, size, dir, missed: false };
 }
@@ -641,7 +657,7 @@ function askPair(at) {
 function playInterval() {
   audio();
   silence();
-  if (!pair) newPair();
+  if (!pair) { runSizes = [...pickedSizes]; newPair(); }
   setLed(null);
   askPair(ctx.currentTime + 0.05);
 }
@@ -677,7 +693,16 @@ function flash(b, state) {
 // Done: the class goes, otherwise the animation would play again whenever its tab is shown (display: none and back
 // restarts CSS animations).
 document.addEventListener('animationend', (e) => { if (e.animationName === 'answer-flash') e.target.classList.remove('flash'); });
-document.querySelectorAll('#panel-intervals .answers .btn').forEach((b, i) => b.addEventListener('click', () => flash(b, guessInterval(i + 1))));
+document.querySelectorAll('#panel-intervals .answers .btn').forEach((b, i) => b.addEventListener('click', () => {
+  if (selecting()) {   // Select: the press (un)selects the interval, it does not answer
+    const on = !pickedSizes.has(i + 1);
+    pickedSizes[on ? 'add' : 'delete'](i + 1);
+    b.classList.toggle('sel', on);
+    b.closest('.answers').classList.toggle('has-sel', pickedSizes.size > 0);   // the others turn gray (style.css)
+    return;
+  }
+  flash(b, guessInterval(i + 1));
+}));
 
 // ---------- Chords (tab-intervals2): the exercise ----------
 // One of the chords of the buttons, at random, on a random root: the root in octave 2 (C2..B2) as the bass, and above
@@ -1203,6 +1228,7 @@ function stopGame() {
 // Play: a new game, the shown tab's score and timer from 0 (the drone left as it is). Stop: the game ends, the score
 // stays, and the drone stops.
 playBtn.addEventListener('click', () => {
+  setSelecting(false);   // Play ends the selection (kept) and starts the exercise
   const on = questionOn();
   if (on) stopGame();
   else {
@@ -1236,6 +1262,7 @@ const maqamSelects = { root: rootSel, modesScale: modesScaleSel, speed: maqamSpe
 function savePrefs() {
   const prefs = {
     tab: tabs.find((tb) => tb.getAttribute('aria-selected') === 'true')?.id,
+    gradeShow: showGrades() ? 'grades' : 'notes',
     tonic: tonicSel.value, scale: scaleSel.value, mode: modeSel.selectedIndex, notes: notesSel.value,
     harmonic: { ...harmonicOf },
     difficulty: difficultySel.value, bass: bassOn,
@@ -1252,6 +1279,7 @@ function loadPrefs() {
   if (!p || typeof p !== 'object') return null;
   // A value is restored only if the select offers it (an old or edited entry is ignored).
   const pick = (sel, v) => { if (v != null && [...sel.options].some((o) => o.value === String(v))) sel.value = String(v); };
+  if (p.gradeShow === 'grades') document.querySelector('#gradeShow input[value="grades"]').checked = true;
   pick(tonicSel, p.tonic);
   pick(scaleSel, p.scale);
   renderModes();
@@ -1281,6 +1309,7 @@ window.addEventListener('message', (e) => {
   const a = e.data.action;
   if (a === 'toggle' && exercise === 'dynamics') Dyn.toggleMic();   // the bar button: the microphone there
   else if (a === 'toggle') {
+    setSelecting(false);
     play();
     syncPlay();
     // The browser may refuse to start audio from the home page's button: ask for a tap here.

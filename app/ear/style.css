@@ -171,7 +171,7 @@
 #droneCut .cut-label::after { content: " OFF"; }   /* the state after "filter", the same in every language */
 #droneCut[aria-pressed="true"] .cut-label::after { content: " ON"; }
 #drone[hidden], #mic[hidden], #droneCut[hidden], #randomBtn[hidden], #dynMic[hidden], #fifthBtn[hidden] { display: none; }
-#fifthBtn { min-width: 44px; font: 700 1.1rem Georgia, "Times New Roman", serif; }   /* Fifth: the roman numeral V */
+#fifthBtn { min-width: 44px; font: 700 1.1rem system-ui, sans-serif; }   /* Fifth: the grade 5 (arabic: a grade, not an interval) */
 #fifthBtn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }   /* Tonal grades only */
 #giveUp[hidden] { display: none; }   /* Chords only */
 #giveUp .cloth { fill: #fff; }   /* a white flag (its outline in the text colour) */
@@ -279,3 +279,29 @@
 .cal-dlg .cal-count { margin: 4px 0; text-align: center; font: 700 3.2rem/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .cal-dlg.failed #calResult { color: var(--error); }
 .cal-dlg .cal-count.go { color: #1e9e35; }   /* PLAY! */
+
+/* Tonal grades: Display (Notes / Grades), left of Play */
+.transport .grade-show { align-self: center; grid-template-columns: repeat(2, auto); }
+.transport .grade-show[hidden] { display: none; }
+.transport .grade-show label { padding: 0 12px; height: 44px; }
+
+/* Intervals: Select (left of Play) and the selected intervals, outlined in blue */
+.transport #selectBtn[hidden] { display: none; }
+.transport #selectBtn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+.answers.intervals .btn.sel { box-shadow: 0 0 0 2px #2b7fff; }
+
+/* Select on: the interval buttons glow gently and slowly (the selected ones keep their blue outline) */
+@keyframes select-glow {   /* starts (and ends) at full glow */
+  0%, 100% { box-shadow: 0 0 10px 2px rgba(43, 127, 255, .5); }
+  50% { box-shadow: 0 0 0 0 rgba(43, 127, 255, 0); }
+}
+.answers.intervals.selecting .btn { animation: select-glow 3s ease-in-out infinite; }
+.answers.intervals.selecting .btn.sel { animation-name: select-glow-sel; }
+@keyframes select-glow-sel {
+  0%, 100% { box-shadow: 0 0 0 2px #2b7fff, 0 0 12px 3px rgba(43, 127, 255, .6); }
+  50% { box-shadow: 0 0 0 2px #2b7fff, 0 0 0 0 rgba(43, 127, 255, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .answers.intervals.selecting .btn { animation: none; } }
+
+/* Some intervals selected: the labels of the others are gray */
+.answers.intervals.has-sel .btn:not(.sel) { color: var(--muted); }

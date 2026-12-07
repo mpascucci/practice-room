@@ -111,7 +111,7 @@
       <div class="side start">
         <button type="button" class="btn" id="drone" aria-pressed="false" data-i18n="drone">Drone</button>
         <!-- Modes, maqams: the 5th note played after the tetrachord, a toggle (on by default) -->
-        <button type="button" class="btn" id="fifthBtn" aria-pressed="true" hidden aria-label="Fifth" title="Fifth" data-i18n-attr="aria-label:fifthBtn title:fifthBtn">V</button>
+        <button type="button" class="btn" id="fifthBtn" aria-pressed="true" hidden aria-label="Fifth" title="Fifth" data-i18n-attr="aria-label:fifthBtn title:fifthBtn">5</button>
         <!-- the cut, a toggle: an arrow from the drone to the microphone, off straight through, on interrupted by a box (the filter) with a high-pass step in it -->
         <button type="button" class="btn mic" id="droneCut" aria-pressed="false" disabled aria-label="Cut the drone from the microphone" title="Cut the drone from the microphone" data-i18n-attr="aria-label:droneCut title:droneCut">
           <svg class="cut-off" viewBox="-29 0 82 24" aria-hidden="true"><path d="M-20 12h64M41 9l3 3-3 3"/></svg>
@@ -141,6 +141,13 @@
           <span class="label" data-i18n="random">Random</span>
         </button>
       </div>
+      <!-- Tonal grades: what the answer buttons show, the note names or the grades 1, 2, 3... (renderGrades in app.js) -->
+      <div class="seg-opts two grade-show" id="gradeShow" role="radiogroup" aria-label="Display" data-i18n-attr="aria-label:display" hidden>
+        <label><input type="radio" name="gradeShow" value="notes" checked><span data-i18n="dispNotes">Notes</span></label>
+        <label><input type="radio" name="gradeShow" value="grades"><span data-i18n="dispGrades">Grades</span></label>
+      </div>
+      <!-- Intervals: while pressed, the interval buttons select (blue outline) instead of answering; the next run asks only the selected ones (app.js) -->
+      <button type="button" class="btn" id="selectBtn" aria-pressed="false" hidden data-i18n="selectBtn">Select</button>
       <button class="play" type="button" aria-pressed="false" aria-label="Play" data-i18n-attr="aria-label:play">
         <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
         <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
