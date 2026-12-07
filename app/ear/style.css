@@ -6,7 +6,7 @@
 .tab-select { display: none; }
 @media (max-width: 600px) {
   .app:has(.tab-select) .modes { display: none; }
-  .tab-select { display: flex; flex-direction: row; flex-shrink: 0; width: min(100%, 560px); }   /* label on the left of the list */
+  .tab-select { display: flex; flex-direction: row; flex-shrink: 0; width: min(100%, 560px); padding-bottom: 12px; border-bottom: 1px solid var(--field-border); }   /* label on the left of the list; a line under it, as under the tabs */
   .tab-select select {
     flex: 1 1 0; min-width: 0; height: 44px; padding: 0 10px; border-radius: 10px;
     border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 1rem system-ui, sans-serif;
@@ -38,15 +38,15 @@
 .stage { min-height: 150px; }
 
 /* Settings: on tall screens as they were (the wrapper takes no box). Short screens (720 px or less: the home page's
-   iframe on a phone): those of Tonal grades collapsed into one line with their values (#settingsSum, as tall as a
-   select), shown under it when tapped (data-open); those of the other exercises (Intervals and Chords: Play style
-   toggle, Difficulty; Maqam: Root note, Speed, System) stay as they are, without the line; score and timer on one
+   iframe on a phone): those of Tonal grades and of Modes (Root note, Base scale, Speed) collapsed into one line with
+   their values (#settingsSum, as tall as a select), shown under it when tapped (data-open); those of Intervals and
+   Chords (Play style toggle, Difficulty) stay as they are, without the line; score and timer on one
    line. */
 .settings { display: contents; }
 .settings-sum { display: none; }
 @media (max-height: 720px) {
-  .settings:not([data-open]) > #scaleRow { display: none; }
-  .app:has(#scaleRow[hidden]) .settings-sum { display: none; }
+  .settings:not([data-open]) > :is(#scaleRow, #rootRow) { display: none; }
+  .app:has(#scaleRow[hidden]):not(:has(#rootRow:not([hidden]))) .settings-sum { display: none; }   /* neither shown */
   .app:has(.settings[data-open]) :is(.stage, .transport, .choices) { display: none; }   /* settings shown: only they, under the tabs */
   .settings-sum {
     display: flex; align-items: center; gap: 8px; flex-shrink: 0;
@@ -66,13 +66,12 @@
 /* The LED: a horizontal LED bar, Dynamics' look (dynamics.js #dynLeds): a dark housing (the row's ::before, centred
    in the row, within its 16 px margins) of segments (<b>, built by renderSeqDots in app.js), gray when off, all green
    (right) or red (wrong) when lit. A sequence (Tonal grades, Notes > 1, .seq): one group of segments per note (its
-   <i>), each lit by its own data-state as the note is answered; else one group, lit by the row's. Its row: 64 px;
-   short screens: the stage's spare height, at least 36 px. */
+   <i>), each lit by its own data-state as the note is answered; else one group, lit by the row's. Its row: 44 px,
+   just the housing (40 px), so that the hint sits right above the bar (the question is centred in the stage). */
 .question .led {
-  position: relative; flex: 0 0 64px; min-height: 48px; width: 100%; margin: 0; padding: 0 26px;
+  position: relative; flex: 0 0 44px; width: 100%; margin: 0; padding: 0 26px;
   display: flex; align-items: center; justify-content: center; gap: 8px;
 }
-@media (max-height: 720px) { .question .led { flex: 1 1 0; min-height: 36px; } }
 .question .led::before {
   content: ""; position: absolute; left: 16px; right: 16px; top: 50%; height: 40px; transform: translateY(-50%);
   border-radius: 6px; background: #121212; border: 1px solid #000; box-shadow: inset 0 2px 8px #000c, 0 1px 0 #ffffff14;

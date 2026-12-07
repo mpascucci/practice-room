@@ -977,19 +977,21 @@ const MAQAMS = {
 // Base scale (Modes tab): the base scales of Tonal grades (MODES in ../scales/scales.js), then, after a line, the
 // maqam systems (a "Maqam" group: Arabic, Turkish; Arabic by default). Rebuilt with the language, keeping the choice.
 const modesScaleSel = document.getElementById('modesScale');
+const MODES_NOT_OFFERED = ['diminished', 'chromatic'];   // base scales left out of Modes' list (chromatic: one mode, nothing to guess)
 function renderModesScales() {
-  const v = modesScaleSel.value || 'arabic';
+  const v = modesScaleSel.value || 'arabic';   // (a saved scale no longer offered: back to Arabic, below)
   const maqams = document.createElement('optgroup');
   maqams.label = 'Maqam';
   maqams.append(...Object.keys(MAQAMS).map((key) => new Option(t(key), key)));
-  modesScaleSel.replaceChildren(...Object.keys(MODES).map((key) => new Option(t(key), key)), document.createElement('hr'), maqams);
+  modesScaleSel.replaceChildren(...Object.keys(MODES).filter((key) => !MODES_NOT_OFFERED.includes(key)).map((key) => new Option(t(key), key)), document.createElement('hr'), maqams);
   modesScaleSel.value = v;
+  if (!modesScaleSel.value) modesScaleSel.value = 'arabic';
 }
 renderModesScales();
 I18N.onChange(renderModesScales);
 // A western base scale: its modes (the Mode list of Tonal grades, MODES), each played on a whole octave, in cents
 // above the root (the steps of the base scale from the mode's starting grade, then the octave). A scale with one mode
-// (chromatic) has one button, named after the scale. Split into rows of 4 at most (7 modes: 4 + 3), in MODES order.
+// (chromatic, not offered in the list) would have one button, named after the scale. Split into rows of 4 at most (7 modes: 4 + 3), in MODES order.
 function westernModes(scale) {
   const steps = STEPS[scale], n = steps.length, keys = MODES[scale];
   const modes = keys.map((key, mode) => {
@@ -1010,7 +1012,7 @@ let maqam = null;   // { index, missed }, null: no question yet
 function newMaqam() {
   let index;
   const n = maqamList().length;
-  do { index = randomInt(n); } while (n > 1 && index === maqam?.index);   // one mode (chromatic): the same again
+  do { index = randomInt(n); } while (n > 1 && index === maqam?.index);   // one mode only: the same again
   maqam = { index, missed: false, mel: newMelody(index) };
 }
 // A tetrachord (maqam) or a mode on an octave (western) from time `at`: up and back down, the top note twice

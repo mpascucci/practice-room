@@ -29,7 +29,7 @@ I18N.add({
     calTooClose: "pp and ff too close: try again, softer and louder",
   },
   it: {
-    root: 'Nota fondamentale',
+    root: 'Fondamentale',
     speed: 'Velocità',
     speedSlow: 'Lento',
     speedNormal: 'Normale',
@@ -94,7 +94,7 @@ I18N.add({
     close: "Chiudi",
   },
   fr: {
-    root: 'Note fondamentale',
+    root: 'Fondamentale',
     speed: 'Vitesse',
     speedSlow: 'Lent',
     speedNormal: 'Normal',
@@ -159,7 +159,7 @@ I18N.add({
     close: "Fermer",
   },
   es: {
-    root: 'Nota fundamental',
+    root: 'Fundamental',
     speed: 'Velocidad',
     speedSlow: 'Lento',
     speedNormal: 'Normal',
@@ -290,7 +290,7 @@ I18N.add({
     close: "Schließen",
   },
   pt: {
-    root: 'Nota fundamental',
+    root: 'Fundamental',
     speed: 'Velocidade',
     speedSlow: 'Lento',
     speedNormal: 'Normal',
