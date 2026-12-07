@@ -29,6 +29,8 @@ let url = null;
 let loaded = false;
 let playing = false;
 let loopA = null, loopB = null;
+let eng = false;   // the gapless loop engine (loopengine.js) is playing; the <audio> is paused. See "Gapless loop engine".
+let engTimer = 0, engSwapKey = '';
 const FB_W = 18, FB_H = 18;   // the fixed first beat's triangle on the waveform (px): top side width, height
 const LOOP_Y = 0.75;   // height of the A-B line and of the loop handles on the waveform, as a fraction from the top (1/4 from the bottom)
 let startMark = null;   // seconds: where the next play starts (set by clicking the waveform)
@@ -231,6 +233,7 @@ async function computePeaks(file, token) {
     const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const buf = await new Ctx(1, 1, 44100).decodeAudioData(await file.arrayBuffer());
     if (token !== loadToken) return;
+    engineData(buf);   // the decoded track is kept for the gapless loop player
     const out = new Float32Array(PEAK_BUCKETS);
     const size = buf.length / PEAK_BUCKETS;
     for (let c = 0; c < buf.numberOfChannels; c++) {
@@ -321,6 +324,7 @@ let ppCT = -1, ppEst = 0, ppNow = 0, ppRunning = false, ppSync = false;   // ppR
 let framePos = null;   // the position sampled once per animation frame, so the follow logic and the drawing agree to the pixel
 function playPos() {
   if (framePos != null) return framePos;
+  if (eng) return LoopEngine.pos() ?? audio.currentTime;   // the loop engine's clock is exact: no smoothing needed
   const ct = audio.currentTime, now = performance.now();
   if (!playing || audio.paused || loopWaitTimer) { ppCT = ct; ppEst = ct; ppNow = now; ppRunning = false; return ct; }
   if (ppRunning) ppEst += Math.min(0.1, (now - ppNow) / 1000) * audio.playbackRate;
@@ -367,6 +371,7 @@ function frame(now) {
 }
 // Start the animation only once the audio really runs (currentTime has moved), so a slow audio start-up is not shown as a hesitation.
 function startFramesWhenRunning() {
+  if (eng) { startFrames(); return; }   // the loop engine starts at once
   const t0 = audio.currentTime, since = performance.now();
   const check = () => {
     if (!playing) return;
@@ -397,7 +402,7 @@ function addMarker() {
   if (!loaded) return;
   // Stopped: the marker goes at the start position (the yellow line). Playing: at the current position (the start
   // mark doesn't move during playback, so using it would put every marker on the same spot).
-  const t = playing ? audio.currentTime : (startMark ?? audio.currentTime);
+  const t = playing ? curTime() : (startMark ?? audio.currentTime);
   if (markers.some((m) => Math.abs(m.t - t) < 0.1)) return;   // already marked here
   markers.push({ t, name: String(markerSeq) });
   markerSeq++;
@@ -925,6 +930,7 @@ function renderTranspose() {
 }
 function renderLoop() {
   drawWave();
+  engineSync();
   // the button names the action it will do: "Start Loop" when off, "Stop Loop" when on
   const label = t(state.loop ? 'stopLoop' : 'startLoop');
   el.loopOn.dataset.on = state.loop;
@@ -935,10 +941,11 @@ function renderLoop() {
 }
 function renderTime() {
   const d = audio.duration || 0;
-  el.cur.textContent = fmt(audio.currentTime);
+  const ct = curTime();
+  el.cur.textContent = fmt(ct);
   el.dur.textContent = fmt(d);
   {
-    el.seek.value = d ? Math.round(audio.currentTime / d * 1000) : 0;
+    el.seek.value = d ? Math.round(ct / d * 1000) : 0;
     fill(el.seek, el.seek.value, 0, 1000);
   }
   if (!raf) { followPlayhead(); drawWave(); }   // while playing, the frame loop does this
@@ -948,6 +955,7 @@ function renderPlay() {
   el.pause.disabled = !playing || recording;
   el.play.setAttribute('aria-label', t(playing ? 'pause' : 'play'));
   el.metroLink.classList.toggle('live', playing);   // its clicks are taps while playing: tap icon (style.css)
+  mediaState();   // the <audio> is paused while the loop engine plays
 }
 function renderEnabled() {
   for (const b of [el.play, el.rewind, el.addMarker, el.setA, el.setB, el.seek, el.armLoop]) b.disabled = !loaded;
@@ -1004,6 +1012,7 @@ function loopWrap() {
   // Speed-up: the new speed applies from this pass on, before the intro position and the restart are computed. The
   // restart below already puts the metronome back on the beat, so the delayed resync of a speed change is not needed.
   if (speedUpStep() && (metro || linked)) { clearTimeout(speedSyncTimer); speedSyncTimer = 0; }
+  if (engineHandoff()) return;   // the loop was rendered: the gapless loop engine plays it from here on
   audio.currentTime = introFrom();
   if (state.loopPause <= 0 && !metro && !linked) return;
   audio.pause();
@@ -1022,6 +1031,138 @@ function loopWrap() {
   }
   else then();
 }
+
+// ---------- Gapless loop engine ----------
+// Seeking the <audio> at B (even when it is paused before) costs a gap while the browser refills its pipeline. So when
+// an A-B loop is on, the loop (from the intro's start to B) is rendered once with speed and pitch applied (WSOLA,
+// wsola.js) and looped by Web Audio (loopengine.js): no seek, no gap. The <audio> stays paused meanwhile; curTime() and
+// playPos() read the engine's clock. The engine is entered when Play starts inside the loop, or at the first wrap
+// otherwise (it can't be before: the render must be ready). Settings:
+//   - moving A or B (or the intro): the old loop keeps playing, the new one starts at the next wrap;
+//   - speed or transpose: the loop restarts from its start with the new render (the speed-up ramp, which changes the
+//     speed by itself, is prepared in advance and swapped at the wrap);
+//   - not handled by the engine (the <audio> plays as before): loop pause, Metronome intro, linked metronome, tracks
+//     too big to be kept decoded, and any case where the render is not ready.
+const MAX_ENGINE_BYTES = 256 * 1024 * 1024;   // decoded size kept for the engine (float32 samples)
+function engineKey(u) { return `${u.from}|${u.b}|${u.speed}|${u.pitch}`; }
+function engineData(buf) {
+  const chs = [];
+  if (buf.length * buf.numberOfChannels * 4 <= MAX_ENGINE_BYTES) for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
+  LoopEngine.setData(chs, buf.sampleRate);
+  engineSync();
+}
+function engOK() {
+  return LoopEngine.has() && loaded && hasLoop() && state.loop && state.loopPause <= 0
+    && !(introActive() && state.introMode === 'metronome') && !(metroLink && EMBEDDED);
+}
+function unitNow(speed = state.speed) { return { from: introFrom(speed / 100), b: loopB, speed: speed / 100, pitch: 2 ** (state.transpose / 12) }; }
+function curTime() { return eng ? (LoopEngine.pos() ?? audio.currentTime) : audio.currentTime; }
+// The speed the next wrap will set (speed-up ramp), or null.
+function speedUpPeek() {
+  if (!speedUpOn || !speedUpRamp) return null;
+  if ((speedUpPasses + 1) % state.speedUpEvery || state.speed >= state.speedUpTo) return null;
+  return Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(Math.min(state.speedUpTo, state.speed + state.speedUpPct))));
+}
+function mediaState() { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'; }
+
+// Something that decides the loop changed (A, B, intro, speed, transpose, loop on/off, a track decoded): after a short
+// pause (sliders), render the new loop and, if the engine plays, switch to it.
+function engineSync() {
+  if (!LoopEngine.has()) return;
+  if (eng && !engOK()) { clearTimeout(engTimer); engTimer = 0; engineLeave(); return; }   // at once: still inside the user's gesture (audio.play() on iOS)
+  clearTimeout(engTimer);
+  engTimer = setTimeout(engineSyncNow, 150);
+}
+function engineSyncNow() {
+  engTimer = 0;
+  if (!engOK()) { if (eng) engineLeave(); return; }
+  const u = unitNow();
+  if (!eng && !speedUpRamp && speedUpOn) LoopEngine.prepare(unitNow(speedUpStart()));   // the ramp's first speed, for the next Play
+  LoopEngine.prepare(u).then((ok) => {
+    if (!eng || !engOK()) return;
+    if (!ok) { engineLeave(); return; }   // can't render it: the <audio> plays on with the new settings
+    const want = unitNow();
+    if (engineKey(want) !== engineKey(u)) return;   // changed again meanwhile: another sync follows
+    const cu = LoopEngine.unit(), pu = LoopEngine.pendingUnit();
+    if (engineKey(cu) === engineKey(u) || (pu && engineKey(pu) === engineKey(u))) return;
+    if (cu.speed !== u.speed || cu.pitch !== u.pitch) LoopEngine.start(u, u.from);   // restart the loop
+    else LoopEngine.swapAtSeam(u);                                                   // other A / B: at the next wrap
+  });
+}
+// While the <audio> plays: keep the render of the loop (and of the speed-up's next step) ready for the first wrap.
+function engineWarm() {
+  if (!engOK()) return;
+  LoopEngine.prepare(unitNow());
+  const nx = speedUpPeek();
+  if (nx != null) LoopEngine.prepare(unitNow(nx));
+}
+// While the engine plays (each tick): leave it when the setup no longer suits it, count wraps for the speed-up ramp,
+// and have the ramp's next speed swapped in at the coming wrap.
+function engineTick() {
+  if (!engOK()) { engineLeave(); return; }
+  for (let n = LoopEngine.seamsCrossed(); n > 0; n--) { speedUpStep(); engSwapKey = ''; }
+  // A change that was missed (a seek dropped a pending swap, a refused restart): reconcile.
+  if (!engTimer) {
+    const cu = LoopEngine.unit(), pu = LoopEngine.pendingUnit(), want = engineKey(unitNow());
+    if (cu && engineKey(cu) !== want && !(pu && engineKey(pu) === want)) engineSync();
+  }
+  const nx = speedUpPeek();
+  if (nx == null || engSwapKey === String(nx)) return;
+  engSwapKey = String(nx);
+  const u = unitNow(nx);
+  LoopEngine.prepare(u).then((ok) => { if (ok && eng && speedUpPeek() === nx) LoopEngine.swapAtSeam(u); });
+}
+// Play: start the engine at track position pos, if it applies and the loop is rendered (waits a little for a render
+// that is running). The context is unlocked here, inside the user's gesture, for the later hand-off as well.
+async function engineBegin(pos) {
+  if (!LoopEngine.has()) return false;
+  const unlocked = await LoopEngine.unlock();   // always, so the engine can take over later even if a setting now excludes it
+  if (!engOK()) return false;
+  const u = unitNow();
+  if (!unlocked || !(pos >= u.from && pos < u.b)) return false;   // outside the loop: the <audio> plays to B, the engine takes over there
+  if (!LoopEngine.ready(u)) await Promise.race([LoopEngine.prepare(u), new Promise((r) => setTimeout(r, 300))]);
+  if (!LoopEngine.ready(u) || !engOK()) return false;
+  LoopEngine.setVolume(audio.volume);
+  if (!LoopEngine.start(u, pos)) return false;
+  eng = true;
+  engSwapKey = '';
+  return true;
+}
+// At B, on the <audio>: if the loop is rendered, the engine takes over from the start of the next pass.
+function engineHandoff() {
+  if (eng || !engOK() || !LoopEngine.running()) return false;
+  const u = unitNow();
+  if (!LoopEngine.ready(u)) { LoopEngine.prepare(u); return false; }
+  LoopEngine.setVolume(audio.volume);
+  if (!LoopEngine.start(u, u.from)) return false;
+  eng = true;
+  engSwapKey = '';
+  audio.pause();
+  mediaState();
+  return true;
+}
+// Stop (or pause) the engine; its position goes to the <audio> unless Stop is about to put it on the start mark.
+function engineStop(toMark = false) {
+  if (!eng) return;
+  const p = LoopEngine.stop();
+  eng = false;
+  if (p != null && !(toMark && startMark != null)) audio.currentTime = p;
+}
+// The engine no longer suits (loop off, pause set, seek outside the loop...): the <audio> goes on from t (default: where the engine was).
+function engineLeave(t) {
+  if (!eng) return;
+  const p = LoopEngine.stop();
+  eng = false;
+  audio.currentTime = t ?? p ?? audio.currentTime;
+  ppSync = true; ppRunning = false;
+  if (playing) (state.transpose !== 0 ? ensurePitch() : Promise.resolve()).then(() => { if (playing && !eng) return audio.play(); }).catch(() => stop());
+}
+function engineSeek(t) {
+  const u = LoopEngine.unit();
+  if (u && t >= u.from && t < u.b) LoopEngine.jump(t);
+  else engineLeave(t);
+}
+document.addEventListener('visibilitychange', () => { if (eng && !document.hidden) LoopEngine.resume(); });
 
 // The audio waits RESTART_LEAD_MS (paused, already on the new position, so its seek is done) and the metronome is
 // told to restart from beat 1 at that same moment (epoch ms, see countInEnd), so both start together.
@@ -1046,7 +1187,11 @@ function metroOnGrid(action, pos, e, grid = beatGrid) {
 }
 
 function tick() {
-  if (hasLoop() && state.loop && !loopWaitTimer && audio.currentTime >= loopB) loopWrap();
+  if (eng) engineTick();
+  else {
+    if (hasLoop() && state.loop && !loopWaitTimer && audio.currentTime >= loopB) loopWrap();
+    if (!eng) engineWarm();
+  }
   sendLoopEnd();
   renderTime();
 }
@@ -1147,10 +1292,10 @@ function countInSpan() {
 let countInShowUntil = 0;
 const countInShown = () => countIn || performance.timeOrigin + performance.now() < countInShowUntil;
 // Where a pass of the loop starts.
-function introFrom() {
+function introFrom(rate = audio.playbackRate) {
   if (!introActive()) return loopA;
   if (state.introMode === 'rewind') return Math.max(0, loopA - state.introRewind);
-  if (state.introMode === 'rewindMetronome') return Math.max(0, loopA - metronomeMeasuresSec() * audio.playbackRate);
+  if (state.introMode === 'rewindMetronome') return Math.max(0, loopA - metronomeMeasuresSec() * rate);
   return loopA;
 }
 // Count-in: 0 = none, 1 = asked (fallback timer running), 2 = the metronome answered (timer until its last beat ends).
@@ -1284,21 +1429,31 @@ el.metroLink.addEventListener('click', () => {
   linkTapTimer = setTimeout(endTaps, LINK_TAP_MS);
 });
 
+let starting = false;
 async function start() {
-  if (!loaded || playing) return;
+  if (!loaded || playing || starting) return;
+  starting = true;
+  try { await startNow(); } finally { starting = false; }
+}
+async function startNow() {
   speedUpBegin();   // first, so the intro and the metronome use the ramp's start speed
   prepareLoop();
   // Starting on A with an intro: begin the first pass like the others (before A, or after a count-in). The start mark stays on A.
   const intro = introActive() && startMark != null && Math.abs(startMark - loopA) < 0.01;
   const countFirst = intro && state.introMode === 'metronome';
   const from = intro ? introFrom() : startMark;
+  const viaEngine = await engineBegin(from ?? audio.currentTime);   // the gapless loop engine plays it (the <audio> stays paused)
   // Only seek when needed: assigning currentTime, even to the same value, flushes the media pipeline and delays the start.
-  if (from != null) { if (Math.abs(audio.currentTime - from) > 0.01) audio.currentTime = from; }
+  if (viaEngine) { if (from == null) startMark = audio.currentTime; }
+  else if (from != null) { if (Math.abs(audio.currentTime - from) > 0.01) audio.currentTime = from; }
   else startMark = audio.currentTime;
   try {
-    if (state.transpose !== 0) await ensurePitch();
-    if (!countFirst) await audio.play();
+    if (!viaEngine) {
+      if (state.transpose !== 0) await ensurePitch();
+      if (!countFirst) await audio.play();
+    }
   } catch (err) {
+    engineStop();
     speedUpEnd();   // did not start: no ramp
     if (err.name === 'NotAllowedError') blocked();
     return;
@@ -1324,6 +1479,7 @@ function stop(pause = false) {
   if (recording) { stopRec(); return; }
   if (!playing) return;
   loopWaitCancel();
+  engineStop(!pause);   // the engine's position goes to the <audio>, which then stops / pauses like always
   if (!pause) speedUpEnd();   // Stop (not Pause): the speed goes back to what it was before the ramp
   audio.pause();
   if (pause) startMark = audio.currentTime;
@@ -1344,8 +1500,9 @@ const toggle = () => (recording ? stopRec() : playing ? stop() : start());
 // it; while stopped, any other seek (skip buttons, arrows) moves it too.
 function seekTo(t, mark = false) {
   if (!loaded) return;
-  audio.currentTime = Math.min(Math.max(0, t), audio.duration || 0);
-  if (mark || !playing) startMark = audio.currentTime;
+  t = Math.min(Math.max(0, t), audio.duration || 0);
+  if (eng) engineSeek(t); else audio.currentTime = t;
+  if (mark || !playing) startMark = t;
   if (mark) markLoop = loopKey();   // chosen with this loop: the next first play of it keeps the mark (prepareLoop)
   renderTime();
 }
@@ -1477,6 +1634,7 @@ function unloadTrack() {
   loadToken++;            // ignore a waveform still being decoded
   setWaveLoading(false);
   peaks = null;
+  LoopEngine.clear();
   loopA = loopB = null;
   clearMarkers();
   startMark = null;
@@ -1607,6 +1765,7 @@ function openFile(file, isTake = false, restored = false) {
   startMark = null;
   loaded = false;
   peaks = null;
+  LoopEngine.clear();
   rawPeak = 0;
   curFile = file;
   renderEnabled();
@@ -1857,6 +2016,7 @@ function replaceAudio(file) {
   el.name.textContent = trackName;
   loaded = false;
   peaks = null;
+  LoopEngine.clear();
   rawPeak = 0;
   renderEnabled();
   computePeaks(file, ++loadToken);
@@ -1896,6 +2056,7 @@ function setSpeed(v) {
   speedTempo(oldRate, audio.playbackRate);
   save();
   report();
+  engineSync();
 }
 function setTranspose(v) {
   const q = state.transposeFine ? 2 : 1;   // steps per semitone
@@ -1905,11 +2066,13 @@ function setTranspose(v) {
   applyPitch();
   if (state.transpose !== 0) ensurePitch().then(applyPitch);   // first use: build the graph (we are inside a user gesture)
   report();
+  engineSync();
 }
 function renderLoopPause() {
   el.loopPause.value = state.loopPause;
   fill(el.loopPause, state.loopPause, 0, 10);
   el.loopPauseOut.textContent = `${state.loopPause} s`;
+  engineSync();
 }
 // Intro button (loop settings), a toggle like Speed-up: off, a click opens the Intro dialog (behaviour: see Intro), and
 // closing it (any way) turns the intro on with the chosen mode; on, a click turns it off without the dialog. Saved
@@ -1918,6 +2081,7 @@ function renderLoopPause() {
 new ResizeObserver(() => $('loopIntro').style.setProperty('--loop-toggle-w', el.loopOn.offsetWidth + 'px')).observe(el.loopOn);
 const introDialog = $('introDialog'), introRewind = $('introRewind');
 function renderIntro() {
+  engineSync();
   const radio = introDialog.querySelector(`input[name="introMode"][value="${state.introMode}"]`);
   if (radio) radio.checked = true;
   introRewind.value = state.introRewind;
@@ -2086,6 +2250,14 @@ const ptrs = new Map();
 let pinch = null, gestureHadPinch = false;
 let sel = null;          // drag in progress: {x0, t0, active, mode, start}  mode: 'loop' (select a region), 'scrub' (touch: move the start mark) or 'pan' (mouse: translate the view)
 let armLoop = false;     // touch devices: the Select button is on, so the next drag selects a loop region
+// Changing the loop (dragging a limit bar, moving the loop, drawing a region) pauses playback when the drag starts; the
+// loop plays again from its start (A, or the intro's start) when the pointer is released.
+let dragPaused = false;
+function pauseForDrag() {
+  if (!playing || recording || dragPaused) return;
+  dragPaused = true;
+  stop(true);
+}
 let dragRange = null;    // [lo, hi] seconds while dragging out a loop region (preview only, applied on release)
 const MIN_LOOP = 0.2, DRAG_PX = 6, LIMIT_PX = 6, LINE_TOUCH_PX = 12, SNAP_PX = 10;
 
@@ -2321,6 +2493,7 @@ box.addEventListener('pointermove', (e) => {
     if (!sel.active && Math.abs(e.clientX - sel.x0) > (['limit', 'loopMove', 'grid', 'gridTempo'].includes(sel.mode) && e.pointerType !== 'touch' ? 2 : DRAG_PX)) {
       sel.active = true;
       if (sel.mode === 'pan') box.classList.add('panning');
+      if (['limit', 'loopMove', 'loop'].includes(sel.mode)) pauseForDrag();
     }
     if (sel.active && sel.mode === 'limit') {
       const t = timeAtX(e.clientX), d = audio.duration;
@@ -2361,6 +2534,7 @@ function endPointer(e) {
   ptrs.delete(e.pointerId);
   if (ptrs.size < 2) pinch = null;
   if (ptrs.size > 0) return;   // other fingers still down
+  const loopBefore = loopKey();
   if (s && (s.mode === 'limit' || s.mode === 'loopMove') && e.type === 'pointerup') {
     if (dragRange) setLoopLimits(dragRange[0], dragRange[1]);
     else if (s.mode === 'limit') { const t = s.which === 'A' ? loopA : loopB; if (t != null) seekTo(t, true); }   // a plain click on a limit bar: start mark exactly on it
@@ -2389,6 +2563,11 @@ function endPointer(e) {
   box.classList.remove('panning', 'dragging-limit', 'dragging-line');
   interacting = false;
   drawWave();
+  if (dragPaused) {   // playback was paused for the drag: play on, from the start of the new loop if it changed (else from where it was)
+    dragPaused = false;
+    if (loopKey() !== loopBefore && hasLoop()) startMark = loopA;
+    start();
+  }
 }
 // While Shift is held over the waveform (mouse), the pointer becomes a vertical line selector: Shift+drag selects a loop.
 const setShiftCursor = (on) => box.classList.toggle('shift-select', on);
@@ -2442,12 +2621,12 @@ el.seek.addEventListener('input', () => {
 });
 
 function setA() {
-  loopA = audio.currentTime;
+  loopA = startMark ?? audio.currentTime;   // the playback start position (blue mark), not the playhead
   if (loopB != null && loopB <= loopA + 0.2) loopB = null;
   renderLoop();
 }
 function setB() {
-  const t = audio.currentTime;
+  const t = startMark ?? audio.currentTime;
   if (loopA == null) loopA = 0;
   if (t <= loopA + 0.2) return;
   loopB = t;
@@ -2475,8 +2654,8 @@ window.addEventListener('keydown', (e) => {
   const t = e.target;
   const onRange = t instanceof HTMLInputElement && t.type === 'range';
   if (e.key === ' ') { if (!e.repeat) toggle(); }   // Space only starts / stops, whatever has the focus (never presses a focused button)
-  else if (e.key === 'ArrowLeft' && !onRange) seekTo(audio.currentTime - SEEK_STEP);
-  else if (e.key === 'ArrowRight' && !onRange) seekTo(audio.currentTime + SEEK_STEP);
+  else if (e.key === 'ArrowLeft' && !onRange) seekTo(curTime() - SEEK_STEP);
+  else if (e.key === 'ArrowRight' && !onRange) seekTo(curTime() + SEEK_STEP);
   else if ((e.key === 'r' || e.key === 'R') && canRecord) (recording ? stopRec() : startRec());
   else if ((e.key === 'm' || e.key === 'M') && loaded) addMarker();
   else if (e.key === '[' && loaded) setA();
@@ -2584,7 +2763,7 @@ window.addEventListener('message', (e) => {
   else if (a === 'stop') stop();
   else if (a === 'ping') report();
   else if (a === 'countinEnd' && Number.isFinite(e.data.at)) countInEnd(e.data.at);
-  else if (a === 'volume' && Number.isFinite(e.data.value)) audio.volume = Math.min(1, Math.max(0, e.data.value));   // ignored by iOS Safari
+  else if (a === 'volume' && Number.isFinite(e.data.value)) { audio.volume = Math.min(1, Math.max(0, e.data.value)); LoopEngine.setVolume(audio.volume); }   // audio.volume is ignored by iOS Safari
 });
 
 // ---------- Language ----------
