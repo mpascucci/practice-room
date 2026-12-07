@@ -37,6 +37,8 @@ I18N.add({
     microphone: 'Microfono',
     seyirRast: 'Rast',
     seyirAll: 'Tutte le note',
+    droneCut: 'Togli il bordone dal microfono',
+    filter: 'filtro',
   },
   fr: {
     tabGenerator: 'Générateur',
@@ -68,6 +70,8 @@ I18N.add({
     microphone: 'Microphone',
     seyirRast: 'Rast',
     seyirAll: 'Toutes les notes',
+    droneCut: 'Couper le bourdon du microphone',
+    filter: 'filtre',
   },
   es: {
     tabGenerator: 'Generador',
@@ -99,6 +103,8 @@ I18N.add({
     microphone: 'Micrófono',
     seyirRast: 'Rast',
     seyirAll: 'Todas las notas',
+    droneCut: 'Quitar el bordón del micrófono',
+    filter: 'filtro',
   },
   de: {
     tabGenerator: 'Generator',
@@ -130,6 +136,8 @@ I18N.add({
     microphone: 'Mikrofon',
     seyirRast: 'Rast',
     seyirAll: 'Alle Töne',
+    droneCut: 'Bordun aus dem Mikrofon filtern',
+    filter: 'Filter',
   },
   pt: {
     tabGenerator: 'Gerador',
@@ -161,5 +169,7 @@ I18N.add({
     microphone: 'Microfone',
     seyirRast: 'Rast',
     seyirAll: 'Todas as notas',
+    droneCut: 'Tirar o bordão do microfone',
+    filter: 'filtro',
   },
 });

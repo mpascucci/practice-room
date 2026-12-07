@@ -56,14 +56,31 @@ const Seyir = (() => {
     # ascending: the Çârgâh pentachord and tetrachord
     Çârgâh | Çârgâh | Gerdaniye | Çârgâh, Nevâ, Hüseynî, Acem, Gerdaniye, Muhayyer, Gerdaniye, Acem, Hüseynî, Nevâ, Çârgâh, Bûselik, Çârgâh
   `;
+  // One maqam per line: maqam | its scale, perde names separated by commas, from the karar up (at least to the güçlü's
+  // pentachord and beyond). All of them are marked on the chart's vertical axis, with the perdes of the seyir.
+  const SCALE_TEXT = `
+    Rast | Rast, Dügâh, Segâh, Çârgâh, Nevâ, Hüseynî, Eviç, Gerdaniye
+    Uşşak | Dügâh, Segâh, Çârgâh, Nevâ, Hüseynî, Acem, Gerdaniye, Muhayyer
+    Bûselik | Dügâh, Bûselik, Çârgâh, Nevâ, Hüseynî, Acem, Gerdaniye, Muhayyer
+    Kürdî | Dügâh, Kürdî, Çârgâh, Nevâ, Hüseynî, Acem, Gerdaniye, Muhayyer
+    Hicaz | Dügâh, Dik kürdî, Nîm hicaz, Nevâ, Hüseynî, Eviç, Gerdaniye, Muhayyer
+    Nikriz | Rast, Dügâh, Kürdî, Nîm hicaz, Nevâ, Hüseynî, Eviç, Gerdaniye
+    Saba | Dügâh, Segâh, Çârgâh, Hicaz, Hüseynî, Acem, Gerdaniye, Muhayyer
+    Segâh | Segâh, Çârgâh, Nevâ, Hüseynî, Eviç, Gerdaniye
+    Çârgâh | Çârgâh, Nevâ, Hüseynî, Acem, Gerdaniye, Muhayyer
+  `;
   const lines = (text) => text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   const PERDE = Object.fromEntries(lines(PERDE_TEXT).map((l) => { const i = l.lastIndexOf(' '); return [l.slice(0, i).trim(), +l.slice(i + 1)]; }));
   const KOMA_CENTS = 1200 / 53;
   // [{ name, karar, guclu, path: [perde names] }]
+  const SCALES = Object.fromEntries(lines(SCALE_TEXT).map((l) => {
+    const [name, scale] = l.split('|').map((f) => f.trim());
+    return [name, scale.split(',').map((p) => p.trim()).filter(Boolean)];
+  }));
   const SEYIR = lines(SEYIR_TEXT).flatMap((l) => {
     const [name, karar, guclu, path] = l.split('|').map((f) => f.trim());
-    const m = { name, karar, guclu, path: (path ?? '').split(',').map((p) => p.trim()).filter(Boolean) };
-    const unknown = [m.karar, m.guclu, ...m.path].filter((p) => !(p in PERDE));
+    const m = { name, karar, guclu, path: (path ?? '').split(',').map((p) => p.trim()).filter(Boolean), scale: SCALES[name] ?? [] };
+    const unknown = [m.karar, m.guclu, ...m.path, ...m.scale].filter((p) => !(p in PERDE));
     if (!name || !m.path.length || unknown.length) { console.warn('Seyir: skipped', name, unknown); return []; }
     return [m];
   });
@@ -87,10 +104,40 @@ const Seyir = (() => {
   const rastMidi = () => 48 + +rootSel.value;
   const kararMidi = () => rastMidi() + PERDE[maqam().karar] * KOMA_CENTS / 100;
 
-  // The name of a pitch (MIDI, fractional): the nearest note, and its distance in cents when 10 or more ("SI −19¢").
-  function pitchName(midi) {
-    const near = Math.round(midi), dev = Math.round((midi - near) * 100);
-    return noteName(((near % 12) + 12) % 12) + (Math.abs(dev) >= 10 ? ` ${dev > 0 ? '+' : '−'}${Math.abs(dev)}¢` : '');
+  // The name of a pitch, in the Turkish notation (Arel-Ezgi): a natural note of the Pythagorean series (commas from C: C 0,
+  // D 9, E 18, F 22, G 31, A 40, B 49) and an accidental by its distance in commas (1 koma, 4 bakiye, 5 küçük mücenneb,
+  // 8 büyük mücenneb), drawn by accidental() below. Given the commas above the karar (Rast's are those of its pitch
+  // class); returns { name (the natural note), acc: { n (commas), up } | null, extra (a text, for a distance with no sign) }.
+  const NAT = [[0, 0], [9, 2], [18, 4], [22, 5], [31, 7], [40, 9], [49, 11], [53, 0]];   // [commas from C, pitch class]
+  function pitchName(c) {
+    const k = ((Math.round((rastMidi() % 12) * 53 / 12) + PERDE[maqam().karar] + c) % 53 + 53) % 53;
+    for (const want of [0, 5, 4, 1, 8])
+      for (const [n, pc] of NAT) if (Math.abs(k - n) === want) return { name: noteName(pc), acc: want ? { n: want, up: k > n } : null, extra: '' };
+    const [n, pc] = NAT.reduce((p, q) => (Math.abs(q[0] - k) < Math.abs(p[0] - k) ? q : p));   // none: the nearest natural, in commas
+    return { name: noteName(pc), acc: null, extra: ` ${k > n ? '+' : '−'}${Math.abs(k - n)}` };
+  }
+  // The accidental's sign, an SVG group about 10 x 14 px centred on (x, y): the sharp for a rise, the flat for a fall.
+  // Koma: a sharp with one stroke, the reversed flat; bakiye: the plain sharp and flat; küçük mücenneb: two heavy slanted
+  // bars, a small flat; büyük mücenneb: a sharp with three strokes, a flat crossed by a bar.
+  function accidental({ n, up }, x, y, cls) {
+    const g = el('g', { transform: `translate(${x} ${y})`, class: `acc ${cls}` });
+    const path = (d, extra = {}) => g.append(el('path', { d, ...extra }));
+    if (up) {
+      // strokes (vertical) and the two slanted bars: koma, one stroke and short bars; bakiye, the plain sharp; küçük
+      // mücenneb, two heavy bars crossed by one slanted stroke; büyük mücenneb, three strokes
+      const half = n === 1 ? 3 : 4.5;
+      for (const sx of { 1: [0], 4: [-1.6, 1.6], 5: [], 8: [-2.8, 0, 2.8] }[n]) path(`M${sx} -6.5V6.5`);
+      if (n === 5) path('M-1.5 -6.5L1.5 6.5');
+      path(`M${-half} -1.5L${half} -4M${-half} 4.5L${half} 2`, n === 5 ? { class: 'heavy' } : {});
+    } else {
+      // koma: the reversed flat (a "d": the stem on the right, a small bowl); bakiye: the plain flat; küçük mücenneb:
+      // a smaller flat; büyük mücenneb: a flat crossed by a bar
+      const f = el('g', { transform: `scale(${n === 1 ? -1 : 1} 1) scale(${n === 5 ? 0.8 : 1})` });
+      f.append(el('path', { d: n === 1 ? 'M-2 -8V5M-2 5C4 2 4 -3.5 -2 -1' : 'M-2 -8V5M-2 5C6 1 5.5 -4.5 -2 -1' }));
+      if (n === 8) f.append(el('path', { d: 'M-5.5 0.5L2 -2.5M-5.5 -2.5L2 -5.5' }));
+      g.append(f);
+    }
+    return g;
   }
 
   // Simplified: the main notes of a path, by its shape: the first and the last, every karar and güçlü, and the turning
@@ -103,7 +150,7 @@ const Seyir = (() => {
     return kept.filter((p, i) => i === 0 || p !== kept[i - 1]);
   }
 
-  const levelsOf = (m) => [...new Set(m.path)].sort((a, b) => PERDE[a] - PERDE[b]);   // the perdes of a path, low to high
+  const levelsOf = (m) => [...new Set([...m.path, ...m.scale])].sort((a, b) => PERDE[a] - PERDE[b]);   // the perdes of a path, low to high
   const shown = () => { const m = maqam(); return simple ? { ...m, path: simplify(m.path, m.karar, m.guclu) } : m; };   // the path drawn
 
   // ---------- The chart (SVG, in pixels: redrawn when its box changes size) ----------
@@ -119,7 +166,8 @@ const Seyir = (() => {
     if (!w || !h) return;
     const m = shown(), karar = PERDE[m.karar];
     const pts = m.path.map((p) => PERDE[p] - karar);   // commas above the karar
-    const lo = Math.min(...pts), hi = Math.max(...pts);
+    const lv = levelsOf(m).map((p) => PERDE[p] - karar);   // the scale's notes too: the axis shows them all
+    const lo = Math.min(...pts, ...lv), hi = Math.max(...pts, ...lv);
     const left = 78, right = mic ? 62 : 16, top = 22, bottom = 22;   // room for the pitch names (left), the dots' labels, the aim bar (right)
     const x = (i) => left + (pts.length > 1 ? i * (w - left - right) / (pts.length - 1) : 0);
     const y = (c) => top + (hi === lo ? 0.5 : (hi - c) / (hi - lo)) * (h - top - bottom);
@@ -128,8 +176,10 @@ const Seyir = (() => {
     for (const p of levelsOf(m)) {
       const c = PERDE[p] - karar, cls = p === m.karar ? 'karar' : p === m.guclu ? 'guclu' : 'grid';
       svg.append(el('line', { x1: left - 6, x2: w - right, y1: y(c), y2: y(c), class: `guide ${cls}` }));
-      svg.append(el('text', { x: left - 10, y: y(c), class: `axis ${cls}`, 'text-anchor': 'end', 'dominant-baseline': 'middle' },
-        pitchName(kararMidi() + c * KOMA_CENTS / 100)));
+      const pn = pitchName(c);   // the accidental's sign after the note, at the axis
+      svg.append(el('text', { x: left - (pn.acc ? 21 : 10), y: y(c), class: `axis ${cls}`, 'text-anchor': 'end', 'dominant-baseline': 'middle' },
+        pn.name + pn.extra));
+      if (pn.acc) svg.append(accidental(pn.acc, left - 15, y(c), cls));
     }
     svg.append(el('polyline', { points: pts.map((c, i) => `${x(i)},${y(c)}`).join(' '), class: 'path' }));
     // played (microphone): each edge into a played note, from the second, drawn again in green
@@ -191,7 +241,7 @@ const Seyir = (() => {
   }
   new ResizeObserver(draw).observe(chart);
 
-  // ---------- Drone: the karar (from the Rast select) and the octave below, held while the button is on ----------
+  // ---------- Drone: the karar (from the Rast select) and its octave below, both an octave lower, held while the button is on ----------
   let drone = null;   // { oscs, env } while sounding
   function setDrone(on) {
     if (drone) {
@@ -203,7 +253,7 @@ const Seyir = (() => {
       audio();
       const env = ctx.createGain(), hz = 440 * 2 ** ((kararMidi() - 69) / 12);
       const wave = ctx.createPeriodicWave(new Float32Array(6), new Float32Array([0, 1, 0.5, 0.25, 0.12, 0.06]));
-      const oscs = [[1, 0.8], [0.5, 1]].map(([f, level]) => {   // the karar at 80 % of the level of the octave below
+      const oscs = [[0.5, 0.8], [0.25, 1]].map(([f, level]) => {   // the karar, an octave down, at 80 % of the level of the octave below it
         const osc = ctx.createOscillator(), gain = new GainNode(ctx, { gain: level });
         osc.setPeriodicWave(wave);
         osc.frequency.value = hz * f;
@@ -217,6 +267,9 @@ const Seyir = (() => {
       drone = { oscs, env };
     }
     droneBtn.setAttribute('aria-pressed', String(on));
+    cutBtn.disabled = !on;   // the cut only with the drone on; off with it
+    if (!on) cutBtn.setAttribute('aria-pressed', 'false');
+    routeMic();   // the cut follows the drone (on / off, new karar)
   }
   droneBtn.addEventListener('click', () => setDrone(!drone));
 
@@ -228,6 +281,29 @@ const Seyir = (() => {
   // notes are not awaited. Another note does nothing: wait for the right one. Dropouts shorter than MIC_GAP_MS do not
   // break a note. A new maqam, root or Simplified, or the microphone turned on again, starts from the first note.
   // The drone is heard too: with it on, use headphones (else its note may count as the karar).
+  // Drone cut (filter button right of Drone, enabled with the drone): as in the ear training (../ear/app.js), the
+  // microphone input goes through a steep high-pass before the analyser (a Butterworth of order 2 × CUT_STAGES: 2nd-order
+  // stages with the Butterworth Qs, 72 dB/octave in all), so that the pitch detection hears the voice or instrument, not the drone from
+  // the speakers. The cut-off is a minor 7th above the drone's higher note (the karar, an octave down): the notes up to
+  // the karar's octave below are cut as well: answer from the karar up (any octave counts).
+  const cutBtn = document.getElementById('droneCut');
+  const CUT_STAGES = 6, CUT_SEMITONES = 10;
+  const CUT_Q = Array.from({ length: CUT_STAGES }, (_, k) => 1 / (2 * Math.cos((2 * k + 1) * Math.PI / (4 * CUT_STAGES))));   // Q of stage k
+  function routeMic() {
+    if (!mic) return;
+    mic.src.disconnect();
+    for (const f of mic.cut) f.disconnect();
+    if (cutBtn.getAttribute('aria-pressed') === 'true' && drone) {
+      const hz = 440 * 2 ** ((kararMidi() - 12 - 69 + CUT_SEMITONES) / 12);
+      let node = mic.src;
+      for (const f of mic.cut) { f.frequency.value = hz; node = node.connect(f); }
+      node.connect(mic.analyser);
+    } else mic.src.connect(mic.analyser);
+  }
+  cutBtn.addEventListener('click', () => {
+    cutBtn.setAttribute('aria-pressed', String(cutBtn.getAttribute('aria-pressed') !== 'true'));
+    routeMic();
+  });
   const MIC_MIN_HZ = 50, MIC_MAX_HZ = 2000, MIC_RMS_GATE = 0.01, MIC_YIN_THRESHOLD = 0.12;
   const micBtn = document.getElementById('mic');
   function yinPitch(buf, sampleRate) {   // Hz, or 0: the ear training's (../ear/app.js)
@@ -291,7 +367,7 @@ const Seyir = (() => {
   const restart = () => { played = 0; draw(); };
   async function setMic(on) {
     if (!on) {
-      if (mic) { cancelAnimationFrame(mic.raf); mic.stream.getTracks().forEach((tr) => tr.stop()); mic.src.disconnect(); mic = null; draw(); }   // the aim bar goes
+      if (mic) { cancelAnimationFrame(mic.raf); mic.stream.getTracks().forEach((tr) => tr.stop()); mic.src.disconnect(); mic.cut.forEach((f) => f.disconnect()); mic = null; draw(); }   // the aim bar goes
       micBtn.setAttribute('aria-pressed', 'false');
       allBtn.disabled = true;
       return;
@@ -306,8 +382,9 @@ const Seyir = (() => {
     audio();
     const src = ctx.createMediaStreamSource(stream), analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
-    src.connect(analyser);   // not to the output
-    mic = { stream, src, analyser, buf: new Float32Array(analyser.fftSize), raf: 0, note: null };
+    const cut = CUT_Q.map((q) => new BiquadFilterNode(ctx, { type: 'highpass', Q: 20 * Math.log10(q) }));   // Web Audio: Q in dB for high-pass
+    mic = { stream, src, analyser, cut, buf: new Float32Array(analyser.fftSize), raf: 0, note: null };   // the input goes to the analyser only, never to the output
+    routeMic();
     allBtn.disabled = false;
     restart();
     mic.raf = requestAnimationFrame(listen);

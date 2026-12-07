@@ -96,6 +96,12 @@
       <div class="side start">
         <!-- Seyir: the drone on the karar, a toggle (the ear training's look: ../ear/style.css #drone) -->
         <button type="button" class="btn" id="drone" aria-pressed="false" hidden data-i18n="drone">Drone</button>
+        <!-- Seyir: the drone cut, a toggle (as the ear training's: ../ear/index.html #droneCut), enabled with the drone and the microphone's input -->
+        <button type="button" class="btn mic" id="droneCut" aria-pressed="false" hidden disabled aria-label="Cut the drone from the microphone" title="Cut the drone from the microphone" data-i18n-attr="aria-label:droneCut title:droneCut">
+          <svg class="cut-off" viewBox="-29 0 82 24" aria-hidden="true"><path d="M-20 12h64M41 9l3 3-3 3"/></svg>
+          <svg class="cut-on" viewBox="-29 0 82 24" aria-hidden="true"><path d="M-20 12H4.51M19.49 12H44M41 9l3 3-3 3"/><rect x="4.51" y="6.06" width="14.98" height="11.88" rx="1.8"/><path d="M7.63 15.08h2.5c1.56 0 1.87-6.16 3.74-6.16h2.5" stroke-width="1.5"/></svg>
+          <span class="cut-label" data-i18n="filter">filter</span>
+        </button>
         <!-- Seyir: the microphone, a toggle: play the path, each note held a second turns green (seyir.js) -->
         <button type="button" class="btn mic" id="mic" aria-pressed="false" hidden aria-label="Microphone" title="Microphone" data-i18n-attr="aria-label:microphone title:microphone">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>

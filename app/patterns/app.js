@@ -17,7 +17,7 @@ function showTab(tab) {
   for (const id of ['scaleRow', 'genRow', 'tempoRow', 'dirBtn', 'patternNotes']) document.getElementById(id).hidden = tab.id !== 'tab-giacomo';
   // Seyir: its row, chart, legend and drone; no Play or Replay (nothing to play there); the drone off elsewhere
   const seyirTab = tab.id === 'tab-seyir';
-  for (const id of ['seyirRow', 'seyirChart', 'seyirLegend', 'drone', 'mic', 'seyirAll']) document.getElementById(id).hidden = !seyirTab;
+  for (const id of ['seyirRow', 'seyirChart', 'seyirLegend', 'drone', 'droneCut', 'mic', 'seyirAll']) document.getElementById(id).hidden = !seyirTab;
   for (const el of document.querySelectorAll('.transport .play')) el.hidden = seyirTab;
   if (!seyirTab) { Seyir.droneOff(); Seyir.micOff(); }
   exercise = tab.id.slice(4);
