@@ -29,3 +29,6 @@ dev/
 .claude/settings.local.json
 .claude/
 CLAUDE.md
+
+# Git hooks (local)
+.githooks/
