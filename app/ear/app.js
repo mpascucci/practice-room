@@ -1,7 +1,7 @@
 // Ear training. Tonal grades: hear the tonic and then a note of the mode, and press that note.
 // Intervals: hear two notes, one after the other or together (Harmonic), and press the interval between them.
 // Chords: hear a chord, arpeggiated or together, and press its type.
-// Maqam: hear the first tetrachord of a maqam, note by note from the chosen root, and press its name.
+// Modes: hear the first tetrachord of a maqam (or a western mode on an octave), note by note from the chosen root, and press its name.
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 let exercise = 'grades';   // the shown tab: 'grades', 'intervals', 'intervals2' (the Chords tab) or 'maqam'
 const scores = { grades: [0, 0], intervals: [0, 0], intervals2: [0, 0], maqam: [0, 0] };   // [right, asked] of each tab
@@ -17,9 +17,10 @@ const showScore = () => {
 // grades with Notes > 1: repeat the sequence.
 function renderHint() {
   const hint = document.getElementById('exerciseHint');
-  hint.dataset.i18n = {
+  // Modes: asked only when shown (isMaqam() is defined further down; renderHint() runs before, on load).
+  hint.dataset.i18n = exercise === 'maqam' ? (isMaqam() ? 'hintMaqam' : 'hintMode') : {
     grades: +notesSel.value > 1 ? 'hintSequence' : 'hintGrades', intervals: 'hintIntervals',
-    intervals2: { ext1: 'hintChordsExt', ext2: 'hintChordsExt2' }[difficultySel.value] ?? 'hintChords', maqam: 'hintMaqam',
+    intervals2: { ext1: 'hintChordsExt', ext2: 'hintChordsExt2' }[difficultySel.value] ?? 'hintChords',
   }[exercise];
   hint.textContent = t(hint.dataset.i18n);
 }
@@ -31,14 +32,17 @@ function showTab(tab) {
     document.getElementById(other.getAttribute('aria-controls')).classList.toggle('off', other !== tab);
   }
   document.getElementById('scaleRow').hidden = tab.id !== 'tab-grades';
-  droneBtn.hidden = droneCutBtn.hidden = tab.id !== 'tab-grades';
+  droneBtn.hidden = tab.id !== 'tab-grades' && tab.id !== 'tab-maqam';   // Drone: Tonal grades and Modes
+  droneCutBtn.hidden = tab.id !== 'tab-grades';   // its cut: with the microphone, Tonal grades only
   micBtn.hidden = tab.id !== 'tab-grades';   // the microphone answers Tonal grades only
-  bassBtn.hidden = giveUpBtn.hidden = tab.id !== 'tab-intervals2';   // Root, Give up
+  bassBtn.hidden = giveUpBtn.hidden = tab.id !== 'tab-intervals2';
+  randomBtn.hidden = tab.id !== 'tab-maqam';   // Random: Modes only   // Root, Give up
   if (micBtn.hidden) setMic(false);
   document.getElementById('rootRow').hidden = tab.id !== 'tab-maqam';
   document.getElementById('harmonicRow').hidden = !tab.id.startsWith('tab-intervals');
   document.getElementById('harmonicRow').toggleAttribute('data-chords', tab.id === 'tab-intervals2');   // Melodic / Harmonic read Arpeggio / Chord there
   exercise = tab.id.slice(4);
+  tabSel.value = tab.id;   // the list that replaces the tabs on small screens
   renderHint();
   renderSeqDots();
   if (exercise in harmonicOf) {   // the Play style of this tab
@@ -50,6 +54,8 @@ function showTab(tab) {
   summarizeSettings();
   if (prefsReady) savePrefs();   // the last tab shown
 }
+const tabSel = document.getElementById('tabSel');
+tabSel.addEventListener('change', () => showTab(document.getElementById(tabSel.value)));
 let prefsReady = false;   // set once the saved preferences are restored, so that showing the first tab saves nothing
 tabs.forEach((tab, i) => {
   tab.addEventListener('click', () => showTab(tab));
@@ -169,7 +175,7 @@ function playNote(midi, at, level = 0.4, dur = NOTE_S) {
 const MUTE_S = 0.25;
 const micMuted = () => voices.some((v) => v.from <= ctx.currentTime && ctx.currentTime < v.to);
 
-// ---------- Drone: the tonic, one octave below, and the octave under it, held while the button is on (Tonal grades only) ----------
+// ---------- Drone: the tonic (Modes: the root note), one octave below, and the octave under it, held while the button is on (Tonal grades and Modes) ----------
 const droneBtn = document.getElementById('drone');
 let drone = null;   // { oscs, env } while sounding
 function startDrone() {
@@ -214,7 +220,7 @@ const droneCutBtn = document.getElementById('droneCut');
 const DRONE_CUT_STAGES = 6, DRONE_CUT_SEMITONES = 10;
 // Q of stage k of a Butterworth high-pass of order 2n: 1 / (2 cos((2k + 1) π / 4n))
 const DRONE_CUT_Q = Array.from({ length: DRONE_CUT_STAGES }, (_, k) => 1 / (2 * Math.cos((2 * k + 1) * Math.PI / (4 * DRONE_CUT_STAGES))));
-const droneHz = () => 440 * 2 ** ((tonicMidi() - 12 - 69) / 12);
+const droneHz = () => 440 * 2 ** (((exercise === 'maqam' ? 60 + +rootSel.value : tonicMidi()) - 12 - 69) / 12);   // Modes: under its root (C4..B4)
 function routeMic() {
   if (!mic) return;
   mic.src.disconnect();
@@ -943,30 +949,124 @@ const MAQAMS = {
     [['Bûselik', turkish(9, 4, 9)], ['Kürdî', turkish(4, 9, 9)], ['Nikriz', turkish(9, 4, 13)]],   // T B T, B T T, T B A (S): minor 3rd
   ],
 };
-const maqamSystemSel = document.getElementById('maqamSystem');
-const maqamList = () => MAQAMS[maqamSystemSel.value].flat();   // the maqams, in button order
+// Base scale (Modes tab): the base scales of Tonal grades (MODES in ../scales/scales.js), then, after a line, the
+// maqam systems (a "Maqam" group: Arabic, Turkish; Arabic by default). Rebuilt with the language, keeping the choice.
+const modesScaleSel = document.getElementById('modesScale');
+function renderModesScales() {
+  const v = modesScaleSel.value || 'arabic';
+  const maqams = document.createElement('optgroup');
+  maqams.label = 'Maqam';
+  maqams.append(...Object.keys(MAQAMS).map((key) => new Option(t(key), key)));
+  modesScaleSel.replaceChildren(...Object.keys(MODES).map((key) => new Option(t(key), key)), document.createElement('hr'), maqams);
+  modesScaleSel.value = v;
+}
+renderModesScales();
+I18N.onChange(renderModesScales);
+// A western base scale: its modes (the Mode list of Tonal grades, MODES), each played on a whole octave, in cents
+// above the root (the steps of the base scale from the mode's starting grade, then the octave). A scale with one mode
+// (chromatic) has one button, named after the scale. Split into rows of 4 at most (7 modes: 4 + 3), in MODES order.
+function westernModes(scale) {
+  const steps = STEPS[scale], n = steps.length, keys = MODES[scale];
+  const modes = keys.map((key, mode) => {
+    const start = modeStart(scale, mode);
+    const up = steps.map((_, i) => ((steps[(start + i) % n] - steps[start] + 12) % 12) * 100);
+    return [keys.length > 1 ? t(key) : t(scale), [...up, 1200]];
+  });
+  const rows = [];
+  for (let i = 0; i < modes.length; i += 4) rows.push(modes.slice(i, i + 4));
+  return rows;
+}
+const isMaqam = () => modesScaleSel.value in MAQAMS;   // Base scale: a maqam system, else a western base scale
+// The answers of the Base scale, by group (one .kind each): [name, up, down?] (cents; down, when given, the notes of
+// the way down).
+const modeGroups = () => (isMaqam() ? MAQAMS[modesScaleSel.value] : westernModes(modesScaleSel.value));
+const maqamList = () => modeGroups().flat();   // the maqams (or modes), in button order
 let maqam = null;   // { index, missed }, null: no question yet
 function newMaqam() {
   let index;
-  do { index = randomInt(maqamList().length); } while (index === maqam?.index);
-  maqam = { index, missed: false };
+  const n = maqamList().length;
+  do { index = randomInt(n); } while (n > 1 && index === maqam?.index);   // one mode (chromatic): the same again
+  maqam = { index, missed: false, mel: newMelody(index) };
 }
-// A tetrachord from time `at`: up and back down, the 4th note twice (1 2 3 4 4 3 2 1). Returns when the 4th note
-// first starts. Speed: Slow at the pace of the intervals, its notes ringing 30 % longer than theirs; Normal 30 %
+// A tetrachord (maqam) or a mode on an octave (western) from time `at`: up and back down, the top note twice
+// (1 2 3 4 4 3 2 1). Returns when the top note first starts. Speed: Slow at the pace of the intervals, its notes ringing 30 % longer than theirs; Normal 30 %
 // quicker and its notes decaying 30 % sooner; Fast 32 % quicker than Normal (× 1.2 × 1.1), its notes decaying as much sooner.
 const maqamSpeedSel = document.getElementById('maqamSpeed');
 function playTetrachord(index, at) {
   const root = 60 + +rootSel.value, [, up, down = up] = maqamList()[index];   // down: its own notes, if any
   const f = { slow: 1, normal: 1.3, fast: 1.3 * 1.2 * 1.1 }[maqamSpeedSel.value];
   const step = SECOND_AFTER_S / f, dur = NOTE_S * 1.3 / f;
-  // The first 4th is held twice as long: the way down starts one step later, and it rings twice as long (as long as
+  // The first top note is held twice as long: the way down starts one step later, and it rings twice as long (as long as
   // the others at Fast).
   const held = maqamSpeedSel.value === 'fast' ? dur : dur * 2;
-  [...up, ...[...down].reverse()].forEach((cents, i) => playNote(root + cents / 100, at + (i > 3 ? i + 1 : i) * step, 0.4, i === 3 ? held : dur));
-  return at + 3 * step;
+  const top = up.length - 1;
+  [...up, ...[...down].reverse()].forEach((cents, i) => playNote(root + cents / 100, at + (i > top ? i + 1 : i) * step, 0.4, i === top ? held : dur));
+  return at + top * step;
 }
-// Answers count once the 4th note has started (during the way down too).
-const askMaqam = (at) => { setReady(playTetrachord(maqam.index, at)); };
+// ---------- Random (#randomBtn, Modes only; saved as `random`) ----------
+// Instead of up and down the scale, a random melody on its notes, chosen as Tonal grades chooses its next note
+// (newTarget): from the current note, going back towards the root weighs 1, going further from it 1 / (1 + distance)
+// (even at the root); then a leap of n steps weighs 1 / n, at most an octave. No repeated note. Two nudges, so that the
+// melody can meet its rules: a note not heard yet weighs 3 times more, and so does the root once every note is heard.
+// Rules: from the root to the root (any octave), every note at least once, MEL_MIN to MEL_MAX notes; a melody that
+// does not meet them is drawn again (up to 500 times, then the scale is played in order: null).
+// A melody is in steps from the root: a western mode spans an octave on each side (as Tonal grades), a maqam's
+// tetrachord only its 4 notes (no octaves). The same steps fit every mode of the Base scale (same number of notes),
+// so a wrong answer replays the melody in the pressed mode.
+const randomBtn = document.getElementById('randomBtn');
+let randomOn = false;
+const renderRandom = () => randomBtn.setAttribute('aria-pressed', String(randomOn));
+randomBtn.addEventListener('click', () => { randomOn = !randomOn; renderRandom(); if (exercise === 'maqam') resetQuestion(); else maqam = null; savePrefs(); });
+const MEL_MIN = 8, MEL_MAX = 15;
+const stepsOf = (index) => (isMaqam() ? maqamList()[index][1].length : maqamList()[index][1].length - 1);   // notes per octave (western: without the octave)
+function randomMelody(n, octaves) {
+  const lo = octaves ? -n : 0, hi = octaves ? n : n - 1, deg = (k) => ((k % n) + n) % n;
+  for (let tries = 0; tries < 500; tries++) {
+    const mel = [0], heard = new Set([0]);
+    while (mel.length < MEL_MAX) {
+      const from = mel[mel.length - 1], away = 1 / (1 + Math.abs(from));
+      const dirs = [1, -1].filter((d) => from + d >= lo && from + d <= hi);
+      const dirW = dirs.map((d) => (d * from < 0 ? 1 : away)), dirSum = dirW.reduce((a, b) => a + b, 0);
+      const cands = [], weights = [];
+      dirs.forEach((d, j) => {
+        const lens = Array.from({ length: Math.min(d > 0 ? hi - from : from - lo, n) }, (_, i) => i + 1);
+        const lenSum = lens.reduce((a, len) => a + 1 / len, 0);
+        for (const len of lens) {
+          const k = from + d * len;
+          let w = (dirW[j] / dirSum) * (1 / len / lenSum);
+          if (!heard.has(deg(k))) w *= 3;
+          else if (heard.size === n && deg(k) === 0) w *= 3;
+          cands.push(k); weights.push(w);
+        }
+      });
+      const k = cands[pick(weights)];
+      mel.push(k);
+      heard.add(deg(k));
+      if (heard.size === n && deg(k) === 0 && mel.length >= MEL_MIN) return mel;
+    }
+  }
+  return null;
+}
+const newMelody = (index) => (randomOn ? randomMelody(stepsOf(index), !isMaqam()) : null);
+// A melody in the mode `index` from time `at`, at the pace of playTetrachord, its last note held. A maqam's note
+// reached from above takes its way-down pitch. Returns when every note has been heard (answers count from there).
+function playMelody(index, mel, at) {
+  const root = 60 + +rootSel.value, [, up, down = up] = maqamList()[index], n = stepsOf(index);
+  const f = { slow: 1, normal: 1.3, fast: 1.3 * 1.2 * 1.1 }[maqamSpeedSel.value];
+  const step = SECOND_AFTER_S / f, dur = NOTE_S * 1.3 / f;
+  const heard = new Set();
+  let ready = at;
+  mel.forEach((k, i) => {
+    const d = ((k % n) + n) % n, cents = (i > 0 && mel[i - 1] > k ? down : up)[d] + 1200 * Math.floor(k / n);
+    playNote(root + cents / 100, at + i * step, 0.4, i === mel.length - 1 ? dur * 2 : dur);
+    if (heard.size < n) { heard.add(d); if (heard.size === n) ready = at + i * step; }
+  });
+  return ready;
+}
+// The mode `index`: its melody if one is given (Random), else up and down.
+const playMode = (index, at, mel) => (mel ? playMelody(index, mel, at) : playTetrachord(index, at));
+// Answers count once the top note has started (during the way down too), or every note is heard (Random).
+const askMaqam = (at) => { setReady(playMode(maqam.index, at, maqam.mel)); };
 function playMaqam() {
   audio();
   silence();
@@ -978,14 +1078,14 @@ function playMaqam() {
 // No game (Play not pressed): the pressed maqam is played, to listen to it, and nothing is judged.
 function guessMaqam(index) {
   audio();
-  if (!maqam) { silence(); playTetrachord(index, ctx.currentTime + 0.05); return; }
+  if (!maqam) { silence(); playMode(index, ctx.currentTime + 0.05, newMelody(index)); return; }
   if (ctx.currentTime < readyAt) return;
   silence();
   const at = ctx.currentTime + 0.02;
   if (index !== maqam.index) {
     maqam.missed = true;
     setLed('wrong');
-    playTetrachord(index, at);   // the pressed maqam, to compare
+    if (!maqam.mel) playTetrachord(index, at);   // the pressed maqam, to compare; Random: nothing
     return 'wrong';
   }
   scoreRight(maqam.missed);
@@ -993,10 +1093,13 @@ function guessMaqam(index) {
   askMaqam(at + NEXT_AFTER_S);
   return 'right';
 }
-// The answer buttons of the system, in the order of MAQAMS, one .kind per group.
+// The answer buttons of the Base scale (modeGroups()), one .kind per group; .western: the modes of a western scale,
+// one row per group.
 function buildMaqamButtons() {
   let i = 0;
-  document.getElementById('maqamAnswers').replaceChildren(...MAQAMS[maqamSystemSel.value].map((group) => {
+  const answers = document.getElementById('maqamAnswers');
+  answers.classList.toggle('western', !isMaqam());
+  answers.replaceChildren(...modeGroups().map((group) => {
     const kind = document.createElement('div');
     kind.className = 'kind';
     kind.style.setProperty('--n', group.length);
@@ -1011,9 +1114,10 @@ function buildMaqamButtons() {
     return kind;
   }));
 }
-maqamSystemSel.addEventListener('change', () => { if (exercise === 'maqam') resetQuestion(); else maqam = null; buildMaqamButtons(); });
+modesScaleSel.addEventListener('change', () => { if (exercise === 'maqam') resetQuestion(); else maqam = null; buildMaqamButtons(); renderHint(); });
 buildMaqamButtons();
-rootSel.addEventListener('change', resetQuestion);
+I18N.onChange(buildMaqamButtons);   // the names of the modes
+rootSel.addEventListener('change', () => { resetQuestion(); if (drone) setDrone(true); });   // the drone follows the new root
 
 function resetQuestion() {
   maqam = null;
@@ -1079,16 +1183,16 @@ gradeButtons.forEach((b, i) => b.addEventListener('click', () => flash(b, guess(
 
 // ---------- Preferences ----------
 // The settings of every tab and the last tab shown, kept in localStorage ('ear:v1') and restored on load: Tonal
-// grades tonic, base scale, mode and notes; Intervals and Chords play style; Chords difficulty and bass; Maqam root, speed and system.
+// grades tonic, base scale, mode and notes; Intervals and Chords play style; Chords difficulty and bass; Modes root, base scale (with the maqam system) and speed.
 // Not the scores, nor the microphone or the drone.
 const PREFS_KEY = 'ear:v1';
-const maqamSelects = { root: rootSel, speed: maqamSpeedSel, system: maqamSystemSel };
+const maqamSelects = { root: rootSel, modesScale: modesScaleSel, speed: maqamSpeedSel };
 function savePrefs() {
   const prefs = {
     tab: tabs.find((tb) => tb.getAttribute('aria-selected') === 'true')?.id,
     tonic: tonicSel.value, scale: scaleSel.value, mode: modeSel.selectedIndex, notes: notesSel.value,
     harmonic: { ...harmonicOf },
-    difficulty: difficultySel.value, bass: bassOn,
+    difficulty: difficultySel.value, bass: bassOn, random: randomOn,
     ...Object.fromEntries(Object.entries(maqamSelects).map(([k, sel]) => [k, sel.value])),
   };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
@@ -1109,8 +1213,11 @@ function loadPrefs() {
     for (const k of Object.keys(harmonicOf)) if (typeof p.harmonic[k] === 'boolean') harmonicOf[k] = p.harmonic[k];
   pick(difficultySel, p.difficulty);
   if (typeof p.bass === 'boolean') bassOn = p.bass;
+  if (typeof p.random === 'boolean') randomOn = p.random;
+  renderRandom();
   applyDifficulty();
   for (const [k, sel] of Object.entries(maqamSelects)) pick(sel, p[k]);
+  if (p.modesScale == null) pick(modesScaleSel, p.system);   // saved before the Base scale: its System (arabic / turkish)
   buildMaqamButtons();
   return tabs.find((tb) => tb.id === p.tab);
 }

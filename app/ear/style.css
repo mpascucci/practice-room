@@ -2,6 +2,17 @@
 :root[data-theme="light"] { --bg: #eee5ee; --field-border: #d3c2d3; --btn-hover: #f6eef6; }
 .app { overflow-y: auto; }   /* very short screens scroll */
 .modes, .choices { width: min(100%, 560px); }
+/* small screens: the exercise tabs become a list (#tabSel, labelled Exercise), as tall as the selects */
+.tab-select { display: none; }
+@media (max-width: 600px) {
+  .app:has(.tab-select) .modes { display: none; }
+  .tab-select { display: flex; flex-direction: row; flex-shrink: 0; width: min(100%, 560px); }   /* label on the left of the list */
+  .tab-select select {
+    flex: 1 1 0; min-width: 0; height: 44px; padding: 0 10px; border-radius: 10px;
+    border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 1rem system-ui, sans-serif;
+  }
+  .tab-select select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+}
 /* the answer panels: only the shown one takes room, so the block is as tall as its answers (switching exercise may
    move the transport) */
 .choices .dlg-panel.off { display: none; }
@@ -113,6 +124,9 @@
 .answers.maqams .kind > .btn { flex: 1 1 0; min-width: 0; }
 .answers.maqams .kind > .btn:not(:first-child) { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
 .answers.maqams .kind > .btn:not(:last-child) { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
+/* the modes of a western scale (Modes tab): one row per group (4 + 3), their longer names on two lines if needed */
+.answers.maqams.western .kind { flex-basis: 100%; }
+.answers.maqams.western .btn { font-size: .85rem; line-height: 1.1; overflow-wrap: anywhere; }
 .scale-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 560px); }
 .scale-row[hidden] { display: none; }
 #scaleRow { grid-template-columns: repeat(3, minmax(0, 1fr)) 4.5rem; }   /* Notes: a narrow number */
@@ -129,9 +143,10 @@
 .scale-row select { width: 100%; height: 44px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 .95rem system-ui, sans-serif; }
 .scale-row select:disabled { opacity: .5; }   /* Mode, for the chromatic (one mode) */
 .scale-row select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-#drone[aria-pressed="true"], #rootBtn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
-#rootBtn svg { display: none; width: 22px; height: 22px; }   /* Root: its label; small screens: its icon */
-@media (max-width: 600px) { #rootBtn svg { display: block; } #rootBtn .label { display: none; } }
+#drone[aria-pressed="true"], #rootBtn[aria-pressed="true"], #randomBtn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+#rootBtn svg, #randomBtn svg { display: none; width: 22px; height: 22px; }   /* Root, Random: their label; small screens: their icon */
+#randomBtn svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 600px) { #rootBtn svg, #randomBtn svg { display: block; } #rootBtn .label, #randomBtn .label { display: none; } }
 /* microphone level under the score, -60..0 dB (--lvl, set by app.js): shown while the mic is on, its place kept when off.
    The colours are fixed along the bar (green, amber near the top, red at the end) and the level reveals them. */
 /* Intonation bar (see showTune in app.js), as the tap meter of ../rhythm/style.css: the note to guess as a viewfinder
@@ -172,7 +187,7 @@
 #droneCut .cut-label { font-size: .6rem; line-height: 1; font-weight: 600; }
 #droneCut .cut-label::after { content: " OFF"; }   /* the state after "filter", the same in every language */
 #droneCut[aria-pressed="true"] .cut-label::after { content: " ON"; }
-#drone[hidden], #mic[hidden], #droneCut[hidden] { display: none; }   /* Tonal grades only */
+#drone[hidden], #mic[hidden], #droneCut[hidden], #randomBtn[hidden] { display: none; }   /* Tonal grades only */
 #giveUp[hidden] { display: none; }   /* Chords only */
 #giveUp .cloth { fill: #fff; }   /* a white flag (its outline in the text colour) */
 /* Play while a question is on: Stop, red with the stop square (the metronome's shared play / stop styles) */
@@ -207,7 +222,7 @@
 .transport .side { display: contents; }
 .transport .btn { padding: 0 12px; }
 .root-row { grid-template-columns: minmax(0, 12rem); justify-content: center; }
-#rootRow { grid-template-columns: repeat(3, minmax(0, 12rem)); }   /* Maqam: Root note, Speed and System */
+#rootRow { grid-template-columns: repeat(3, minmax(0, 12rem)); }   /* Modes: Root note, Base scale and Speed */
 /* a pressed answer (grades, intervals): lit at once, then fades back to normal in .8 s like the LED (flash() in app.js).
    Green if right, red if wrong (data-state, the LED's colours darkened for white text), blue for a note of a sequence
    (judged at its end), amber if the press did not count. */
