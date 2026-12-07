@@ -55,6 +55,7 @@ const FILES = [
   'player/pitchshift.js',
   'player/wsola.js',
   'player/wsola-worker.js',
+  'player/clicktrack.js',
   'player/loopengine.js',
   'rhythm/index.html',
   'rhythm/style.css',

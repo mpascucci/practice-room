@@ -1044,7 +1044,7 @@ function loopWrap() {
 //   - not handled by the engine (the <audio> plays as before): loop pause, Metronome intro, linked metronome, tracks
 //     too big to be kept decoded, and any case where the render is not ready.
 const MAX_ENGINE_BYTES = 256 * 1024 * 1024;   // decoded size kept for the engine (float32 samples)
-function engineKey(u) { return `${u.from}|${u.b}|${u.speed}|${u.pitch}`; }
+function engineKey(u) { return `${u.from}|${u.b}|${u.speed}|${u.pitch}|${u.clk || ''}`; }
 function engineData(buf) {
   const chs = [];
   if (buf.length * buf.numberOfChannels * 4 <= MAX_ENGINE_BYTES) for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
@@ -1053,9 +1053,28 @@ function engineData(buf) {
 }
 function engOK() {
   return LoopEngine.has() && loaded && hasLoop() && state.loop && state.loopPause <= 0
-    && !(introActive() && state.introMode === 'metronome') && !(metroLink && EMBEDDED);
+    && !(introActive() && state.introMode === 'metronome') && !(metroLink && EMBEDDED && introActive());   // a linked metronome is rendered into the loop (clickCfg), but not together with an intro
 }
-function unitNow(speed = state.speed) { return { from: introFrom(speed / 100), b: loopB, speed: speed / 100, pitch: 2 ** (state.transpose / 12) }; }
+function unitNow(speed = state.speed) {
+  const from = introFrom(speed / 100);
+  return { from, b: loopB, speed: speed / 100, pitch: 2 ** (state.transpose / 12), clk: clickCfg(from, speed / 100) };
+}
+// The linked metronome, for the loop engine: its clicks are rendered into the loop (clicktrack.js), beat 1 (or the
+// grid's beat) at the start of every pass, so the metronome app plays nothing meanwhile. null: no link. The beats are
+// those of the beat grid if there is one (its first tick at or after the start of the pass), else beat 1 on the start.
+function clickCfg(from, rate) {
+  if (!(metroLink && EMBEDDED)) return null;
+  const { beat, states } = metroSettings();
+  let real = beat, first = 0, idx0 = 0;
+  if (beatGrid) {
+    const n = Math.ceil((from - beatGrid.t0) / beatGrid.step - 1e-6);
+    real = beatGrid.step / rate;
+    first = (beatGrid.t0 + n * beatGrid.step - from) / rate;
+    idx0 = gridBeat(n);
+  }
+  const r = (x) => Math.round(x * 1e5) / 1e5;
+  return JSON.stringify({ ...metroSound(), beat: r(real), first: r(first), idx0, states });
+}
 function curTime() { return eng ? (LoopEngine.pos() ?? audio.currentTime) : audio.currentTime; }
 // The speed the next wrap will set (speed-up ramp), or null.
 function speedUpPeek() {
@@ -1126,6 +1145,7 @@ async function engineBegin(pos) {
   if (!LoopEngine.start(u, pos)) return false;
   eng = true;
   engSwapKey = '';
+  if (metroLink) toShell('stop');   // its clicks are in the loop now: the metronome app stays silent
   return true;
 }
 // At B, on the <audio>: if the loop is rendered, the engine takes over from the start of the next pass.
@@ -1137,6 +1157,7 @@ function engineHandoff() {
   if (!LoopEngine.start(u, u.from)) return false;
   eng = true;
   engSwapKey = '';
+  if (metroLink) toShell('stop');   // the first pass played with the metronome app; from here its clicks are in the loop
   audio.pause();
   mediaState();
   return true;
@@ -1155,7 +1176,11 @@ function engineLeave(t) {
   eng = false;
   audio.currentTime = t ?? p ?? audio.currentTime;
   ppSync = true; ppRunning = false;
-  if (playing) (state.transpose !== 0 ? ensurePitch() : Promise.resolve()).then(() => { if (playing && !eng) return audio.play(); }).catch(() => stop());
+  if (playing) (state.transpose !== 0 ? ensurePitch() : Promise.resolve()).then(() => { if (playing && !eng) return audio.play(); }).then(() => {
+    if (!(playing && !eng && metroLink)) return;   // the loop's clicks are gone: the metronome app plays again, on the grid
+    if (beatGrid) metroOnGrid('play', playPos(), performance.timeOrigin + performance.now());
+    else { toShell('play'); metroT0 = playPos(); }
+  }).catch(() => stop());
 }
 function engineSeek(t) {
   const u = LoopEngine.unit();
@@ -1236,9 +1261,28 @@ function metroSettings() {
   // states: every beat of one pass of the measures (silent / normal / accent), in order
   return (metroCfg = { beat: 60 / (bpm * mult), lens, states });
 }
+// The metronome's sound settings (same origin), cached like metroCfg.
+let metroSnd = null;
+function metroSound() {
+  if (metroSnd) return metroSnd;
+  const snd = { mode: 'click', normalMidi: 50, accentMidi: 38, noteLen: 1 / 3, timbre: 'brass', perc: 'bass-snare' };
+  try {
+    const s = JSON.parse(localStorage.getItem('metronome:v2'));
+    const mode = s?.mode === 'drum' ? 'percussion' : s?.mode;
+    if (['click', 'instrument', 'percussion', 'mute'].includes(mode)) snd.mode = mode;
+    for (const k of ['normalMidi', 'accentMidi']) if (Number.isFinite(s?.[k])) snd[k] = s[k];
+    if (Number.isFinite(s?.noteLen) && s.noteLen > 0) snd.noteLen = s.noteLen;
+    if (['string', 'brass'].includes(s?.timbre)) snd.timbre = s.timbre;
+    const perc = s?.perc === 'darabouka' ? 'darabuka' : s?.perc;
+    if (['machine', 'bass-snare', 'darabuka', 'tapan', 'pier'].includes(perc)) snd.perc = perc;
+  } catch {}
+  return (metroSnd = snd);
+}
 window.addEventListener('storage', (e) => {
   if (e.key !== 'metronome:v2' && e.key !== null) return;
   metroCfg = null;
+  metroSnd = null;
+  engineSync();   // its tempo, measures or sound changed: the clicks in the loop are rendered again
   if (Math.abs(60 / metroSettings().beat - sentBpm) > 2.01) trackBeat = 0;   // tempo changed elsewhere, not by a speed change (2: its rounding to whole bpm, x4 multiplier)
   drawWave();
   renderMetroBpm();
@@ -1304,7 +1348,9 @@ function introFrom(rate = audio.playbackRate) {
 // countInStart: epoch ms of the count-in's first beat (estimated when asked, exact once the metronome answers);
 // drawWave() shows the count-in beats on the waveform just before A (see drawCountIn).
 let countIn = 0, metroOwned = false, countInStart = 0;
-const toShell = (action, extra) => { if (EMBEDDED) parent.postMessage({ type: 'intro', app: 'player', action, ...extra }, '*'); };
+const toShell = (action, extra) => {
+  if (eng && metroLink && (action === 'play' || action === 'restart' || action === 'loopEnd')) return;   // its clicks are rendered into the loop (clickCfg)
+  if (EMBEDDED) parent.postMessage({ type: 'intro', app: 'player', action, ...extra }, '*'); };
 function beginCountIn() {
   countIn = 1;
   countInStart = performance.timeOrigin + performance.now();
@@ -1442,6 +1488,7 @@ async function startNow() {
   const intro = introActive() && startMark != null && Math.abs(startMark - loopA) < 0.01;
   const countFirst = intro && state.introMode === 'metronome';
   const from = intro ? introFrom() : startMark;
+  if (metroLink) ensureGrid();   // before the engine renders the loop: its clicks follow the grid
   const viaEngine = await engineBegin(from ?? audio.currentTime);   // the gapless loop engine plays it (the <audio> stays paused)
   // Only seek when needed: assigning currentTime, even to the same value, flushes the media pipeline and delays the start.
   if (viaEngine) { if (from == null) startMark = audio.currentTime; }

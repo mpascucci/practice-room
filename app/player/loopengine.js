@@ -10,7 +10,7 @@ const LoopEngine = (() => {
   const MARGIN = 1;              // seconds of track kept around a loop when it is sent to the renderer (stretch context)
   const FADE = 0.004;            // s, cross-fade between two sources (restart, jump)
   const CACHE_MAX = 4;
-  const key = (u) => `${u.from}|${u.b}|${u.speed}|${u.pitch}`;
+  const key = (u) => `${u.from}|${u.b}|${u.speed}|${u.pitch}|${u.clk || ''}`;   // clk: the metronome's clicks mixed into the loop (JSON, see clicktrack.js), or none
 
   let data = null;               // { chs: Float32Array[], sr } decoded track
   let ctx = null, master = null; // AudioContext and its volume node
@@ -72,10 +72,15 @@ const LoopEngine = (() => {
     if (bad.has(k)) return Promise.resolve(false);
     if (busy.has(k)) return busy.get(k);
     const mine = data;
-    const p = renderPcm(u).then((out) => {
+    const p = renderPcm(u).then(async (out) => {
+      if (data !== mine) { busy.delete(k); return false; }   // the track changed meanwhile
+      if (!out || !out[0] || !out[0].length) { busy.delete(k); bad.add(k); return false; }
+      if (u.clk) {   // the metronome's clicks, rendered for one pass and added to every channel
+        const ck = await ClickTrack.render(JSON.parse(u.clk), mine.sr, out[0].length);
+        for (const ch of out) for (let i = 0; i < ck.length; i++) ch[i] += ck[i];
+        if (data !== mine) { busy.delete(k); return false; }
+      }
       busy.delete(k);
-      if (data !== mine) return false;   // the track changed meanwhile
-      if (!out || !out[0] || !out[0].length) { bad.add(k); return false; }
       const c = ensureCtx();
       const buf = c.createBuffer(out.length, out[0].length, mine.sr);
       out.forEach((x, i) => buf.copyToChannel(x, i));
