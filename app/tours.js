@@ -51,13 +51,26 @@ const TOURS = {
     { app: 'drone', sel: '#harmWrap', text: 'tourHarm' },
     { app: 'drone', sel: '#tunerToggle', text: 'tourTuner' },
   ],
+  // the steps of the open exercise only (the others' controls are hidden, so skipped)
   ear: [
-    { app: 'ear', sel: '[role="tablist"]', text: 'tourExercise' },
+    { app: 'ear', sel: ['[role="tablist"]', '.tab-select'], text: 'tourExercise' },   // small screens: the list
     { app: 'ear', sel: '#settings', text: 'tourEarSettings' },
+    { app: 'ear', sel: '#dynMeter', text: 'tourDynMeter' },   // Dynamics
     { app: 'ear', sel: '#replay', text: 'tourReplay' },
-    { app: 'ear', sel: '.answers', text: 'tourAnswers' },
+    { app: 'ear', sel: '.dlg-panel:not(.off) .answers', text: 'tourAnswers' },
     { app: 'ear', sel: '#drone', text: 'tourEarDrone' },
+    { app: 'ear', sel: '#randomBtn', text: 'tourEarRandom' },   // Modes
     { app: 'ear', sel: '#mic', text: 'tourEarMic' },
+    { app: 'ear', sel: '#dynMic', text: 'tourDynMic' },   // Dynamics
+    { app: 'ear', sel: '#calibBtn', text: 'tourDynCalib' },
+  ],
+  patterns: [
+    { app: 'patterns', sel: ['#scaleRow', '#settingsSum'], text: 'tourPatScale' },   // short screens: its line
+    { app: 'patterns', sel: ['#genRow', '#genSum'], text: 'tourPatGen' },
+    { app: 'patterns', sel: '#tempoRow', text: 'tourPatTempo' },
+    { app: 'patterns', sel: '#patternNotes', text: 'tourPatNotes' },
+    { app: 'patterns', sel: '#dirBtn', text: 'tourPatDir' },
+    { app: 'patterns', sel: '.transport > .play', text: 'tourPatPlay' },
   ],
   player: [
     { app: 'player', sel: '.open', text: 'tourOpen' },
