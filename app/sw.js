@@ -60,6 +60,7 @@ const FILES = [
   'ear/index.html',
   'ear/style.css',
   'ear/app.js',
+  'ear/dynamics.js',
   'ear/strings.js',
   'scales/scales.js',
   'scales/strings.js',

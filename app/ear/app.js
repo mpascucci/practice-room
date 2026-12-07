@@ -3,9 +3,9 @@
 // Chords: hear a chord, arpeggiated or together, and press its type.
 // Modes: hear the first tetrachord of a maqam (or a western mode on an octave), note by note from the chosen root, and press its name.
 const tabs = [...document.querySelectorAll('[role="tab"]')];
-let exercise = 'grades';   // the shown tab: 'grades', 'intervals', 'intervals2' (the Chords tab) or 'maqam'
-const scores = { grades: [0, 0], intervals: [0, 0], intervals2: [0, 0], maqam: [0, 0] };   // [right, asked] of each tab
-const times = { grades: [0, 0], intervals: [0, 0], intervals2: [0, 0], maqam: [0, 0] };    // [seconds in all, right answers] of each tab
+let exercise = 'grades';   // the shown tab: 'grades', 'intervals', 'intervals2' (the Chords tab), 'maqam' (Modes) or 'dynamics' (dynamics.js)
+const scores = { grades: [0, 0], intervals: [0, 0], intervals2: [0, 0], maqam: [0, 0], dynamics: [0, 0] };   // [right, asked] of each tab
+const times = { grades: [0, 0], intervals: [0, 0], intervals2: [0, 0], maqam: [0, 0], dynamics: [0, 0] };    // [seconds in all, right answers] of each tab
 const showScore = () => {
   const [right, asked] = scores[exercise];
   document.getElementById('scoreRight').textContent = right;
@@ -17,6 +17,7 @@ const showScore = () => {
 // grades with Notes > 1: repeat the sequence.
 function renderHint() {
   const hint = document.getElementById('exerciseHint');
+  if (exercise === 'dynamics') return;   // no hint there (hidden)
   // Modes: asked only when shown (isMaqam() is defined further down; renderHint() runs before, on load).
   hint.dataset.i18n = exercise === 'maqam' ? (isMaqam() ? 'hintMaqam' : 'hintMode') : {
     grades: +notesSel.value > 1 ? 'hintSequence' : 'hintGrades', intervals: 'hintIntervals',
@@ -36,12 +37,19 @@ function showTab(tab) {
   droneCutBtn.hidden = tab.id !== 'tab-grades';   // its cut: with the microphone, Tonal grades only
   micBtn.hidden = tab.id !== 'tab-grades';   // the microphone answers Tonal grades only
   bassBtn.hidden = giveUpBtn.hidden = tab.id !== 'tab-intervals2';
-  randomBtn.hidden = tab.id !== 'tab-maqam';   // Random: Modes only   // Root, Give up
+  randomBtn.hidden = tab.id !== 'tab-maqam';   // Random: Modes only
   if (micBtn.hidden) setMic(false);
+  // Dynamics (dynamics.js): Calibrate and its own microphone, no Play or Replay (nothing to play); its microphone off
+  // elsewhere. The stage shows only its bar (style.css, data-exercise).
+  const dynTab = tab.id === 'tab-dynamics';
+  for (const id of ['dynMeter', 'calibBtn', 'dynMic']) document.getElementById(id).hidden = !dynTab;
+  for (const el of document.querySelectorAll('.transport .play')) el.hidden = dynTab;
+  if (!dynTab) Dyn.setMic(false);
   document.getElementById('rootRow').hidden = tab.id !== 'tab-maqam';
   document.getElementById('harmonicRow').hidden = !tab.id.startsWith('tab-intervals');
   document.getElementById('harmonicRow').toggleAttribute('data-chords', tab.id === 'tab-intervals2');   // Melodic / Harmonic read Arpeggio / Chord there
   exercise = tab.id.slice(4);
+  document.querySelector('.app').dataset.exercise = exercise;
   tabSel.value = tab.id;   // the list that replaces the tabs on small screens
   renderHint();
   renderSeqDots();
@@ -382,7 +390,7 @@ function micHear(f) {
   const pc = midi % 12;
   const degree = Array.from({ length: scaleSize() }, (_, dg) => dg).find((dg) => midiOf(dg) % 12 === pc);
   if (degree === undefined) {   // not in the scale: no button to light
-    if (seqMode()) guess(-1, true); else { missed = true; setLed('wrong'); }
+    if (seqMode()) guess(-1, true); else { countMiss(missed); missed = true; setLed('wrong'); }
     return;
   }
   flash(gradeButtons[degree], guess(degree, true));
@@ -456,13 +464,23 @@ function newTarget() {
 const seqMode = () => +notesSel.value > 1;
 let seq = [], seqPos = 0, seqWrong = false;   // the notes (scale steps), the next one to answer, a wrong answer so far
 let seqMarks = [];                            // per note: 'right' / 'wrong' once answered (the LED's disks)
-// The LED in a sequence (.seq): one disk per note, each lit as its note is answered; else one plain disk (its <i>
-// draws it on short screens). Shown so in Tonal grades with Notes > 1, even before a game.
+// The LED, a horizontal bar of segments (style.css): in a sequence (.seq), one group of segments per note, each lit
+// as its note is answered; else one group, lit by the row's state. Shown so in Tonal grades with Notes > 1, even before a game.
+const LED_SEGMENTS = 24;   // the LED bar: its segments in all (one group per note of a sequence)
 function renderSeqDots() {
   const seqOn = exercise === 'grades' && +notesSel.value > 1, n = seqOn ? +notesSel.value : 1;
   led.classList.toggle('seq', seqOn);
   led.style.setProperty('--n', n);
-  if (led.children.length !== n) led.replaceChildren(...Array.from({ length: n }, () => document.createElement('i')));
+  // each <i> holds its segments (<b>): LED_SEGMENTS shared out, at least 2 a note
+  if (led.dataset.n !== String(n)) {
+    const segs = Math.max(2, Math.round(LED_SEGMENTS / n));
+    led.replaceChildren(...Array.from({ length: n }, () => {
+      const group = document.createElement('i');
+      group.append(...Array.from({ length: segs }, () => document.createElement('b')));
+      return group;
+    }));
+    led.dataset.n = n;
+  }
   [...led.children].forEach((d, i) => { if (seqOn && seqMarks[i]) d.dataset.state = seqMarks[i]; else delete d.dataset.state; });
 }
 const clearMarks = () => { seqMarks = []; renderSeqDots(); };
@@ -492,14 +510,14 @@ function playSequence(at, tonic = false) {
 function seqAnswer(degree, k, at, fromMic) {
   if (!fromMic) gradeNote(midiOf(k), at);   // the pressed note sounds (not a sung one: you just sang it)
   const right = degree === degreeOf(seq[seqPos]);
-  if (!right) seqWrong = true;
+  if (!right) { countMiss(missed); missed = seqWrong = true; }   // the round is wrong: counted at once
   seqMarks[seqPos] = right ? 'right' : 'wrong';
   renderSeqDots();
   freezeTune();
   if (++seqPos < seq.length) { target = seq[seqPos]; return 'given'; }
   const again = at + SEQ_AGAIN_S;
   if (seqWrong) {
-    missed = true;
+    missed = true;   // counted at its first wrong note
     setLed('wrong');
     restartSequence();
   } else {
@@ -540,6 +558,7 @@ function ask(scale = false) {
 }
 // Play: a first question, or the current one heard again. `scale`: in Tonal grades, the scale before it (Play).
 function play(scale = false) {
+  if (exercise === 'dynamics') return;   // nothing to play
   if (exercise === 'intervals2') return playChord();
   if (exercise === 'intervals') return playInterval();
   if (exercise === 'maqam') return playMaqam();
@@ -563,7 +582,7 @@ function guess(degree, fromMic = false) {
   if (target === null) { gradeNote(midiOf(k), at); return; }   // no question: the buttons just sound their note
   if (seqMode()) return seqAnswer(degree, k, at, fromMic);
   if (degree !== degreeOf(target)) {
-    missed = true;
+    countMiss(missed); missed = true;
     setLed('wrong');
     if (!fromMic) gradeNote(midiOf(k), at);   // a wrong answer sounds, to compare (not one from the mic: you just played it)
     freezeTune();
@@ -578,6 +597,14 @@ function guess(degree, fromMic = false) {
   return 'right';
 }
 // A right answer: green light, and the question counts (as right only if guessed at the first press).
+// A question counts as asked and wrong at its first miss (a wrong answer, or a wrong note in a sequence's round), not
+// when it is at last answered right: the red cross goes up at once. `wasMissed`: already counted.
+function countMiss(wasMissed) {
+  if (wasMissed) return;
+  scores[exercise][1]++;
+  showScore();
+}
+// A right answer: counted as right if never missed (a missed one was counted by countMiss).
 function scoreRight(wasMissed) {
   if (askedAt !== null) {
     const tm = times[exercise];
@@ -587,8 +614,7 @@ function scoreRight(wasMissed) {
   askedAt = null;
   setLed('right');
   const score = scores[exercise];
-  if (!wasMissed) score[0]++;
-  score[1]++;
+  if (!wasMissed) { score[0]++; score[1]++; }
   showScore();
 }
 
@@ -625,7 +651,7 @@ function guessInterval(size) {
   silence();
   const at = ctx.currentTime + 0.02;
   if (size !== pair.size) {
-    pair.missed = true;
+    countMiss(pair.missed); pair.missed = true;
     setLed('wrong');
     // The pressed interval, from the same first note and in the same way as the question, to compare.
     playNote(pair.first, at);
@@ -791,7 +817,7 @@ function guessChord(index) {
   silence();
   const at = ctx.currentTime + 0.02;
   if (index !== chord.index) {
-    chord.missed = true;
+    countMiss(chord.missed); chord.missed = true;
     setLed('wrong');
     playChordAt(index, at);   // the pressed chord, on the same root and in the same way, to compare
     return 'wrong';
@@ -833,7 +859,7 @@ function pickAnswer(b) {
   const toggled = [...chordAnswers.querySelectorAll('.btn[aria-pressed="true"]')];
   const lightUp = (state) => { clearPick(); toggled.forEach((tb) => flash(tb, state)); };
   if (!right) {
-    chord.missed = true;
+    countMiss(chord.missed); chord.missed = true;
     setLed('wrong');
     playChordAt(chosen.chord, at, voicing(chosen.chord, chosen.exts));   // the answer, on the same root and inversion
     lightUp('wrong');
@@ -866,8 +892,7 @@ const clearSolution = () => {
 giveUpBtn.addEventListener('click', () => {
   if (exercise !== 'intervals2' || !chord || solutionTimer) return;
   audio();
-  scores[exercise][1]++;
-  showScore();
+  countMiss(chord.missed);   // given up: wrong, unless already counted
   askedAt = null;
   timerFrozen = null;
   setLed(null);
@@ -1003,7 +1028,7 @@ function playTetrachord(index, at) {
   [...up, ...[...down].reverse()].forEach((cents, i) => playNote(root + cents / 100, at + (i > top ? i + 1 : i) * step, 0.4, i === top ? held : dur));
   return at + top * step;
 }
-// ---------- Random (#randomBtn, Modes only; saved as `random`) ----------
+// ---------- Random (#randomBtn, Modes only; off at every load, not saved) ----------
 // Instead of up and down the scale, a random melody on its notes, chosen as Tonal grades chooses its next note
 // (newTarget): from the current note, going back towards the root weighs 1, going further from it 1 / (1 + distance)
 // (even at the root); then a leap of n steps weighs 1 / n, at most an octave. No repeated note. Two nudges, so that the
@@ -1016,7 +1041,7 @@ function playTetrachord(index, at) {
 const randomBtn = document.getElementById('randomBtn');
 let randomOn = false;
 const renderRandom = () => randomBtn.setAttribute('aria-pressed', String(randomOn));
-randomBtn.addEventListener('click', () => { randomOn = !randomOn; renderRandom(); if (exercise === 'maqam') resetQuestion(); else maqam = null; savePrefs(); });
+randomBtn.addEventListener('click', () => { randomOn = !randomOn; renderRandom(); if (exercise === 'maqam') resetQuestion(); else maqam = null; });
 const MEL_MIN = 8, MEL_MAX = 15;
 const stepsOf = (index) => (isMaqam() ? maqamList()[index][1].length : maqamList()[index][1].length - 1);   // notes per octave (western: without the octave)
 function randomMelody(n, octaves) {
@@ -1083,7 +1108,7 @@ function guessMaqam(index) {
   silence();
   const at = ctx.currentTime + 0.02;
   if (index !== maqam.index) {
-    maqam.missed = true;
+    countMiss(maqam.missed); maqam.missed = true;
     setLed('wrong');
     if (!maqam.mel) playTetrachord(index, at);   // the pressed maqam, to compare; Random: nothing
     return 'wrong';
@@ -1192,13 +1217,16 @@ function savePrefs() {
     tab: tabs.find((tb) => tb.getAttribute('aria-selected') === 'true')?.id,
     tonic: tonicSel.value, scale: scaleSel.value, mode: modeSel.selectedIndex, notes: notesSel.value,
     harmonic: { ...harmonicOf },
-    difficulty: difficultySel.value, bass: bassOn, random: randomOn,
+    difficulty: difficultySel.value, bass: bassOn,
+    dynamics: Dyn.saved(),   // Dynamics' calibration: [pp, ff], none for the default
     ...Object.fromEntries(Object.entries(maqamSelects).map(([k, sel]) => [k, sel.value])),
   };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
 }
 function loadPrefs() {
   let p;
+  // Dynamics was a tab of Patterns (until v5.68): its calibration, if saved there and not here yet.
+  try { const old = JSON.parse(localStorage.getItem('patterns:v1'))?.dynamics, ear = JSON.parse(localStorage.getItem(PREFS_KEY)); if (old && !ear?.dynamics) Dyn.restore(old); } catch {}
   try { p = JSON.parse(localStorage.getItem(PREFS_KEY)); } catch {}
   if (!p || typeof p !== 'object') return null;
   // A value is restored only if the select offers it (an old or edited entry is ignored).
@@ -1213,8 +1241,7 @@ function loadPrefs() {
     for (const k of Object.keys(harmonicOf)) if (typeof p.harmonic[k] === 'boolean') harmonicOf[k] = p.harmonic[k];
   pick(difficultySel, p.difficulty);
   if (typeof p.bass === 'boolean') bassOn = p.bass;
-  if (typeof p.random === 'boolean') randomOn = p.random;
-  renderRandom();
+  Dyn.restore(p.dynamics);
   applyDifficulty();
   for (const [k, sel] of Object.entries(maqamSelects)) pick(sel, p[k]);
   if (p.modesScale == null) pick(modesScaleSel, p.system);   // saved before the Base scale: its System (arabic / turkish)
@@ -1231,12 +1258,13 @@ document.querySelector('.app').addEventListener('change', savePrefs);   // any s
 window.addEventListener('message', (e) => {
   if (e.source !== window.parent || e.data?.type !== 'cmd') return;
   const a = e.data.action;
-  if (a === 'toggle') {
+  if (a === 'toggle' && exercise === 'dynamics') Dyn.toggleMic();   // the bar button: the microphone there
+  else if (a === 'toggle') {
     play();
     syncPlay();
     // The browser may refuse to start audio from the home page's button: ask for a tap here.
     setTimeout(() => { if (ctx && ctx.state !== 'running') parent.postMessage({ type: 'blocked', app: 'ear' }, '*'); }, 400);
-  } else if (a === 'stop' || a === 'leave') { silence(); setDrone(false); if (a === 'leave') setMic(false); }
+  } else if (a === 'stop' || a === 'leave') { silence(); setDrone(false); if (a === 'leave') { setMic(false); Dyn.setMic(false); } }
   else if (a === 'volume' && Number.isFinite(e.data.value)) {
     shellVol = Math.min(1, Math.max(0, e.data.value));
     if (out) out.gain.setTargetAtTime(shellVol, ctx.currentTime, 0.02);

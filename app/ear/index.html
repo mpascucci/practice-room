@@ -17,6 +17,7 @@
       <button type="button" role="tab" id="tab-intervals" aria-controls="panel-intervals" aria-selected="false" data-i18n="intervals">Intervals</button>
       <button type="button" role="tab" id="tab-intervals2" aria-controls="panel-intervals2" aria-selected="false" data-i18n="chords">Chords</button>
       <button type="button" role="tab" id="tab-maqam" aria-controls="panel-maqam" aria-selected="false" data-i18n="modes">Modes</button>
+      <button type="button" role="tab" id="tab-dynamics" aria-controls="panel-dynamics" aria-selected="false" data-i18n="tabDynamics">Dynamics</button>
     </div>
     <!-- small screens: the tabs above become this list (same exercises, kept in step by showTab() in app.js) -->
     <div class="field tab-select">
@@ -26,6 +27,7 @@
         <option value="tab-intervals" data-i18n="intervals">Intervals</option>
         <option value="tab-intervals2" data-i18n="chords">Chords</option>
         <option value="tab-maqam" data-i18n="modes">Modes</option>
+        <option value="tab-dynamics" data-i18n="tabDynamics">Dynamics</option>
       </select>
     </div>
 
@@ -95,6 +97,13 @@
         <!-- intonation of the heard note against the note to guess (octave ignored): the ball left of the aim is flat, right sharp (see showTune in app.js) -->
         <div class="tune-meter" id="tuneMeter" aria-hidden="true"><svg class="aim" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/></svg><i class="ball" id="tuneBall" hidden></i></div>
         <div class="mic-level" id="micLevel" aria-hidden="true"><span></span></div>
+        <!-- Dynamics: the microphone level, a vertical LED bar (segments built by dynamics.js, green at the bottom to red
+             at the top) with the dynamic markings as its scale (not translated) -->
+        <div class="dyn-meter" id="dynMeter" hidden>
+          <div class="dyn-scale" id="dynScale" aria-hidden="true"></div>
+          <div class="dyn-leds" id="dynLeds" role="meter" aria-label="Microphone level" data-i18n-attr="aria-label:micLevel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        </div>
+        <p class="dyn-msg" id="dynMsg" hidden data-i18n="micError">Microphone not available</p>
       </section>
     </div>
 
@@ -114,6 +123,15 @@
         <button type="button" class="btn" id="rootBtn" aria-pressed="true" hidden aria-label="Root" title="Root" data-i18n-attr="aria-label:rootBtn title:rootBtn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-20 12 12)" stroke="currentColor" stroke-width="1.6"><ellipse cx="12" cy="4.5" rx="3.8" ry="2.5" fill="none"/><ellipse cx="12" cy="11" rx="3.8" ry="2.5" fill="none"/><ellipse cx="12" cy="17.5" rx="3.8" ry="2.5" fill="currentColor"/></g><path d="M5 22h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           <span class="label" data-i18n="rootBtn">Root</span>
+        </button>
+        <!-- Dynamics: calibration, pp and ff measured from the player (as rhythm practice's Calibrate button) -->
+        <button type="button" class="btn calib-btn" id="calibBtn" hidden aria-pressed="false" aria-label="Calibrate" title="Calibrate" data-i18n-attr="aria-label:calibrate title:calibrate">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><circle class="dot" cx="16" cy="16" r="6.9"/><circle cx="16" cy="16" r="10"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/></svg>
+          <span class="txt" data-i18n="calibrate">Calibrate</span>
+        </button>
+        <!-- Dynamics: its own microphone (the level only), a toggle as big as Play -->
+        <button type="button" class="btn mic" id="dynMic" aria-pressed="false" hidden aria-label="Microphone" title="Microphone" data-i18n-attr="aria-label:microphone title:microphone">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
         </button>
         <!-- Modes: the notes in a random melody instead of up and down the scale, a toggle. Small screens: its icon (shuffle arrows) -->
         <button type="button" class="btn" id="randomBtn" aria-pressed="false" hidden aria-label="Random" title="Random" data-i18n-attr="aria-label:random title:random">
@@ -171,13 +189,36 @@
       <div class="dlg-panel off" id="panel-maqam" role="tabpanel" aria-labelledby="tab-maqam">
         <div class="answers maqams" id="maqamAnswers"></div>   <!-- built by app.js for the system -->
       </div>
+      <div class="dlg-panel off" id="panel-dynamics" role="tabpanel" aria-labelledby="tab-dynamics">
+        <div class="answers" id="dynamicsAnswers"></div>   <!-- Dynamics: no answers -->
+      </div>
     </div>
   </main>
+
+  <!-- Dynamics: the calibration, in steps (calStep in dynamics.js shows the elements whose data-steps lists the current one):
+       intro (instructions, OK), ff and pp (a 3-second countdown each, measuring), done (the result; failed: Repeat) -->
+  <dialog class="seq-dialog cal-dlg" id="calDialog" aria-labelledby="calTitle">
+    <form method="dialog">
+      <p id="calTitle" class="dlg-title" data-i18n="calibration">Calibration</p>
+      <p data-steps="intro" data-i18n="calIntro">The calibration fits the dynamic markings to your instrument and your room. Place the device where you will practise. Twice, after a 3-second countdown, play when PLAY! appears and hold the note for 3 seconds: first your loudest note, then your softest.</p>
+      <p data-steps="ff" data-i18n="calFf">Play your loudest note (ff)</p>
+      <p data-steps="pp" data-i18n="calPp">Play your softest note (pp)</p>
+      <p class="cal-count" data-steps="ff pp" id="calCount">3</p>
+      <p data-steps="done" id="calResult" aria-live="polite"></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn" data-steps="intro ff pp" id="calCancel" data-i18n="cancel">Cancel</button>
+        <button type="button" class="btn" data-steps="failed" id="calRepeat" data-i18n="repeat">Repeat</button>
+        <button type="button" class="btn" data-steps="done" id="calClose" data-i18n="close">Close</button>
+        <button type="button" class="btn primary" data-steps="intro" id="calOk">OK</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="../i18n.js" defer></script>
   <script src="../scales/strings.js" defer></script>
   <script src="../scales/scales.js" defer></script>
   <script src="strings.js" defer></script>
+  <script src="dynamics.js" defer></script>   <!-- the Dynamics tab, before app.js (which calls it on load) -->
   <script src="app.js" defer></script>
 </body>
 </html>

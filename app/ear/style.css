@@ -33,14 +33,8 @@
 .question .score { margin-top: 8px; font-size: .85rem; font-variant-numeric: tabular-nums; }
 /* the answer LED: off, or lit by data-state="right" (green) / "wrong" (red). The colour is a layer over the unlit disk,
    so that it can dim off: it lights at once and fades when the state is removed. */
-/* the question fills the stage's height and the LED takes what is left of it, 72–132 px (its height, flexed; the
-   width follows) */
+/* the question fills the stage's height (the LED bar, below, is centred in its own row) */
 .question { align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
-.question .led { position: relative; flex: 0 1 132px; min-height: 72px; width: auto; aspect-ratio: 1; margin: 0 auto; border-radius: 50%; background: #5a5a5a; box-shadow: inset 0 3px 8px #0006; }   /* 1.5 × (56px, 12dvh, 88px) */
-.question .led::before, .question .led::after { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: 0; transition: opacity .8s ease-out; }
-.question .led::before { background: radial-gradient(circle at 35% 30%, #b9ffbf, #2fcf45 45%, #168a28); box-shadow: 0 0 20px #2fcf45aa; }
-.question .led::after { background: radial-gradient(circle at 35% 30%, #ffc1bb, #f0392b 45%, #a31b12); box-shadow: 0 0 20px #f0392baa; }
-.question .led[data-state="right"]::before, .question .led[data-state="wrong"]::after { opacity: 1; transition: none; }
 .stage { min-height: 150px; }
 
 /* Settings: on tall screens as they were (the wrapper takes no box). Short screens (720 px or less: the home page's
@@ -69,41 +63,31 @@
 }
 @media (prefers-reduced-motion: reduce) { .settings-sum svg { transition: none; } }
 
-/* The LED: one disk; on short screens drawn by its <i> (one, or one per note of a sequence: --n, see .seq), lit by the
-   row's data-state. The row takes the stage's spare height (at least 36 px) and is a size container: each disk is as
-   big as fits both its height and the width (the n and their gaps, inside 16 px margins), at most 132 px. */
-.question .led > i { display: none; }
-@media (max-height: 720px) {
-  .question .led {
-    flex: 1 1 0; min-height: 36px; width: 100%; margin: 0; padding: 0 16px; aspect-ratio: auto; container-type: size;
-    display: flex; align-items: center; justify-content: center; gap: 10px;
-    background: none; box-shadow: none; border-radius: 0;
-  }
-  .question .led::before, .question .led::after { display: none; }
-  .question .led > i { display: block; position: relative; flex: none; width: min(100cqh, (100cqw - (var(--n, 1) - 1) * 10px) / var(--n, 1), 132px); aspect-ratio: 1; border-radius: 50%; background: #5a5a5a; box-shadow: inset 0 2px 5px #0006; }
-  .question .led > i::before, .question .led > i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: 0; transition: opacity .8s ease-out; }
-  .question .led > i::before { background: radial-gradient(circle at 35% 30%, #b9ffbf, #2fcf45 45%, #168a28); box-shadow: 0 0 12px #2fcf45aa; }
-  .question .led > i::after { background: radial-gradient(circle at 35% 30%, #ffc1bb, #f0392b 45%, #a31b12); box-shadow: 0 0 12px #f0392baa; }
-  .question .led[data-state="right"] > i::before, .question .led[data-state="wrong"] > i::after { opacity: 1; transition: none; }
+/* The LED: a horizontal LED bar, Dynamics' look (dynamics.js #dynLeds): a dark housing (the row's ::before, centred
+   in the row, within its 16 px margins) of segments (<b>, built by renderSeqDots in app.js), gray when off, all green
+   (right) or red (wrong) when lit. A sequence (Tonal grades, Notes > 1, .seq): one group of segments per note (its
+   <i>), each lit by its own data-state as the note is answered; else one group, lit by the row's. Its row: 64 px;
+   short screens: the stage's spare height, at least 36 px. */
+.question .led {
+  position: relative; flex: 0 0 64px; min-height: 48px; width: 100%; margin: 0; padding: 0 26px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
 }
-/* A sequence (Tonal grades, Notes > 1; .seq, any screen): one disk per note (--n), in a row like the short screens'
-   disk, each lit by its own data-state as the note is answered (green right, red wrong); the row's own state (the
-   round's result) lights nothing more. */
-.question .led.seq {
-  --n: 5;
-  flex: 0 1 132px; min-height: 36px; width: 100%; margin: 0; padding: 0 16px; aspect-ratio: auto; container-type: size;
-  display: flex; align-items: center; justify-content: center; gap: 10px;
-  background: none; box-shadow: none; border-radius: 0;
+@media (max-height: 720px) { .question .led { flex: 1 1 0; min-height: 36px; } }
+.question .led::before {
+  content: ""; position: absolute; left: 16px; right: 16px; top: 50%; height: 40px; transform: translateY(-50%);
+  border-radius: 6px; background: #121212; border: 1px solid #000; box-shadow: inset 0 2px 8px #000c, 0 1px 0 #ffffff14;
 }
-.question .led.seq::before, .question .led.seq::after { display: none; }
-.question .led.seq > i { display: block; position: relative; flex: none; width: min(100cqh, (100cqw - (var(--n) - 1) * 10px) / var(--n), 132px); aspect-ratio: 1; border-radius: 50%; background: #5a5a5a; box-shadow: inset 0 2px 5px #0006; }
-.question .led.seq > i::before, .question .led.seq > i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: 0; transition: opacity .8s ease-out; }
-.question .led.seq > i::before { background: radial-gradient(circle at 35% 30%, #b9ffbf, #2fcf45 45%, #168a28); box-shadow: 0 0 12px #2fcf45aa; }
-.question .led.seq > i::after { background: radial-gradient(circle at 35% 30%, #ffc1bb, #f0392b 45%, #a31b12); box-shadow: 0 0 12px #f0392baa; }
-/* (the short screens' rule lights every disk with the row's state: here only a disk's own state counts) */
-.question .led.seq > i:not([data-state="right"])::before, .question .led.seq > i:not([data-state="wrong"])::after { opacity: 0; }
-.question .led.seq > i[data-state="right"]::before, .question .led.seq > i[data-state="wrong"]::after { opacity: 1; transition: none; }
-@media (max-height: 720px) { .question .led.seq { flex: 1 1 0; } }   /* the stage's spare height, as the short screens' row */
+.question .led > i { position: relative; display: flex; gap: 3px; flex: 1 1 0; height: 22px; }   /* over the housing */
+.question .led > i > b {
+  --c: #5a5a5a; flex: 1 1 0; border-radius: 2px; background: color-mix(in srgb, var(--c) 45%, #1a1a1a);
+  transition: background .8s ease-out, box-shadow .8s ease-out;
+}
+.question .led:not(.seq)[data-state="right"] > i > b, .question .led.seq > i[data-state="right"] > b { --c: #2fcf45; }
+.question .led:not(.seq)[data-state="wrong"] > i > b, .question .led.seq > i[data-state="wrong"] > b { --c: #f0392b; }
+.question .led:not(.seq)[data-state] > i > b, .question .led.seq > i[data-state] > b {
+  background: var(--c); box-shadow: 0 0 6px var(--c), inset 0 1px 0 #ffffff55; transition: none;
+}
+@media (prefers-reduced-motion: reduce) { .question .led > i > b { transition: none; } }
 .answers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .answers.grades.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }   /* a pentatonic (5 notes + the tonic again) or a diminished (8 + 1) */
 .answers.grades .btn[hidden] { display: none; }
@@ -187,7 +171,7 @@
 #droneCut .cut-label { font-size: .6rem; line-height: 1; font-weight: 600; }
 #droneCut .cut-label::after { content: " OFF"; }   /* the state after "filter", the same in every language */
 #droneCut[aria-pressed="true"] .cut-label::after { content: " ON"; }
-#drone[hidden], #mic[hidden], #droneCut[hidden], #randomBtn[hidden] { display: none; }   /* Tonal grades only */
+#drone[hidden], #mic[hidden], #droneCut[hidden], #randomBtn[hidden], #dynMic[hidden] { display: none; }   /* Tonal grades only */
 #giveUp[hidden] { display: none; }   /* Chords only */
 #giveUp .cloth { fill: #fff; }   /* a white flag (its outline in the text colour) */
 /* Play while a question is on: Stop, red with the stop square (the metronome's shared play / stop styles) */
@@ -220,6 +204,10 @@
 /* the buttons centred as one group (the side groups are just wrappers) */
 .transport { display: flex; justify-content: center; gap: clamp(6px, 3vw, 24px); }
 .transport .side { display: contents; }
+/* Tonal grades: two lines, Drone, its filter and the microphone, then Play and Replay (a full-width break after the
+   left side's buttons: its ::after, a flex item of .transport since the side has display: contents) */
+.app[data-exercise="grades"] .transport { flex-wrap: wrap; row-gap: 12px; }
+.app[data-exercise="grades"] .transport .side.start::after { content: ""; flex-basis: 100%; height: 0; }
 .transport .btn { padding: 0 12px; }
 .root-row { grid-template-columns: minmax(0, 12rem); justify-content: center; }
 #rootRow { grid-template-columns: repeat(3, minmax(0, 12rem)); }   /* Modes: Root note, Base scale and Speed */
@@ -232,3 +220,61 @@
 .answers .btn.flash[data-state="given"] { --lit: #2f6fd0; --lit-text: #fff; }   /* a note of a sequence, judged when it is complete */
 @keyframes answer-flash { from { background: var(--lit); border-color: var(--lit); color: var(--lit-text); } }
 @media (prefers-reduced-motion: reduce) { .answers .btn.flash { animation-duration: .3s; animation-timing-function: steps(1, end); } }
+
+/* Dynamics: the microphone level as an old LED bar, vertical: segments in a dark housing, each in its colour along the
+   bar (--f, 0 at the bottom: hue 120 green, through yellow, to 0 red), dim when off, lit and glowing when on (.on) or
+   as the held peak (.peak); the dynamic markings beside it, each at its level (--y, set by dynamics.js) */
+.dyn-meter[hidden], .dyn-msg[hidden] { display: none; }
+/* Dynamics: only the bar in the stage (no hint, LED, score or timer) */
+.app[data-exercise="dynamics"] .question > :not(.dyn-meter, .dyn-msg) { display: none; }
+/* the bar centred on its own: the markings hang to its left, out of the layout */
+/* ...and as tall as the stage allows (the question is a full-height column, ../ear/style.css), at least 160 px */
+.dyn-meter { position: relative; display: flex; width: fit-content; flex: 1 1 0; min-height: 160px; margin: 8px auto; }
+.dyn-leds {
+  display: flex; flex-direction: column-reverse; gap: 3px; width: 138px; padding: 8px 9px; border-radius: 6px;
+  background: #121212; border: 1px solid #000; box-shadow: inset 0 2px 8px #000c, 0 1px 0 #ffffff14;
+}
+.dyn-leds i {
+  --c: hsl(calc(120deg - 120deg * var(--f)) 90% 50%);
+  flex: 1 1 0; border-radius: 2px; background: color-mix(in srgb, var(--c) 16%, #1a1a1a);
+}
+.dyn-leds i.on, .dyn-leds i.peak { background: var(--c); box-shadow: 0 0 6px var(--c), inset 0 1px 0 #ffffff55; }
+.dyn-scale { position: absolute; right: calc(100% + 10px); top: 8px; bottom: 8px; width: 2.4em; }   /* the LEDs' inner height (the housing's padding) */
+.dyn-scale span {
+  position: absolute; right: 0; bottom: var(--y); transform: translateY(50%);
+  font: italic 700 1.1rem/1 Georgia, "Times New Roman", serif; color: var(--muted); padding-right: 8px;
+}
+.dyn-scale span::after { content: ""; position: absolute; right: 0; top: 50%; width: 5px; border-top: 1px solid var(--muted); }   /* the tick */
+.dyn-msg { margin: 8px 0 0; color: var(--error); font-size: .9rem; }
+
+/* Dynamics: no Play or Replay; its microphone (#dynMic) is a round button as big as Play, neutral (as Replay), inverted when on */
+.transport .play[hidden] { display: none; }
+.transport #dynMic {
+  width: clamp(56px, 12dvh, 84px); height: clamp(56px, 12dvh, 84px); border-radius: 50%;
+  background: var(--field); border: 1px solid var(--field-border);
+}
+.transport #dynMic:hover { background: var(--btn-hover); }
+.transport #dynMic[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+.transport #dynMic svg { width: 42%; height: 42%; }
+@media (max-height: 480px), (max-width: 600px) {
+  .transport #dynMic { width: max(44px, calc(clamp(56px, 12dvh, 84px) * 0.7)); height: max(44px, calc(clamp(56px, 12dvh, 84px) * 0.7)); }
+}
+
+/* Dynamics: Calibrate, left of the microphone (rhythm practice's look: target icon and label; small screens: the icon
+   only), pressed while calibrating; its instructions under the bar */
+.transport .calib-btn { height: 44px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; align-self: center; }
+.transport .calib-btn[hidden] { display: none; }
+.calib-btn svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.calib-btn svg .dot { fill: #1e9e35; stroke: none; }
+.calib-btn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+@media (max-width: 600px) {
+  .transport .calib-btn { width: 44px; padding: 0; justify-content: center; }
+  .calib-btn .txt { display: none; }
+}
+/* the calibration dialog: only the parts of its step (hidden by calStep in dynamics.js); the countdown big */
+.cal-dlg [hidden] { display: none; }
+.cal-dlg p { margin: 0; line-height: 1.45; }
+.cal-dlg .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.cal-dlg .cal-count { margin: 4px 0; text-align: center; font: 700 3.2rem/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.cal-dlg.failed #calResult { color: var(--error); }
+.cal-dlg .cal-count.go { color: #1e9e35; }   /* PLAY! */
