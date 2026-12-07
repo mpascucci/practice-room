@@ -77,7 +77,10 @@
         <span class="temper-tag" id="temperTag" hidden><span id="temperName"></span><button type="button" class="temper-clear" id="temperClear" aria-label="Back to equal temperament" title="Back to equal temperament" data-i18n-attr="aria-label:backToEqual title:backToEqual" hidden><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></span>
         <div class="field">
           <label for="note" data-i18n="baseNote">Base note (H1)</label>
-          <select id="note"></select>
+          <span class="sel-row">
+            <button type="button" class="info-btn keys-info" id="keysInfoBtn" aria-haspopup="dialog" aria-label="About the keyboard keys" data-i18n-attr="aria-label:aboutKeys">i</button>
+            <select id="note"></select>
+          </span>
         </div>
 
         <div class="field">
@@ -200,6 +203,31 @@
     <form method="dialog">
       <p id="refDlgTitle" class="dlg-title" data-i18n="refNote">Reference note</p>
       <p class="info-text" id="refInfo"></p>
+      <div class="pdlg-actions">
+        <button type="submit" class="btn" data-i18n="close">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="pdlg info-dlg" id="keysDialog" aria-labelledby="keysDlgTitle">
+    <form method="dialog">
+      <p id="keysDlgTitle" class="dlg-title" data-i18n="keysTitle">Keyboard</p>
+      <svg class="piano" viewBox="-1 -1 322 122" role="img" aria-label="Piano keys" data-i18n-attr="aria-label:keysPiano">
+        <rect x="0" y="0" width="40" height="120" rx="3" class="wk"/><text x="20.0" y="108" class="wl">A</text>
+        <rect x="40" y="0" width="40" height="120" rx="3" class="wk"/><text x="60.0" y="108" class="wl">S</text>
+        <rect x="80" y="0" width="40" height="120" rx="3" class="wk"/><text x="100.0" y="108" class="wl">D</text>
+        <rect x="120" y="0" width="40" height="120" rx="3" class="wk"/><text x="140.0" y="108" class="wl">F</text>
+        <rect x="160" y="0" width="40" height="120" rx="3" class="wk"/><text x="180.0" y="108" class="wl">G</text>
+        <rect x="200" y="0" width="40" height="120" rx="3" class="wk"/><text x="220.0" y="108" class="wl">H</text>
+        <rect x="240" y="0" width="40" height="120" rx="3" class="wk"/><text x="260.0" y="108" class="wl">J</text>
+        <rect x="280" y="0" width="40" height="120" rx="3" class="wk"/><text x="300.0" y="108" class="wl">K</text>
+        <rect x="28" y="0" width="24" height="74" rx="3" class="bk"/><text x="40" y="60" class="bl">W</text>
+        <rect x="68" y="0" width="24" height="74" rx="3" class="bk"/><text x="80" y="60" class="bl">E</text>
+        <rect x="148" y="0" width="24" height="74" rx="3" class="bk"/><text x="160" y="60" class="bl">T</text>
+        <rect x="188" y="0" width="24" height="74" rx="3" class="bk"/><text x="200" y="60" class="bl">Y</text>
+        <rect x="228" y="0" width="24" height="74" rx="3" class="bk"/><text x="240" y="60" class="bl">U</text>
+      </svg>
+      <p class="info-text keys-text" data-i18n="keysHelp"></p>
       <div class="pdlg-actions">
         <button type="submit" class="btn" data-i18n="close">Close</button>
       </div>

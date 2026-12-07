@@ -632,6 +632,18 @@ input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--a
 .view-btn .i-disks .mid { fill: var(--tn-mid-lit); }
 .view-btn[data-view="plot"] .i-plot, .view-btn[data-view="disks"] .i-disks { display: none; }
 .info-text { margin: 0; line-height: 1.45; color: var(--text); }
+.keys-text { white-space: pre-line; }
+.piano { width: 100%; height: auto; display: block; }
+.piano .wk { fill: #f4f1ea; stroke: #6b6b6b; stroke-width: 1; }
+.piano .bk { fill: #1d1d1d; stroke: #000; stroke-width: 1; }
+.piano text { font: 700 15px system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
+.piano .wl { fill: #333; }
+.piano .bl { fill: #f4f1ea; }
+/* Keyboard note keys (PC only: a mouse as the main pointer): the (i) sits left of the base note selector */
+.sel-row { display: flex; align-items: center; gap: 8px; }
+.sel-row select { flex: 1 1 auto; min-width: 0; }
+.keys-info { display: none; flex: 0 0 auto; }
+@media (hover: hover) and (pointer: fine) { .keys-info { display: block; } }
 .pdlg .dlg-title small { color: var(--muted); font-weight: 400; font-size: .8rem; margin-left: .4em; }
 .preset-save { display: flex; gap: 8px; }
 .preset-save input {

@@ -1778,6 +1778,38 @@ document.addEventListener('keydown', (e) => {
   toggle();
 });
 
+// Piano-style note keys (PC keyboard): the home row is the white keys, the row above the black ones, by physical key
+// position (event.code), so it is the same place on AZERTY, QWERTZ... A S D F G H J = C D E F G A B, K = the next C an
+// octave up (until another note key, which brings the octave back); W E = C♯ D♯; T Y U = F♯ G♯ A♯.
+const NOTE_KEYS = { KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12 };
+const OCTAVE_MAX = +octaveSel.lastElementChild.value;
+let keyOctaveUp = false;   // the octave was raised by K
+document.addEventListener('keydown', (e) => {
+  const note = NOTE_KEYS[e.code];
+  if (note === undefined || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (presetsDialog.open || document.querySelector('dialog[open]')) return;
+  if (t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && t.type === 'text')) return;
+  e.preventDefault();
+  const up = note === 12;
+  if (up && !keyOctaveUp) {
+    if (state.octave + 1 > OCTAVE_MAX) return;
+    state.octave++;
+    keyOctaveUp = true;
+  } else if (!up && keyOctaveUp) {
+    state.octave--;
+    keyOctaveUp = false;
+  }
+  state.note = up ? 0 : note;
+  noteSel.value = state.note;
+  octaveSel.value = state.octave;
+  renderPitch(); applyPitch(); save();
+});
+octaveSel.addEventListener('change', () => { keyOctaveUp = false; });
+const keysDialog = $('keysDialog');
+$('keysInfoBtn').addEventListener('click', () => keysDialog.showModal());
+keysDialog.addEventListener('click', (e) => { if (e.target === keysDialog) keysDialog.close(); });   // tap outside closes   // chosen by hand: K's raise is forgotten
+
 // ---------- Touch: scroll-safe controls ----------
 // On touch screens a swipe that starts on a slider would move it, and a tap that stops a
 // momentum scroll would flip a switch. Sliders here only respond to a deliberate horizontal
