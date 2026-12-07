@@ -50,6 +50,7 @@ function showTab(tab) {
   document.getElementById('harmonicRow').toggleAttribute('data-chords', tab.id === 'tab-intervals2');   // Melodic / Harmonic read Arpeggio / Chord there
   exercise = tab.id.slice(4);
   document.querySelector('.app').dataset.exercise = exercise;
+  renderFifthBtn();   // Fifth: Modes, maqams only
   tabSel.value = tab.id;   // the list that replaces the tabs on small screens
   renderHint();
   renderSeqDots();
@@ -959,6 +960,7 @@ applyDifficulty();
 // Nikriz is played by its first four notes, whose augmented 4th sets it apart.
 // Grouped by similarity (one joined group of buttons each): by the 3rd, then by the 2nd, so the tetrachords that are
 // easiest to mistake for each other sit side by side. Same groups in both systems where they match.
+// Turkish: major 3rd; minor 3rd and perfect 4th (Bûselik, Uşşak, Kürdî); an altered 4th (Nikriz, Saba; Segâh, hidden).
 const KOMA = 1200 / 53;
 const turkish = (...steps) => steps.reduce((acc, c) => [...acc, acc[acc.length - 1] + c * KOMA], [0]);
 const MAQAMS = {
@@ -970,8 +972,13 @@ const MAQAMS = {
   ],
   turkish: [
     [['Rast', turkish(9, 7, 6)], ['Çârgâh', turkish(9, 9, 4)], ['Hicaz', turkish(5, 12, 5)]],   // T K S (K as 7), T T B, S A S: major 3rd
-    [['Uşşak', turkish(8, 5, 9), turkish(7, 6, 9)], ['Saba', turkish(8, 5, 5)]],      // K S T (down: II as 7), K S S: minor 3rd, K 2nd
-    [['Bûselik', turkish(9, 4, 9)], ['Kürdî', turkish(4, 9, 9)], ['Nikriz', turkish(9, 4, 13)]],   // T B T, B T T, T B A (S): minor 3rd
+    [['Bûselik', turkish(9, 4, 9)], ['Uşşak', turkish(8, 5, 9), turkish(7, 6, 9)], ['Kürdî', turkish(4, 9, 9)]],   // T B T, K S T (down: II as 7), B T T: minor 3rd, perfect 4th
+    // Segâh S T T (5 9 9), played 7 7 9: its II 2 commas higher (7 above the root, 3 above Kürdî's), else it would be
+    // Kürdî a comma higher all along; III and IV as in theory. Nikriz T B A (S), Saba K S S: the altered 4th (a comma
+    // over, augmented, diminished)
+    // Segâh hidden for the moment (its intervals to be settled; to show it again, put the entry back first in the row):
+    // ['Segâh', turkish(7, 7, 9)],
+    [['Nikriz', turkish(9, 4, 13)], ['Saba', turkish(8, 5, 5)]],
   ],
 };
 // Base scale (Modes tab): the base scales of Tonal grades (MODES in ../scales/scales.js), then, after a line, the
@@ -1007,7 +1014,13 @@ const isMaqam = () => modesScaleSel.value in MAQAMS;   // Base scale: a maqam sy
 // The answers of the Base scale, by group (one .kind each): [name, up, down?] (cents; down, when given, the notes of
 // the way down).
 const modeGroups = () => (isMaqam() ? MAQAMS[modesScaleSel.value] : westernModes(modesScaleSel.value));
-const maqamList = () => modeGroups().flat();   // the maqams (or modes), in button order
+// Fifth (#fifthBtn, Modes with a maqam system; on at every load, not saved): each tetrachord goes on to its 5th note,
+// a perfect fifth above the root in every maqam of both lists (700 cents; Turkish 31 commas), up and down.
+const fifthBtn = document.getElementById('fifthBtn');
+let fifthOn = true;
+const FIFTH = { arabic: 700, turkish: 31 * KOMA };
+const withFifth = ([name, up, down]) => [name, [...up, FIFTH[modesScaleSel.value]], down && [...down, FIFTH[modesScaleSel.value]]];
+const maqamList = () => (isMaqam() && fifthOn ? modeGroups().flat().map(withFifth) : modeGroups().flat());   // the maqams (or modes), in button order
 let maqam = null;   // { index, missed }, null: no question yet
 function newMaqam() {
   let index;
@@ -1126,6 +1139,7 @@ function buildMaqamButtons() {
   let i = 0;
   const answers = document.getElementById('maqamAnswers');
   answers.classList.toggle('western', !isMaqam());
+  answers.classList.toggle('rows', !isMaqam() || modesScaleSel.value === 'turkish');   // one row per group (Arabic: groups side by side)
   answers.replaceChildren(...modeGroups().map((group) => {
     const kind = document.createElement('div');
     kind.className = 'kind';
@@ -1141,7 +1155,12 @@ function buildMaqamButtons() {
     return kind;
   }));
 }
-modesScaleSel.addEventListener('change', () => { if (exercise === 'maqam') resetQuestion(); else maqam = null; buildMaqamButtons(); renderHint(); });
+modesScaleSel.addEventListener('change', () => { if (exercise === 'maqam') resetQuestion(); else maqam = null; buildMaqamButtons(); renderHint(); renderFifthBtn(); });
+function renderFifthBtn() {
+  fifthBtn.hidden = exercise !== 'maqam' || !isMaqam();   // western modes: already a whole octave
+  fifthBtn.setAttribute('aria-pressed', String(fifthOn));
+}
+fifthBtn.addEventListener('click', () => { fifthOn = !fifthOn; renderFifthBtn(); if (exercise === 'maqam') resetQuestion(); else maqam = null; });
 buildMaqamButtons();
 I18N.onChange(buildMaqamButtons);   // the names of the modes
 rootSel.addEventListener('change', () => { resetQuestion(); if (drone) setDrone(true); });   // the drone follows the new root

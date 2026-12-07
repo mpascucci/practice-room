@@ -71,6 +71,11 @@ const TOURS = {
     { app: 'patterns', sel: '#patternNotes', text: 'tourPatNotes' },
     { app: 'patterns', sel: '#dirBtn', text: 'tourPatDir' },
     { app: 'patterns', sel: '.transport > .play', text: 'tourPatPlay' },
+    // Seyir (only the open tab's steps are shown)
+    { app: 'patterns', sel: '#seyirRow', text: 'tourSeyirRow' },
+    { app: 'patterns', sel: '#seyirChart', text: 'tourSeyirChart' },
+    { app: 'patterns', sel: '#drone', text: 'tourSeyirDrone' },
+    { app: 'patterns', sel: '#mic', text: 'tourSeyirMic' },
   ],
   player: [
     { app: 'player', sel: '.open', text: 'tourOpen' },

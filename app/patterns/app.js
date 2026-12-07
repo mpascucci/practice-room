@@ -6,7 +6,7 @@
 // that many scale steps away (semitones in the chromatic), the generator repeated from the last note while within
 // Octaves of the start note (that many octaves excluded: 2 from C4, up to B5). Play plays it.
 const tabs = [...document.querySelectorAll('[role="tab"]')];
-let exercise = 'giacomo';   // the shown tab: 'giacomo' (Generator; Dynamics moved to the ear training)
+let exercise = 'giacomo';   // the shown tab: 'giacomo' (Generator) or 'seyir' (seyir.js)
 function showTab(tab) {
   if (tab.getAttribute('aria-selected') !== 'true') stopPlaying();
   for (const other of tabs) {
@@ -15,7 +15,14 @@ function showTab(tab) {
     document.getElementById(other.getAttribute('aria-controls')).classList.toggle('off', other !== tab);
   }
   for (const id of ['scaleRow', 'genRow', 'tempoRow', 'dirBtn', 'patternNotes']) document.getElementById(id).hidden = tab.id !== 'tab-giacomo';
+  // Seyir: its row, chart, legend and drone; no Play or Replay (nothing to play there); the drone off elsewhere
+  const seyirTab = tab.id === 'tab-seyir';
+  for (const id of ['seyirRow', 'seyirChart', 'seyirLegend', 'drone', 'mic', 'seyirAll']) document.getElementById(id).hidden = !seyirTab;
+  for (const el of document.querySelectorAll('.transport .play')) el.hidden = seyirTab;
+  if (!seyirTab) { Seyir.droneOff(); Seyir.micOff(); }
   exercise = tab.id.slice(4);
+  document.querySelector('.app').dataset.exercise = exercise;
+  if (seyirTab) Seyir.draw();
   openSettings(false);
   summarizeSettings();
   if (prefsReady) savePrefs();   // the last tab shown
@@ -300,6 +307,7 @@ function stopPlaying() {
   syncPlay();
 }
 function playPattern() {
+  if (exercise !== 'giacomo') return;   // Seyir: nothing to play
   if (!sequence) { genInput.focus(); return; }
   playing = true;
   syncPlay();
@@ -317,6 +325,7 @@ function savePrefs() {
     tab: tabs.find((tb) => tb.getAttribute('aria-selected') === 'true')?.id,
     tonic: tonicSel.value, scale: scaleSel.value, mode: modeSel.selectedIndex,
     start: startSel.selectedIndex, octave: octaveSel.value, generator: genInput.value, octaves: octavesSel.value, bpm, direction,
+    seyir: Seyir.saved(),   // Seyir: { maqam, root }
   };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
 }
@@ -337,6 +346,7 @@ function loadPrefs() {
   if (Number.isFinite(p.bpm)) setBpm(p.bpm);
   setDirection(p.direction);
   if (typeof p.generator === 'string') genInput.value = p.generator;   // checked by regenerate()
+  Seyir.restore(p.seyir);
   return tabs.find((tb) => tb.id === p.tab);
 }
 const savedTab = loadPrefs();
@@ -351,5 +361,6 @@ document.querySelector('.app').addEventListener('change', savePrefs);   // any s
 // (../i18n.js, ../theme.js).
 window.addEventListener('message', (e) => {
   if (e.source !== window.parent || e.data?.type !== 'cmd') return;
-  if (e.data.action === 'stop' || e.data.action === 'leave') stopPlaying();
+  if (e.data.action === 'stop' || e.data.action === 'leave') { stopPlaying(); Seyir.droneOff(); }
+  if (e.data.action === 'leave') Seyir.micOff();
 });

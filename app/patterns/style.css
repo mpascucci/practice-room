@@ -75,3 +75,46 @@
 .info-dlg .dlg-title { margin: 0; font-weight: 600; font-size: 1.05rem; }
 .info-dlg p { margin: 0; line-height: 1.45; }
 .info-dlg .dlg-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
+
+/* Seyir: the Maqam and Root note selects side by side; the chart as big as the stage allows (seyir.js draws it in
+   pixels, again when its box changes size), the karar's guide and dot in blue, the güçlü's in amber; the legend under
+   it. The settings lines of the Generator are not shown there. */
+#seyirRow { grid-template-columns: repeat(2, minmax(0, 12rem)) auto; justify-content: center; align-items: end; }   /* + Simplified, level with the selects */
+#seyirSimple { height: 44px; padding: 0 14px; }
+#seyirSimple[aria-pressed="true"], #seyirAll[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+#seyirAll[hidden] { display: none; }
+#seyirAll:disabled { opacity: .45; cursor: default; }   /* the microphone off */
+@media (max-width: 600px) { #seyirRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #seyirSimple { grid-column: 1 / -1; } }   /* small screens: under the selects */
+#seyirRow[hidden], .seyir-chart[hidden], .seyir-legend[hidden] { display: none; }
+.app[data-exercise="seyir"] :is(#settingsSum, #genSum) { display: none; }
+.question:has(.seyir-chart:not([hidden])) { width: 100%; }
+.seyir-chart { flex: 1 1 0; min-height: 220px; width: 100%; }
+.seyir-chart svg { display: block; overflow: visible; }
+.seyir-chart .guide { stroke: var(--field-border); stroke-width: 1; stroke-dasharray: 3 4; }
+.seyir-chart .guide.karar { stroke: var(--ink-blue); stroke-dasharray: none; }
+.seyir-chart .guide.guclu { stroke: var(--ink-amber); stroke-dasharray: 6 4; }
+.seyir-chart .axis { font: 600 11px system-ui, sans-serif; fill: var(--muted); }
+.seyir-chart .axis.karar { fill: var(--ink-blue); }
+.seyir-chart .axis.guclu { fill: var(--ink-amber); }
+.seyir-chart .path { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.seyir-chart .dot { fill: var(--bg); stroke: var(--text); stroke-width: 2; }
+.seyir-chart .dot.karar { fill: var(--ink-blue); stroke: var(--ink-blue); }
+.seyir-chart .dot.guclu { fill: var(--ink-amber); stroke: var(--ink-amber); }
+.seyir-chart .name { font: 500 10.5px system-ui, sans-serif; fill: var(--text); }
+/* Microphone: the notes played so far, their names and the edges into them, in green */
+.seyir-chart .name.played { fill: #1e9e35; font-weight: 700; }
+.seyir-chart .path.played { stroke: #1e9e35; stroke-width: 3; }
+/* Microphone: the intonation aim bar (seyir.js), vertical, right of the plot: zones (the ear training's colours), the
+   track's outline, the aim ring at the next note's level, the heard pitch as a green ball */
+.seyir-chart .zone.red { fill: #d6352766; }
+.seyir-chart .zone.yellow { fill: #f2c21b66; }
+.seyir-chart .zone.green { fill: #1e9e3566; }
+.seyir-chart .track { fill: none; stroke: var(--field-border); }
+.seyir-chart .aim { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.seyir-chart .ball { fill: #1e9e35; stroke: var(--bg); stroke-width: 1.5; }
+.seyir-chart .hold-track { fill: var(--field); stroke: var(--field-border); stroke-width: .5; }   /* the hold bar, right of the aim bar */
+.seyir-chart .hold { fill: #1e9e35; }
+.seyir-legend { display: flex; justify-content: center; gap: 1.4em; margin: 8px 0 0; font-size: .85rem; color: var(--muted); }
+.seyir-legend span::before { content: ""; display: inline-block; width: 14px; margin-right: 6px; vertical-align: middle; border-top: 2px solid; }
+.seyir-legend .karar::before { border-color: var(--ink-blue); }
+.seyir-legend .guclu::before { border-color: var(--ink-amber); border-top-style: dashed; }

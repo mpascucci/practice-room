@@ -108,7 +108,7 @@
 .answers.maqams .kind > .btn:not(:first-child) { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
 .answers.maqams .kind > .btn:not(:last-child) { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
 /* the modes of a western scale (Modes tab): one row per group (4 + 3), their longer names on two lines if needed */
-.answers.maqams.western .kind { flex-basis: 100%; }
+.answers.maqams.rows .kind { flex-basis: 100%; }   /* .rows: one row per group (western modes, Turkish maqams) */
 .answers.maqams.western .btn { font-size: .85rem; line-height: 1.1; overflow-wrap: anywhere; }
 .scale-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 560px); }
 .scale-row[hidden] { display: none; }
@@ -170,7 +170,9 @@
 #droneCut .cut-label { font-size: .6rem; line-height: 1; font-weight: 600; }
 #droneCut .cut-label::after { content: " OFF"; }   /* the state after "filter", the same in every language */
 #droneCut[aria-pressed="true"] .cut-label::after { content: " ON"; }
-#drone[hidden], #mic[hidden], #droneCut[hidden], #randomBtn[hidden], #dynMic[hidden] { display: none; }   /* Tonal grades only */
+#drone[hidden], #mic[hidden], #droneCut[hidden], #randomBtn[hidden], #dynMic[hidden], #fifthBtn[hidden] { display: none; }
+#fifthBtn { min-width: 44px; font: 700 1.1rem Georgia, "Times New Roman", serif; }   /* Fifth: the roman numeral V */
+#fifthBtn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }   /* Tonal grades only */
 #giveUp[hidden] { display: none; }   /* Chords only */
 #giveUp .cloth { fill: #fff; }   /* a white flag (its outline in the text colour) */
 /* Play while a question is on: Stop, red with the stop square (the metronome's shared play / stop styles) */

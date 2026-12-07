@@ -16,6 +16,7 @@
     <div class="dlg-tabs modes" role="tablist" aria-label="Exercise" data-i18n-attr="aria-label:exercise">
       <!-- a name, the same in every language -->
       <button type="button" role="tab" id="tab-giacomo" aria-controls="panel-giacomo" aria-selected="true" data-i18n="tabGenerator">Generator</button>
+      <button type="button" role="tab" id="tab-seyir" aria-controls="panel-seyir" aria-selected="false" data-i18n="tabSeyir">Seyir</button>
     </div>
 
     <!-- short screens: the settings of the exercise collapse into this one line (their values), tap to show them
@@ -67,14 +68,40 @@
       </div>
     </div>
 
+    <!-- Seyir: the pitch of the Rast perde (every perde, so the maqam's karar, follows from it), then the maqam
+         (filled by seyir.js) -->
+    <div class="scale-row" id="seyirRow" hidden>
+      <div class="field">
+        <label for="seyirRoot" data-i18n="seyirRast">Rast</label>
+        <select id="seyirRoot"></select>
+      </div>
+      <div class="field">
+        <label for="seyirMaqam" data-i18n="maqamLabel">Maqam</label>
+        <select id="seyirMaqam"></select>
+      </div>
+      <!-- the chart with its main notes only (seyir.js simplify()), a toggle -->
+      <button type="button" class="btn" id="seyirSimple" aria-pressed="true" data-i18n="seyirSimple">Simplified</button>
+    </div>
+
     <div class="stage">
       <section class="question">
+        <!-- Seyir: the chart (an SVG drawn by seyir.js from its text data) and its legend -->
+        <div class="seyir-chart" id="seyirChart" hidden></div>
+        <p class="seyir-legend" id="seyirLegend" hidden><span class="karar" data-i18n="seyirKarar">karar (tonic)</span><span class="guclu" data-i18n="seyirGuclu">güçlü (dominant)</span></p>
         <div class="pattern" id="patternNotes"></div>   <!-- Giacomo: the generated sequence, one line per octave, its sounding note lit -->
       </section>
     </div>
 
     <div class="transport">
       <div class="side start">
+        <!-- Seyir: the drone on the karar, a toggle (the ear training's look: ../ear/style.css #drone) -->
+        <button type="button" class="btn" id="drone" aria-pressed="false" hidden data-i18n="drone">Drone</button>
+        <!-- Seyir: the microphone, a toggle: play the path, each note held a second turns green (seyir.js) -->
+        <button type="button" class="btn mic" id="mic" aria-pressed="false" hidden aria-label="Microphone" title="Microphone" data-i18n-attr="aria-label:microphone title:microphone">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+        </button>
+        <!-- Seyir: with the microphone, await every note of the chart (on), or only its karars and güçlüs (off) -->
+        <button type="button" class="btn" id="seyirAll" aria-pressed="true" hidden disabled data-i18n="seyirAll">All notes</button>
         <!-- Giacomo: the direction, a 3-way toggle (up, down: the up sequence backwards, up-down), its icon showing the
              current one (dirBtn in app.js) -->
         <button type="button" class="btn mic" id="dirBtn" data-dir="up" aria-label="Up" title="Up">
@@ -98,6 +125,9 @@
       <div class="dlg-panel" id="panel-giacomo" role="tabpanel" aria-labelledby="tab-giacomo">
         <div class="answers" id="giacomoAnswers"></div>   <!-- empty for now -->
       </div>
+      <div class="dlg-panel off" id="panel-seyir" role="tabpanel" aria-labelledby="tab-seyir">
+        <div class="answers" id="seyirAnswers"></div>   <!-- Seyir: no answers -->
+      </div>
     </div>
   </main>
 
@@ -117,6 +147,7 @@
   <script src="../scales/strings.js" defer></script>
   <script src="../scales/scales.js" defer></script>
   <script src="strings.js" defer></script>
+  <script src="seyir.js" defer></script>   <!-- the Seyir tab, before app.js (which calls it on load) -->
   <script src="app.js" defer></script>
 </body>
 </html>
