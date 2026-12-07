@@ -84,6 +84,8 @@ const state = {
   timbre: 'brass',  // 'brass' = labelled "sustain" in the UI (sustained) | 'string' = labelled "pluck" (plucked); the stored values keep their old names
   noteLen: 1 / 3,   // note length, in beats (one of LENGTHS)
   perc: 'bass-snare', // percussion set: a folder in sounds/ (see PERC_SETS)
+  soundTab: 'notes',   // active tab of Sound settings: 'notes' = fixed notes, 'structure' = notes from the tune
+  tune: '',   // tune structure, music grid markdown (Sound settings > Sequence)
   seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal' },   // beat sequence dialog: its controls, as last confirmed
 };
 const MODES = ['click', 'instrument', 'percussion', 'mute'];   // 'mute': no sound, light only
@@ -98,6 +100,7 @@ const normLens = (lens, count, n) => Array.from({ length: count }, (_, i) =>
 const barsLabel = (n, count, custom) => (custom ? t('customBars', { n: count })
   : t('beatsN', { n, x: count > 1 ? `${n} × ${count}` : n }));
 load();
+state.tuneBars = Tune.parseTune(state.tune);
 
 let ctx = null;          // AudioContext (created on first user gesture)
 let out = null;          // output gain: every sound goes through it (volume set by the home page)
@@ -105,7 +108,8 @@ let shellVol = 1;
 let worker = null;       // timer worker (not throttled in background tabs like setInterval)
 let nextTime = 0;        // audio time of the next beat to schedule
 let nextMeasure = 0;     // measure index of the next beat to schedule
-let nextBeat = 0;        // beat index of the next beat to schedule
+let nextBeat = 0;
+let barCounter = 0;      // measures played since start: picks the bar of the tune (Sound settings > Sequence)        // beat index of the next beat to schedule
 let queue = [];          // scheduled beats awaiting display: {m, i, t}
 let litEl = null;
 let rafId = 0;
@@ -130,12 +134,14 @@ function load() {
     if (PERC_SETS.includes(s.perc)) state.perc = s.perc;
     if (TIMBRES.includes(s.timbre)) state.timbre = s.timbre;
     state.noteLen = readLen(s) ?? state.noteLen;
+    if (typeof s.tune === 'string') state.tune = s.tune;
+    if (s.soundTab === 'structure') state.soundTab = 'structure';
     for (const k of ['text', 'total', 'accents']) if (typeof s.seq?.[k] === 'string') state.seq[k] = s.seq[k];
     for (const k of ['down', 'up']) if (STATES.includes(s.seq?.[k])) state.seq[k] = s.seq[k];
   } catch { /* storage unavailable — use defaults */ }
 }
 function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, seq: state.seq })); } catch {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, soundTab: state.soundTab, seq: state.seq })); } catch {}
   report();
 }
 
@@ -302,7 +308,8 @@ function percHit(time, accent) {
 }
 
 let brassWave = null;
-function click(time, accent, dur = (60 / effBpm()) * state.noteLen) {
+// notes: midi notes to play in instrument mode instead of the normal / accent note (from the tune).
+function click(time, accent, dur = (60 / effBpm()) * state.noteLen, notes = null) {
   if (state.mode === 'mute') return;
   if (state.mode === 'click') return sineClick(time, accent);
   if (state.mode === 'percussion') return percHit(time, accent);
@@ -312,11 +319,16 @@ function click(time, accent, dur = (60 / effBpm()) * state.noteLen) {
     brassWave = ctx.createPeriodicWave(re, im);
   }
   dur = Math.max(MIN_NOTE, dur);
+  const midis = notes?.length ? notes : [accent ? state.accentMidi : state.normalMidi];
+  const peak = (accent ? 0.5 : 0.35) / Math.sqrt(midis.length);   // spectrum sums to ~6.3, so scale down
+  for (const midi of midis) instrumentNote(time, dur, midi, peak);
+}
+
+function instrumentNote(time, dur, midi, peak) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.setPeriodicWave(brassWave);
-  osc.frequency.setValueAtTime(freqOfMidi(accent ? state.accentMidi : state.normalMidi), time);
-  const peak = accent ? 0.5 : 0.35;   // spectrum sums to ~6.3, so scale down
+  osc.frequency.setValueAtTime(freqOfMidi(midi), time);
   const end = time + dur;
   gain.gain.setValueAtTime(0.0001, time);
   if (state.timbre === 'brass') {
@@ -330,7 +342,7 @@ function click(time, accent, dur = (60 / effBpm()) * state.noteLen) {
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.Q.value = 0.7;
-    const f = freqOfMidi(accent ? state.accentMidi : state.normalMidi);
+    const f = freqOfMidi(midi);
     lp.frequency.setValueAtTime(f * 2, time);
     lp.frequency.exponentialRampToValueAtTime(Math.min(f * 14, 18000), time + att * 2.5);
     osc.connect(lp).connect(gain);
@@ -367,7 +379,14 @@ function scheduler() {
     // crowd the beat 1 that restarts with the loop (30 ms tolerance: a loop of whole beats puts it exactly one beat before B).
     const cut = loopEnd && nextTime >= loopEnd - 60 / effBpm() - 0.03;
     if (!cut) {
-      if (s !== 'silent') click(nextTime, s === 'accent');
+      let notes = null, muted = s === 'silent';
+      const bars = state.tuneBars;
+      if (!muted && state.mode === 'instrument' && state.soundTab === 'structure' && bars.length) {
+        const slot = Tune.slotAt(bars[barCounter % bars.length], nextBeat, lenOf(nextMeasure));
+        if (!slot) muted = true;
+        else notes = s === 'accent' ? slot.root : slot.rest;
+      }
+      if (!muted) click(nextTime, s === 'accent', undefined, notes);
       queue.push({ m: nextMeasure, i: nextBeat, t: nextTime });
     }
 
@@ -375,6 +394,7 @@ function scheduler() {
     if (++nextBeat >= lenOf(nextMeasure)) {
       nextBeat = 0;
       nextMeasure = (nextMeasure + 1) % state.measures.length;
+      barCounter++;
     }
   }
 }
@@ -413,6 +433,7 @@ function start() {
   state.playing = true;
   nextMeasure = 0;
   nextBeat = 0;
+  barCounter = 0;
   queue = [];
   nextTime = ctx.currentTime + 0.06;
   if (startAtEpoch) {   // first beat at a given time and on a given beat (the player's beat grid), epoch ms comparable
@@ -665,7 +686,7 @@ document.querySelectorAll('[data-step]').forEach((btn) => {
 
 // Keyboard: Space = play/stop, T = tap, ←/→ = tempo ∓1 (Shift: ∓10), ↑/↓ = beats.
 document.addEventListener('keydown', (e) => {
-  if (seqDialog.open || settingsDialog.open || presetsDialog.open || barHelpDialog.open) return;         // dialog handles its own keys
+  if (seqDialog.open || settingsDialog.open || presetsDialog.open || barHelpDialog.open || tuneHelpDialog.open || saveTuneDialog.open) return;         // dialog handles its own keys
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
   if (e.target instanceof HTMLInputElement && e.key !== ' ' && e.key.toLowerCase() !== 't') return;
   const big = e.shiftKey ? 10 : 1;
@@ -892,6 +913,73 @@ settingsForm.addEventListener('change', (e) => {
   ensureAudio();
   if (!state.playing) click(ctx.currentTime + 0.02, false);
 });
+// Tabs: notes (normal + accent beat) / structure. The dialog opens on the one used last, which is also the one that plays.
+const soundTabs = ['constTab', 'soundSeqTab'].map($);
+function showSoundTab(tab) {
+  for (const b of soundTabs) {
+    const on = b === tab;
+    b.setAttribute('aria-selected', on);
+    b.tabIndex = on ? 0 : -1;
+    $(b.getAttribute('aria-controls')).classList.toggle('off', !on);
+  }
+  fileBtns.hidden = tab !== $('soundSeqTab');
+  const soundTab = tab === $('soundSeqTab') ? 'structure' : 'notes';
+  if (soundTab !== state.soundTab) { state.soundTab = soundTab; save(); }   // the active tab decides what the metronome plays
+}
+// Save / Load (bottom left, Structure tab only): the tune as a .mmd text file.
+const fileBtns = $('fileBtns');
+const saveTuneDialog = $('saveTuneDialog');
+const saveTuneName = $('saveTuneName');
+$('tuneSave').addEventListener('click', () => {
+  saveTuneName.value = saveTuneName.value || 'tune';
+  saveTuneDialog.showModal();
+  saveTuneName.select();
+});
+$('saveTuneCancel').addEventListener('click', () => saveTuneDialog.close());
+saveTuneDialog.addEventListener('click', (e) => { if (e.target === saveTuneDialog) saveTuneDialog.close(); });
+$('saveTuneForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = (saveTuneName.value.trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/\.mmd$/i, '') || 'tune') + '.mmd';
+  const url = URL.createObjectURL(new Blob([soundSeqText.value], { type: 'text/plain;charset=utf-8' }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveTuneDialog.close();
+});
+$('tuneLoad').addEventListener('click', () => $('tuneFile').click());
+$('tuneFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try { soundSeqText.value = await file.text(); } catch { return; }
+  soundSeqText.dispatchEvent(new Event('input'));
+  saveTuneName.value = file.name.replace(/\.[^.]*$/, '');
+});
+
+const tuneHelpDialog = $('tuneHelpDialog');
+tuneHelpDialog.addEventListener('click', (e) => { if (e.target === tuneHelpDialog) tuneHelpDialog.close(); });
+$('tuneHelpClose').addEventListener('click', () => tuneHelpDialog.close());
+soundTabs.forEach((b, i) => {
+  // The (i) in the Sequence tab title, or Enter / Space on the already selected tab, opens the syntax help.
+  b.addEventListener('click', (e) => {
+    const same = b.getAttribute('aria-selected') === 'true';
+    showSoundTab(b);
+    if (b === $('soundSeqTab') && (e.target.closest('.info') || (same && e.detail === 0))) tuneHelpDialog.showModal();
+  });
+  b.addEventListener('keydown', (e) => {
+    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const next = soundTabs[(i + d + soundTabs.length) % soundTabs.length];
+    showSoundTab(next);
+    next.focus();
+  });
+});
+const soundSeqText = $('soundSeqText');
+soundSeqText.value = state.tune;   // restored from the last session
+soundSeqText.addEventListener('input', () => { state.tune = soundSeqText.value; state.tuneBars = Tune.parseTune(state.tune); save(); });
 const noteSels = {
   normal: [$('normalNote'), $('normalOct')],
   accent: [$('accentNote'), $('accentOct')],
@@ -978,6 +1066,8 @@ modeInst.addEventListener('click', () => {
   save();
   syncNoteSelects();
   syncInputs();
+  soundSeqText.value = state.tune;
+  showSoundTab(state.soundTab === 'structure' ? $('soundSeqTab') : soundTabs[0]);
   settingsDialog.showModal();
 });
 settingsDialog.addEventListener('click', (e) => { if (e.target === settingsDialog) settingsDialog.close(); });

@@ -146,22 +146,35 @@
     <form method="dialog" id="settingsForm">
       <p id="settingsLabel" class="dlg-title" data-i18n="soundSettings">Sound settings</p>
 
-      <fieldset class="seg">
-        <legend data-i18n="normalBeat">Normal beat <small data-i18n="noteHint">note</small></legend>
-        <div class="note-row">
-          <select id="normalNote" aria-label="Normal beat note" data-i18n-attr="aria-label:normalBeatNote"></select>
-          <label class="oct-label" for="normalOct" data-i18n="octave">Octave</label>
-          <select id="normalOct" aria-label="Normal beat octave" data-i18n-attr="aria-label:normalBeatOctave"></select>
+      <div class="dlg-tabs" role="tablist">
+        <button type="button" role="tab" id="constTab" aria-controls="constPanel" aria-selected="true" data-i18n="tabConstant">Notes</button>
+        <button type="button" role="tab" id="soundSeqTab" aria-controls="soundSeqPanel" aria-selected="false" tabindex="-1" aria-haspopup="dialog"><span data-i18n="tabSoundSeq">Structure</span> <span class="info" id="soundSeqInfo" title="Syntax" data-i18n-attr="title:tuneSyntax">ⓘ</span></button>
+      </div>
+      <div class="dlg-panels">
+        <div class="dlg-panel" id="constPanel" role="tabpanel" aria-labelledby="constTab">
+          <fieldset class="seg">
+            <legend data-i18n="normalBeat">Normal beat <small data-i18n="noteHint">note</small></legend>
+            <div class="note-row">
+              <select id="normalNote" aria-label="Normal beat note" data-i18n-attr="aria-label:normalBeatNote"></select>
+              <label class="oct-label" for="normalOct" data-i18n="octave">Octave</label>
+              <select id="normalOct" aria-label="Normal beat octave" data-i18n-attr="aria-label:normalBeatOctave"></select>
+            </div>
+          </fieldset>
+          <fieldset class="seg">
+            <legend data-i18n="accentBeat">Accent beat <small data-i18n="noteHint">note</small></legend>
+            <div class="note-row">
+              <select id="accentNote" aria-label="Accent beat note" data-i18n-attr="aria-label:accentBeatNote"></select>
+              <label class="oct-label" for="accentOct" data-i18n="octave">Octave</label>
+              <select id="accentOct" aria-label="Accent beat octave" data-i18n-attr="aria-label:accentBeatOctave"></select>
+            </div>
+          </fieldset>
         </div>
-      </fieldset>
-      <fieldset class="seg">
-        <legend data-i18n="accentBeat">Accent beat <small data-i18n="noteHint">note</small></legend>
-        <div class="note-row">
-          <select id="accentNote" aria-label="Accent beat note" data-i18n-attr="aria-label:accentBeatNote"></select>
-          <label class="oct-label" for="accentOct" data-i18n="octave">Octave</label>
-          <select id="accentOct" aria-label="Accent beat octave" data-i18n-attr="aria-label:accentBeatOctave"></select>
+        <div class="dlg-panel off" id="soundSeqPanel" role="tabpanel" aria-labelledby="soundSeqTab">
+          <textarea id="soundSeqText" class="fill-text" aria-label="Structure" data-i18n-attr="aria-label:tabSoundSeq" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="- [A]x2
+[: Dm | A7 :]
+| G | % | Dm |"></textarea>
         </div>
-      </fieldset>
+      </div>
       <fieldset class="seg">
         <legend data-i18n="sound">Sound</legend>
         <div class="seg-opts two">
@@ -180,7 +193,23 @@
         </div>
       </fieldset>
       <div class="seq-actions">
+        <span class="file-btns" id="fileBtns" hidden>
+          <button type="button" class="btn" id="tuneSave" data-i18n="save">Save</button>
+          <button type="button" class="btn" id="tuneLoad" data-i18n="loadFile">Load</button>
+          <input type="file" id="tuneFile" accept=".mmd,.txt,text/plain" hidden>
+        </span>
         <button type="submit" class="btn primary" data-i18n="done">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="seq-dialog" id="saveTuneDialog" aria-labelledby="saveTuneLabel">
+    <form method="dialog" id="saveTuneForm">
+      <label id="saveTuneLabel" for="saveTuneName" data-i18n="fileName">File name</label>
+      <input id="saveTuneName" type="text" autocomplete="off" spellcheck="false" maxlength="60" placeholder="tune">
+      <div class="seq-actions">
+        <button type="button" class="btn" id="saveTuneCancel" data-i18n="cancel">Cancel</button>
+        <button type="submit" class="btn primary" data-i18n="save">Save</button>
       </div>
     </form>
   </dialog>
@@ -219,6 +248,26 @@
     </form>
   </dialog>
 
+  <dialog class="seq-dialog" id="tuneHelpDialog" aria-labelledby="tuneHelpLabel">
+    <form method="dialog">
+      <p id="tuneHelpLabel" class="dlg-title" data-i18n="tuneSyntax">Syntax</p>
+          <dl class="tune-help">
+            <dt><code>| Dm | G7 |</code></dt><dd data-i18n="tuneHelpBar">one chord per bar</dd>
+            <dt><code>| Dm G7 |</code></dt><dd data-i18n="tuneHelpHalf">two chords: half a bar each</dd>
+            <dt><code>| D . . . G . . |</code></dt><dd data-i18n="tuneHelpBeat">one chord per beat, "." keeps the chord</dd>
+            <dt><code>| Dm - - - |</code></dt><dd data-i18n="tuneHelpMute">"-" is a muted beat</dd>
+            <dt><code>[: A | B :]{2.} C</code></dt><dd data-i18n="tuneHelpRepeat">repeats and endings</dd>
+            <dt><code>| % |</code></dt><dd data-i18n="tuneHelpPct">"%" repeats the last bar</dd>
+            <dt><code>- [A]x2</code></dt><dd data-i18n="tuneHelpSection">section played x2 (label: A, B, …)</dd>
+            <dd class="wide" data-i18n="tuneHelpNote">Accents play the chord root, other beats the rest of the chord (instrument sound). Tempo, titles and {notes} are ignored.</dd>
+          </dl>
+      <p class="help-text"><a href="https://github.com/mpascucci/music_grid_markdown" target="_blank" rel="noopener noreferrer" data-i18n="tuneMore">More about the syntax</a></p>
+      <div class="seq-actions">
+        <button type="button" class="btn primary" id="tuneHelpClose" data-i18n="gotIt">Got it</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="seq-dialog" id="barHelpDialog" aria-labelledby="barHelpLabel">
     <form method="dialog">
       <p id="barHelpLabel" class="dlg-title" data-i18n="barHelpTitle">Bars of different lengths</p>
@@ -241,6 +290,7 @@
 
   <script src="../i18n.js" defer></script>
   <script src="strings.js" defer></script>
+  <script src="tune.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>

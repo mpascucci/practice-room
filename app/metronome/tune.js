@@ -1,0 +1,151 @@
+// Tune structure for the metronome (Sound settings > Sequence): a small subset of "Music Grid Markdown"
+// (https://github.com/mpascucci/music_grid_markdown). Only the harmony is used: bars, repeats, endings, chords.
+// Tempo signs, text annotations, titles and sections are ignored.
+//
+//   parseTune(text) -> bars (repeats expanded); bar = { beatMode, slots }
+//   slot = { root: [midi], rest: [midi] }  or  null (muted)
+//   slotAt(bar, i, n) -> the slot sounding on beat i of a measure of n beats
+//
+// Permissive: missing bar lines at the start or end are added silently; a bar with fewer tokens than the measure has
+// beats keeps its last chord for the missing ones.
+// Sections "- [A]x2" repeat their bars; a route "- [A]x2 -> [B] -> [CODA]" sets the order of the sections.
+// Inside a bar, chords (and "-" = muted) split the measure equally; if the bar contains a "." every token is one beat
+// and "." keeps the previous chord:  | D . . . G . . |
+(function (root) {
+  const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const pcOf = (letter, acc) => (PC[letter] + (acc === '#' ? 1 : acc === 'b' ? -1 : 0) + 12) % 12;
+
+  // Chord quality -> intervals above the root (semitones).
+  function intervals(q) {
+    const m = q.match(/^(maj|M|Δ|min|m|-|dim|°|ø|aug|\+|sus2|sus4|sus)?(\d{0,2})((?:[b#]\d{1,2}|add\d{1,2}|sus[24])*)$/);
+    if (!m) return null;
+    const [, kind = '', num, mods] = m;
+    const minor = ['min', 'm', '-'].includes(kind), dim = kind === 'dim' || kind === '°', half = kind === 'ø';
+    let iv = [0, minor || dim || half ? 3 : kind === 'sus2' ? 2 : kind.startsWith('sus') ? 5 : 4,
+      dim || half ? 6 : kind === 'aug' || kind === '+' ? 8 : 7];
+    const major7 = ['maj', 'M', 'Δ'].includes(kind);
+    if (num === '5') iv = [0, 7];
+    else if (num === '6') iv.push(9);
+    else if (num) {
+      const n = +num;
+      if (n >= 7) iv.push(dim && n === 7 ? 9 : major7 ? 11 : half ? 10 : 10);
+      if (n >= 9) iv.push(14);
+      if (n >= 11) iv.push(17);
+      if (n >= 13) iv.push(21);
+    } else if (major7 || half) iv.push(half ? 10 : 11);
+    for (const mod of mods.match(/[b#]\d+|add\d+|sus[24]/g) || []) {
+      if (mod === 'b5') iv = iv.map((x) => (x === 7 ? 6 : x));
+      else if (mod === '#5') iv = iv.map((x) => (x === 7 ? 8 : x));
+      else if (mod === 'b9') iv.push(13);
+      else if (mod === '#9') iv.push(15);
+      else if (mod === '#11') iv.push(18);
+      else if (mod === 'b13') iv.push(20);
+      else if (mod === 'sus4') iv = iv.map((x) => (x === 3 || x === 4 ? 5 : x));
+      else if (mod === 'sus2') iv = iv.map((x) => (x === 3 || x === 4 ? 2 : x));
+      else if (mod.startsWith('add')) iv.push({ 2: 14, 4: 17, 6: 9, 9: 14, 11: 17, 13: 21 }[+mod.slice(3)] ?? 14);
+    }
+    return iv;
+  }
+
+  // "Dm7", "F#maj7", "Bb/D" -> { root: [midi], rest: [midi...] } or null when the token is not a chord.
+  // The root note (or the slash bass) is placed in the octave of C2; the other tones above C3.
+  function parseChord(tok) {
+    const m = tok.match(/^([A-G])([#b]?)([^/]*)(?:\/([A-G])([#b]?))?$/);
+    if (!m) return null;
+    const iv = intervals(m[3]);
+    if (!iv) return null;
+    const rootPc = pcOf(m[1], m[2]);
+    const bassPc = m[4] ? pcOf(m[4], m[5]) : rootPc;
+    const rest = [...new Set(iv.filter((x) => x !== 0 || m[4]))].map((x) => 48 + rootPc + x);
+    return { root: [36 + bassPc], rest: rest.length ? rest : [48 + rootPc] };
+  }
+
+  function parseTune(text) {
+    // Clean: keep bar lines only, drop comments / braces text / parenthesised text (marking endings first).
+    // Section lines "- [A]x2 ..." start a section played x2; a line with "->" is a route giving the order of the sections:
+    // "- [A]x2 -> [B]x2 -> [CODA]".
+    const sections = [{ name: '', count: 1, bars: [] }];
+    let route = null;
+    const lines = [];
+    for (let l of String(text).split('\n')) {
+      l = l.replace(/\/\/.*$/, '').trim();
+      if (!l || /^(#|Author:|Copyright:|%vspace)/i.test(l)) continue;
+      if (/^-\s/.test(l)) {
+        const items = [...l.matchAll(/\[([^\]]+)\]\s*(?:[x×]\s*(\d+))?/gi)].map((m) => ({ name: m[1].trim(), count: Math.min(+m[2] || 1, 99), given: !!m[2] }));
+        if (/->/.test(l) && items.length) route = (route || []).concat(items);
+        else if (items.length) { sections.push({ name: items[0].name, count: items[0].count, bars: [] }); lines.push('@S' + (sections.length - 1)); }
+        continue;
+      }
+      lines.push(l);
+    }
+    // Permissive: the bar lines at the start / end of a line are optional (a line end closes the bar), a missing
+    // repeat start is the beginning of the section, a stray ending without any repeat sign is ignored.
+    const src = lines.join(' | ')
+      .replace(/\{\s*([12])\.\s*\}/g, ' @$1 ')
+      .replace(/\{[^}]*\}/g, ' ')
+      .replace(/\([^)]*\)/g, ' ');
+
+    let sec = sections[0];
+    let cur = null, pendingStart = false, pendingEnding = 0;
+    const open = () => (cur ??= { slots: [], beatMode: false, copy: false, start: pendingStart, end: false, ending: pendingEnding });
+    const lastBar = () => sec.bars.at(-1) ?? sections.slice(0, sections.indexOf(sec)).reverse().map((x) => x.bars.at(-1)).find(Boolean);
+    const close = () => {
+      if (cur && (cur.slots.length || cur.copy)) {
+        const prev = lastBar();
+        if (cur.copy && !cur.slots.length && prev) cur.slots = prev.slots, cur.beatMode = prev.beatMode;
+        if (cur.slots.length) sec.bars.push(cur);
+      }
+      if (cur) { pendingStart = false; pendingEnding = 0; }
+      cur = null;
+    };
+    for (const tok of src.match(/\|:|:\||\[:|:\]|\|\||\||\[|\]|@S\d+|@[12]|[^\s|[\]:]+/g) || []) {
+      if (tok === '|:' || tok === '[:') { close(); pendingStart = true; }
+      else if (tok === ':|' || tok === ':]') { if (cur) cur.end = true; else if (sec.bars.length) sec.bars.at(-1).end = true; close(); }
+      else if (tok === '|' || tok === '||' || tok === '[' || tok === ']') close();
+      else if (tok[1] === 'S') { close(); pendingStart = false; pendingEnding = 0; sec = sections[+tok.slice(2)]; }
+      else if (tok[0] === '@') { if (cur && (cur.slots.length || cur.copy)) close(); open().ending = +tok[1]; pendingEnding = +tok[1]; }
+      else if (tok === '%') open().copy = true;
+      else if (tok === '.') { const b = open(); b.beatMode = true; b.slots.push(b.slots.at(-1) ?? null); }
+      else if (tok === '-' || /^-\d+-$/.test(tok)) open().slots.push(null);
+      else { const c = parseChord(tok); if (c) open().slots.push(c); }
+    }
+    close();
+
+    // Expand the repeats of one section: ":]" plays again from the last "[:" (or the section start);
+    // endings {1.} / {2.} select the pass.
+    const expand = (bars) => {
+      if (!bars.some((b) => b.end)) bars = bars.map((b) => ({ ...b, ending: 0 }));
+      const res = [];
+      let rs = 0, pass = 1, jumped = -1, guard = 0;
+      for (let i = 0; i < bars.length && guard++ < 10000;) {
+        const b = bars[i];
+        if (b.start && jumped !== i) { rs = i; pass = 1; }
+        jumped = -1;
+        if (b.ending && b.ending !== pass) { i++; continue; }
+        res.push({ beatMode: b.beatMode, slots: b.slots });
+        if (b.end && pass === 1) { pass = 2; jumped = rs; i = rs; continue; }
+        i++;
+      }
+      return res;
+    };
+    // Play order: the route if there is one (sections not defined are skipped), else the sections as written.
+    const order = route
+      ? route.map((r) => ({ sec: sections.find((x) => x.name === r.name && x.bars.length), count: r.count })).filter((r) => r.sec)
+      : sections.map((x) => ({ sec: x, count: x.count }));
+    const out = [];
+    for (const { sec: x, count } of order) {
+      const one = expand(x.bars);
+      for (let k = 0; k < count && out.length < 4000; k++) out.push(...one);
+    }
+    return out;
+  }
+
+  function slotAt(bar, i, n) {
+    const c = bar.slots.length;
+    return bar.beatMode ? bar.slots[Math.min(i, c - 1)] : bar.slots[Math.min(c - 1, Math.floor((i * c) / n))];
+  }
+
+  const api = { parseChord, parseTune, slotAt };
+  if (typeof module !== 'undefined') module.exports = api;
+  else root.Tune = api;
+})(typeof window !== 'undefined' ? window : globalThis);

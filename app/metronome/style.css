@@ -666,3 +666,24 @@ input[type="range"] {
 .preset-del svg { width: 18px; height: 18px; }
 .preset-empty { margin: 0; color: var(--muted); font-size: .9rem; }
 .preset-empty[hidden] { display: none; }
+
+/* Sound settings > Sequence: multiline field filling the tab panel (sized by the taller Constant panel) */
+.seq-dialog textarea.fill-text {
+  flex: 1 1 auto; width: 100%; min-height: 12.5rem; resize: none; overflow-y: auto; box-sizing: border-box;   /* taller than the Constant tab: it sets the dialog's height */
+  padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--field-border); background: var(--field); color: var(--text);
+  font: 600 1rem/1.4 system-ui, sans-serif;
+}
+.seq-dialog textarea.fill-text:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Sound settings > Sequence: syntax help dialog, opened by the (i) in the tab title */
+.dlg-tabs .info { opacity: .7; margin-left: .2em; }
+.dlg-tabs button[aria-selected="true"] .info:hover { opacity: 1; }
+.tune-help { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: .8rem; color: var(--muted); }
+.tune-help dt { margin: 0; } .tune-help dd { margin: 0; align-self: center; }
+.tune-help code { color: var(--text); font: 600 .8rem ui-monospace, monospace; white-space: nowrap; }
+.tune-help .wide { grid-column: 1 / -1; }
+
+/* Sound settings > Structure: Save / Load at the bottom left, next to Done */
+.file-btns { display: flex; gap: 8px; margin-right: auto; }
+.file-btns[hidden] { display: none; }
