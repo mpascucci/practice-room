@@ -687,3 +687,17 @@ input[type="range"] {
 /* Sound settings > Structure: Save / Load at the bottom left, next to Done */
 .file-btns { display: flex; gap: 8px; margin-right: auto; }
 .file-btns[hidden] { display: none; }
+
+/* Structure being played: the bars of the current section above the beats, the current one highlighted */
+.tune-line {
+  margin: 0; width: min(100%, 1500px); box-sizing: border-box; padding: 0 clamp(10px, 3vw, 28px);
+  display: flex; justify-content: safe center;
+  position: relative; max-height: 6.6em; overflow: auto; scrollbar-width: none; font: 600 clamp(.95rem, 2.4vw, 1.3rem)/1.3 ui-monospace, monospace; color: var(--muted);
+}
+.tune-line[hidden] { display: none; }
+/* the name in column 1 of the first row, the bars in the other columns (placed by showTune) */
+.tune-block { display: grid; grid-template-columns: auto repeat(var(--cols, 1), 1fr); width: max-content; gap: 4px 0; align-items: center; }
+.tune-name { grid-area: 1 / 1; margin-right: .8em; color: var(--text); white-space: nowrap; }
+.tune-bar { text-align: center; white-space: nowrap; padding: 0 .6em; border-left: 2px solid var(--field-border); }
+.tune-bar.eol { border-right: 2px solid var(--field-border); }
+.tune-bar.on { color: var(--text); background: var(--press); border-radius: 6px; }

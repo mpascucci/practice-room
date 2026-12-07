@@ -12,6 +12,9 @@
   <main class="app">
     <h1 class="title" data-i18n="metronome">Metronome</h1>
 
+    <!-- Sound settings > Structure: the bars of the section being played, the current one highlighted (showTune in app.js) -->
+    <p class="tune-line" id="tuneLine" hidden aria-hidden="true"></p>
+
     <div class="stage" id="stage">
       <section class="panel" aria-label="Measure beats" data-i18n-attr="aria-label:measureBeats">
         <div class="measures" id="measures"></div>
@@ -257,6 +260,7 @@
             <dt><code>| D . . . G . . |</code></dt><dd data-i18n="tuneHelpBeat">one chord per beat, "." keeps the chord</dd>
             <dt><code>| Dm - - - |</code></dt><dd data-i18n="tuneHelpMute">"-" is a muted beat</dd>
             <dt><code>[: A | B :]{2.} C</code></dt><dd data-i18n="tuneHelpRepeat">repeats and endings</dd>
+            <dt><code>| D . ! |</code></dt><dd data-i18n="tuneHelpFill">"!" fills the rest of the bar with silence</dd>
             <dt><code>| % |</code></dt><dd data-i18n="tuneHelpPct">"%" repeats the last bar</dd>
             <dt><code>- [A]x2</code></dt><dd data-i18n="tuneHelpSection">section played x2 (label: A, B, …)</dd>
             <dd class="wide" data-i18n="tuneHelpNote">Accents play the chord root, other beats the rest of the chord (instrument sound). Tempo, titles and {notes} are ignored.</dd>

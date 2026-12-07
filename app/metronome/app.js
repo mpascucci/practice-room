@@ -379,15 +379,16 @@ function scheduler() {
     // crowd the beat 1 that restarts with the loop (30 ms tolerance: a loop of whole beats puts it exactly one beat before B).
     const cut = loopEnd && nextTime >= loopEnd - 60 / effBpm() - 0.03;
     if (!cut) {
-      let notes = null, muted = s === 'silent';
+      let notes = null, muted = s === 'silent', tuneBar = null;
       const bars = state.tuneBars;
-      if (!muted && state.mode === 'instrument' && state.soundTab === 'structure' && bars.length) {
-        const slot = Tune.slotAt(bars[barCounter % bars.length], nextBeat, lenOf(nextMeasure));
+      if (state.mode === 'instrument' && state.soundTab === 'structure' && bars.length) tuneBar = bars[barCounter % bars.length];
+      if (!muted && tuneBar) {
+        const slot = Tune.slotAt(tuneBar, nextBeat, lenOf(nextMeasure));
         if (!slot) muted = true;
         else notes = s === 'accent' ? slot.root : slot.rest;
       }
       if (!muted) click(nextTime, s === 'accent', undefined, notes);
-      queue.push({ m: nextMeasure, i: nextBeat, t: nextTime });
+      queue.push({ m: nextMeasure, i: nextBeat, t: nextTime, bar: tuneBar });
     }
 
     nextTime += 60 / effBpm();
@@ -399,12 +400,47 @@ function scheduler() {
   }
 }
 
+// The structure being played: the bars of the current section pass as text, the current bar highlighted.
+const tuneLine = $('tuneLine');
+let tuneGroup = null, tuneBarEls = [];
+function showTune(bar) {
+  if (!bar) {
+    if (tuneGroup) { tuneGroup = null; tuneLine.hidden = true; tuneLine.textContent = ''; }
+    return;
+  }
+  if (bar.group !== tuneGroup) {
+    tuneGroup = bar.group;
+    tuneLine.textContent = '';
+    // A grid centred in the page: the section name at the left of the first bar, then one row per line of the text, every
+    // bar as wide as the widest (1fr columns of a max-content grid), so the bars line up in columns as well as at the left edge.
+    const block = tuneLine.appendChild(document.createElement('div'));
+    block.className = 'tune-block';
+    if (tuneGroup.label) block.append(Object.assign(document.createElement('b'), { className: 'tune-name', textContent: tuneGroup.label }));
+    let r = 0, c = 0, cols = 1;
+    tuneBarEls = tuneGroup.texts.map((text, i) => {
+      const el = block.appendChild(Object.assign(document.createElement('span'), { className: 'tune-bar', textContent: text }));
+      el.style.gridArea = `${r + 1} / ${c + 2}`;
+      cols = Math.max(cols, ++c);
+      if (tuneGroup.breaks[i] || i === tuneGroup.texts.length - 1) { el.classList.add('eol'); r++; c = 0; }   // a new row after the bars that end a line of the text
+      return el;
+    });
+    block.style.setProperty('--cols', cols);
+    tuneLine.hidden = false;
+  }
+  tuneBarEls.forEach((el, i) => el.classList.toggle('on', i === bar.pos));
+  const cur = tuneBarEls[bar.pos];   // keep it in view when the lines do not all fit
+  if (cur) {
+    if (cur.offsetTop < tuneLine.scrollTop) tuneLine.scrollTop = cur.offsetTop;
+    else if (cur.offsetTop + cur.offsetHeight > tuneLine.scrollTop + tuneLine.clientHeight) tuneLine.scrollTop = cur.offsetTop + cur.offsetHeight - tuneLine.clientHeight;
+  }
+}
+
 function draw() {
   // Compensate for output latency so the light matches what's heard.
   const now = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
   let due = null;
   while (queue.length && queue[0].t <= now) due = queue.shift();
-  if (due) setLit(diskAt(due.m, due.i));
+  if (due) { setLit(diskAt(due.m, due.i)); showTune(due.bar); }
   rafId = requestAnimationFrame(draw);
 }
 
@@ -473,6 +509,7 @@ function stop() {
   cancelAnimationFrame(rafId);
   queue = [];
   setLit(null);
+  showTune(null);
   playBtn.setAttribute('aria-pressed', 'false');
   playBtn.setAttribute('aria-label', t('play'));
   wakeLock?.release().catch(() => {});
