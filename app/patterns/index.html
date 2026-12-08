@@ -55,8 +55,8 @@
     <div class="scale-row" id="valuesRow">
       <div class="field gen-field">
         <div class="label-row">
-          <label for="generator" data-i18n="generator">Pattern generator</label>
-          <button type="button" class="info-btn" id="genInfoBtn" aria-haspopup="dialog" aria-label="About the pattern generator" data-i18n-attr="aria-label:genInfoBtn">i</button>
+          <label for="generator" data-i18n="generator">Generator kernel</label>
+          <button type="button" class="info-btn" id="genInfoBtn" aria-haspopup="dialog" aria-label="About the generator kernel" data-i18n-attr="aria-label:genInfoBtn">i</button>
         </div>
         <input id="generator" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="2 -1" value="4 -2"
                title="Whole numbers separated by spaces, e.g. 2 -1" data-i18n-attr="title:genHelp">
@@ -149,10 +149,10 @@
     </div>
   </main>
 
-  <!-- the pattern generator's syntax, opened by the (i) next to its label (the metronome's dialog look) -->
+  <!-- the generator kernel's syntax, opened by the (i) next to its label (the metronome's dialog look) -->
   <dialog class="seq-dialog info-dlg" id="genInfoDialog" aria-labelledby="genInfoTitle">
     <form method="dialog">
-      <p id="genInfoTitle" class="dlg-title" data-i18n="generator">Pattern generator</p>
+      <p id="genInfoTitle" class="dlg-title" data-i18n="generator">Generator kernel</p>
       <p data-i18n="genInfo1">Whole numbers separated by spaces. From the start note, each number adds a note that many steps of the scale away: 1 is the next note up, -1 the next one down, 0 repeats the note. In the chromatic scale a step is a semitone.</p>
       <p data-i18n="genInfo2">When the numbers are over, they start again from the last note, until the sequence would leave the octave span.</p>
       <p data-i18n="genInfo3">Example, C major from C: 2 -1 gives C E D F E G …</p>
@@ -165,7 +165,7 @@
     <form method="dialog">
       <p id="valuesInfoTitle" class="dlg-title" data-i18n="noteValues">Note values</p>
       <p data-i18n="valuesInfo1">Whole positive numbers separated by spaces. Each number n gives a note lasting 1/n of a beat of the tempo: 1 is one beat, 2 half a beat, 3 a third (triplets), 4 a quarter.</p>
-      <p data-i18n="valuesInfo2">The numbers repeat over the notes of the sequence, however many they are: they do not need to match the generator.</p>
+      <p data-i18n="valuesInfo2">The numbers repeat over the notes of the sequence, however many they are: they do not need to match the generator kernel.</p>
       <p data-i18n="valuesInfo3">Example: 1 2 2 plays a note of one beat, then two of half a beat, and so on.</p>
       <div class="dlg-actions"><button type="submit" class="btn" data-i18n="close">Close</button></div>
     </form>
