@@ -53,7 +53,13 @@
 }
 .rocker svg { width: 34%; height: 60%; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; opacity: .8; }
 .rocker[aria-checked="true"] svg { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .rocker .cap { transition: none; } }
+/* on: the O side is raised and seen at an angle: its sign shifts slightly right and flattens into an ellipse */
+.rocker svg { transition: transform 120ms; }
+.rocker[aria-checked="true"] svg:first-child { transform: translateX(12%) scaleX(.82); }
+/* off: the I side is raised: its sign shifts the same amount left */
+.rocker[aria-checked="false"] svg:last-child { transform: translateX(-12%); }
+.rocker[aria-checked="true"] svg:first-child circle { vector-effect: non-scaling-stroke; }
+@media (prefers-reduced-motion: reduce) { .rocker .cap, .rocker svg { transition: none; } }
 @media (max-width: 600px), (max-height: 480px) { .rocker { --s: 36px; padding: 3px; } }
 
 .led {
@@ -69,6 +75,9 @@
   --c: #5a5a5a; flex: 1 1 0; border-radius: 2px; background: color-mix(in srgb, var(--c) 45%, #1a1a1a);
   transition: background .8s ease-out, box-shadow .8s ease-out;
 }
+/* light switch OFF (#precLight, the rocker just before the bar): the bar darker, as unpowered */
+.rocker[aria-checked="false"] + .led::before { background: #0a0a0a; }
+.rocker[aria-checked="false"] + .led:not([data-state]) > i:not([data-lit], [data-hit]) > b { background: color-mix(in srgb, var(--c) 45%, #0c0c0c); opacity: .55; }   /* the unlit segments only */
 .led[data-state="right"] > i > b { --c: #2fcf45; }
 .led[data-state="wrong"] > i > b { --c: #f0392b; }
 .led[data-state] > i > b { background: var(--c); box-shadow: 0 0 6px var(--c), inset 0 1px 0 #ffffff55; transition: none; }
@@ -185,12 +194,18 @@
   .app.in-game .controls { display: none; }
 }
 /* in a game a tap anywhere but on the controls is a hit (app.js), on any device: no double-tap zoom or text selection */
+.app { --pad-base: clamp(56px, 12dvh, 84px); }
+@media (max-width: 600px), (max-height: 480px) { .app { --pad-base: max(44px, calc(clamp(56px, 12dvh, 84px) * 0.7)); } }
 .app.in-game { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 /* Touch devices held upright, in a game (any size; both exercises): the pad on its own line above the play row, 3 times
    as big (its side margins fill the line, so the other buttons wrap below it). Landscape: the pad stays in its row. */
 @media (pointer: coarse) and (orientation: portrait) {
   .app.in-game .transport { flex-wrap: wrap; row-gap: 16px; }
   .app.in-game .pad { order: -1; --size: calc(3 * var(--base)); margin-inline: calc((100% - var(--size)) / 2); }
+  /* a game started with the microphone (.mic-game, app.js startGame): its button is the big one instead, the pad stays small */
+  .app.in-game.mic-game .pad { order: 0; --size: var(--base); margin-inline: 0; }
+  .app.in-game.mic-game .transport .btn.mic { order: -1; --size: calc(3 * var(--pad-base)); width: var(--size); height: var(--size); border-radius: 50%; margin-inline: calc((100% - var(--size)) / 2); }
+  .app.in-game.mic-game .btn.mic svg { width: 50%; height: 50%; }
 }
 
 /* "Get Ready..." over the beats while the lead-in measure of a game is on top (see leadMeasure in app.js): white on a

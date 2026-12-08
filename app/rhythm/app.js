@@ -729,6 +729,7 @@ function startGame(input) {
   calibLabel.hidden = true;
   game = true;
   setGameLayout(true);
+  document.querySelector('.app').classList.toggle('mic-game', input === 'mic');   // the microphone's button is the big one
   ui.tapBall.hidden = true;
   ui.tapMeter.hidden = false;
   if (ex === 'random') { resetScore(); scoreEl.hidden = false; } else resetImprecision();
@@ -745,6 +746,7 @@ function endGame() {
   calibLabel.hidden = true;
   game = false;
   setGameLayout(false);
+  document.querySelector('.app').classList.remove('mic-game');
   if (ex === 'random') ui.tapMeter.hidden = true;   // Precision: always shown
   if (aborted && ex === 'random') scoreEl.hidden = true;
   if (mic || ui.mic.getAttribute('aria-pressed') === 'true') setMic(false);   // also while asking for permission

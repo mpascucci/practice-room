@@ -14,7 +14,7 @@
   <main class="app">
     <div class="dlg-tabs modes" role="tablist" aria-label="Exercise" data-i18n-attr="aria-label:exercise">
       <button type="button" role="tab" id="tab-random" aria-controls="panel-random" aria-selected="true" data-i18n="tabRandom">Random accents</button>
-      <button type="button" role="tab" id="tab-precision" aria-controls="panel-precision" aria-selected="false" tabindex="-1" data-i18n="tabAccuracy">Accuracy</button>
+      <button type="button" role="tab" id="tab-precision" aria-controls="panel-precision" aria-selected="false" tabindex="-1" data-i18n="tabAccuracy">Precision</button>
     </div>
 
     <!-- the tab panels: display: contents (style.css), so their children stay the flex items of .app -->
@@ -128,7 +128,7 @@
     <!-- Precision: Random accents' controls (ids prefixed "prec"), wired by app.js to the shown exercise (UI, ex) -->
     <div class="tab-panel" id="panel-precision" role="tabpanel" aria-labelledby="tab-precision" hidden>
     <header class="head">
-      <p class="subtitle" data-i18n="precisionSubtitle">Follow the tempo, try to be accurate at slow BPM.</p>
+      <p class="subtitle" data-i18n="precisionSubtitle">Follow the metronome. Try to be precise at slow tempo.</p>
     </header>
     <!-- the tap meter, as Random accents' (#tapMeter), always shown (app.js hides only Random accents' one) -->
     <div class="tap-meter" id="precTapMeter" aria-hidden="true"><svg class="aim" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/></svg><i class="ball" id="precTapBall" hidden></i></div>
@@ -148,7 +148,7 @@
       <p class="ready-label" id="precReady" data-i18n="ready" hidden>Ready...</p>
     </div>
     <!-- the average imprecision of the round's hits, in ms (app.js showImprecision) -->
-    <p class="prec-imp"><span data-i18n="avgImprecision">Average imprecision</span> <b id="precImp">–</b></p>
+    <p class="prec-imp"><span data-i18n="avgImprecision">Average shift</span> <b id="precImp">–</b></p>
     <!-- the microphone level, as Random accents' (#micLevel) -->
     <div class="mic-level" id="precMicLevel"><span aria-hidden="true"></span><i class="gate" role="slider" tabindex="0" aria-label="Microphone threshold" title="Microphone threshold: drag to change" data-i18n-attr="aria-label:micThreshold title:micThresholdTitle" aria-valuemin="0" aria-valuemax="100"></i></div>
 
