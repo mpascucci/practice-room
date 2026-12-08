@@ -1482,6 +1482,7 @@ syncMode();
 const PRESETS_KEY = 'metronome:presets:v1';
 const MAX_PRESETS = 50;
 const MAX_LABEL = 20;
+const STRUCT_PLAYS = ['bass', 'chord', 'click', 'perc'];   // what a beat plays of the structure (Sound settings, presets)
 const presetsDialog = $('presetsDialog');
 const presetName = $('presetName');
 const presetList = $('presetList');
@@ -1512,6 +1513,11 @@ function loadPresets() {
           noteLen: readLen(p),
         });
       }
+      if (typeof p.tune === 'string' && p.tune.trim()) {   // a structure (newer presets)
+        q.tune = p.tune.slice(0, 20000);
+        q.structPlay = { normal: 'chord', accent: 'bass' };
+        for (const k of ['normal', 'accent']) if (STRUCT_PLAYS.includes(p.structPlay?.[k])) q.structPlay[k] = p.structPlay[k];
+      }
       return [q];
     }).slice(0, MAX_PRESETS);
   } catch { return []; }
@@ -1526,8 +1532,14 @@ const soundName = (p) => (p.mode === 'percussion' ? PERC_NAMES[p.perc] ?? t('snd
   : t(p.mode === 'instrument' ? (p.timbre === 'string' ? 'sndPluck' : 'sndSustain') : p.mode === 'mute' ? 'sndMute' : 'sndClick'));
 
 // Default label: <Sound> 01, <Sound> 02, … the smallest number not used yet (e.g. Darabuka 01).
+// Structure in presets: saved with the rest when |A7| is on and the text has bars (presetTune()). The name hint is then
+// its title ("# ..."), else "Structure NN"; loading such a preset restores the text, turns |A7| on and restores the
+// beats' bass / chord / click / percussion. A preset without one leaves the current structure as it is.
+const presetTune = () => state.structOn && state.tuneBars.length > 0;
 function nextPresetName() {
-  const base = soundName(state);
+  const title = presetTune() ? tuneDoc.title.trim().slice(0, MAX_LABEL) : '';
+  if (title) return title;
+  const base = presetTune() ? t('tabSoundSeq') : soundName(state);
   const used = new Set(presets.map((p) => p.name.toLowerCase()));
   let k = 1;
   while (used.has(`${base} ${String(k).padStart(2, '0')}`.toLowerCase())) k++;
@@ -1539,7 +1551,11 @@ function presetSummary(p) {
   const tempo = p.mult === 1 ? `${p.bpm}` : `${p.bpm} × ${p.mult}`;
   const n = p.measures[0].length;
   const custom = p.lens.some((l) => l < n);
-  return `${tempo} BPM · ${barsLabel(n, p.measures.length, custom)}${p.mode ? ` · ${soundName(p)}` : ''}`;
+  // the structure: its title, else "Structure"; left out when the preset's name already says it ("Blues…", "Structure 01")
+  const title = p.tune != null ? Grid.parse(p.tune).title.trim() || t('tabSoundSeq') : '';
+  const tune = title && !p.name.toLowerCase().includes(title.slice(0, MAX_LABEL).toLowerCase()) ? ` · ${title}` : '';
+  const sound = p.mode === 'instrument' ? t('instrument') : soundName(p);   // just "Instrument", not pluck / sustain
+  return `${tempo} BPM · ${barsLabel(n, p.measures.length, custom)}${p.mode ? ` · ${sound}` : ''}${tune}`;
 }
 
 // Small row of disks showing the beat states of the first measure.
@@ -1592,6 +1608,7 @@ function savePreset() {
     mode: state.mode, perc: state.perc, timbre: state.timbre,
     normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen,
   };
+  if (presetTune()) Object.assign(p, { tune: state.tune, structPlay: { ...state.structPlay } });
   const at = presets.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
   if (at >= 0) presets[at] = p;                       // same label: overwrite
   else if (presets.length < MAX_PRESETS) presets.push(p);
@@ -1609,6 +1626,19 @@ function applyPreset(p) {
     Object.assign(state, { mode: p.mode, perc: p.perc, timbre: p.timbre, normalMidi: p.normalMidi, accentMidi: p.accentMidi, noteLen: p.noteLen });
     syncMode();
     if (ctx && state.mode === 'percussion') loadPerc();   // samples of a set not used yet load now (silent until decoded)
+  }
+  if (p.tune != null) {   // its structure: |A7| on, from the first bar (at the next bar line if playing), no loop
+    Object.assign(state, { tune: p.tune, structOn: true, structPlay: { ...p.structPlay } });
+    state.tuneBars = Tune.parseTune(state.tune);
+    tuneDoc = Grid.parse(state.tune);
+    gridSel = null;
+    soundSeqText.value = state.tune;
+    tuneGroup = null;
+    loopRestart = state.playing;
+    syncStructBtn();
+    idleTune();
+    renderGridView();
+    if (ctx && structPerc()) loadPerc();
   }
   renderBeats();
   syncInputs();
