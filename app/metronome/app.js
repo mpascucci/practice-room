@@ -92,7 +92,7 @@ const state = {
   perc: 'bass-snare', // percussion set: a folder in sounds/ (see PERC_SETS)
   tune: DEFAULT_TUNE,   // tune structure, music grid markdown (Structure dialog): shown above the beats; with Instrument its chords replace the notes
   structOn: false,   // the |A7| toggle: the structure is used (grid shown, even empty; chords; loop); off, it is ignored
-  structPlay: { normal: 'chord', accent: 'bass' },   // Instrument with a structure: what each beat plays ('bass' | 'chord' | 'click')
+  structPlay: { normal: 'chord', accent: 'bass' },   // Instrument with a structure: what each beat plays ('bass' | 'chord' | 'click' | 'perc')
   seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal' },   // beat sequence dialog: its controls, as last confirmed
 };
 const MODES = ['click', 'instrument', 'percussion', 'mute'];   // 'mute': no sound, light only
@@ -146,7 +146,7 @@ function load() {
     state.noteLen = readLen(s) ?? state.noteLen;
     if (typeof s.tune === 'string') state.tune = s.tune;
     state.structOn = typeof s.structOn === 'boolean' ? s.structOn : !!state.tune.trim();   // older saves: on if they have a tune
-    for (const k of ['normal', 'accent']) if (['bass', 'chord', 'click'].includes(s.structPlay?.[k])) state.structPlay[k] = s.structPlay[k];
+    for (const k of ['normal', 'accent']) if (['bass', 'chord', 'click', 'perc'].includes(s.structPlay?.[k])) state.structPlay[k] = s.structPlay[k];
     for (const k of ['text', 'total', 'accents']) if (typeof s.seq?.[k] === 'string') state.seq[k] = s.seq[k];
     for (const k of ['down', 'up']) if (STATES.includes(s.seq?.[k])) state.seq[k] = s.seq[k];
   } catch { /* storage unavailable — use defaults */ }
@@ -308,7 +308,7 @@ function ensureAudio() {
     out.connect(ctx.destination);
   }
   if (ctx.state === 'suspended') ctx.resume();
-  if (state.mode === 'percussion') loadPerc();
+  if (state.mode === 'percussion' || structPerc()) loadPerc();
   if (!worker) {
     const src = `let id=null;onmessage=e=>{if(e.data==='start'){clearInterval(id);id=setInterval(()=>postMessage(0),${TICK_MS});}else{clearInterval(id);id=null;}};`;
     worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
@@ -335,6 +335,8 @@ function sineClick(time, accent) {
 // (normal beats). To change a set's sounds, replace its two files (and bump VERSION in sw.js).
 const percBuffers = {};   // set -> {low, high}
 const percLoading = {};   // set -> Promise
+// Instrument with a structure, a beat set to play the percussion: its samples are needed too.
+const structPerc = () => state.mode === 'instrument' && state.structOn && Object.values(state.structPlay).includes('perc');
 function loadPerc(set = state.perc) {
   percLoading[set] ??= Promise.all(['low', 'high'].map(async (kind) => {
     try {
@@ -432,16 +434,17 @@ function scheduler() {
     // crowd the beat 1 that restarts with the loop (30 ms tolerance: a loop of whole beats puts it exactly one beat before B).
     const cut = loopEnd && nextTime >= loopEnd - 60 / effBpm() - 0.03;
     if (!cut) {
-      let notes = null, muted = s === 'silent', tuneBar = null, tick = false;
+      let notes = null, muted = s === 'silent', tuneBar = null, hit = null;
       tuneBar = measureBar;   // shown whatever the sound
       if (!muted && tuneBar && state.mode === 'instrument') {   // Instrument: the chords replace the notes
         const slot = Tune.slotAt(tuneBar, nextBeat, lenOf(nextMeasure));
-        const play = state.structPlay[s === 'accent' ? 'accent' : 'normal'];   // Sound settings: bass / chord / click
+        const play = state.structPlay[s === 'accent' ? 'accent' : 'normal'];   // Sound settings: bass / chord / click / percussion
         if (!slot) muted = true;
-        else if (play === 'click') tick = true;
+        else if (play === 'click' || play === 'perc') hit = play;
         else notes = play === 'bass' ? slot.root : slot.rest;
       }
-      if (!muted) tick ? sineClick(nextTime, s === 'accent') : click(nextTime, s === 'accent', undefined, notes);
+      // the click, or the percussion set chosen in the Percussion dialog (accent = its low sound, normal = its high one)
+      if (!muted) hit === 'click' ? sineClick(nextTime, s === 'accent') : hit === 'perc' ? percHit(nextTime, s === 'accent') : click(nextTime, s === 'accent', undefined, notes);
       queue.push({ m: nextMeasure, i: nextBeat, t: nextTime, bar: tuneBar });
     }
 
@@ -1424,12 +1427,14 @@ modeMute.addEventListener('click', () => {
   if (ctx && state.mode === 'percussion') loadPerc();   // no-op if the set is already loaded
 });
 modeClick.addEventListener('click', () => { state.mode = 'click'; syncMode(); save(); });
-// Selecting Percussion (or tapping it again) opens its dialog.
+// Instrument and Percussion: the first click selects the sound; a click on the one already selected opens its settings.
 modePerc.addEventListener('click', () => {
+  const again = state.mode === 'percussion';
   state.mode = 'percussion';
   syncMode();
   save();
   ensureAudio();   // user gesture: creates the context and loads the samples
+  if (!again) return;
   percForm.elements.perc.value = state.perc;
   percDialog.showModal();
 });
@@ -1448,11 +1453,12 @@ percForm.addEventListener('change', (e) => {
   });
 });
 percDialog.addEventListener('click', (e) => { if (e.target === percDialog) percDialog.close(); });
-// Selecting Instrument (or tapping it again) opens the settings dialog.
-modeInst.addEventListener('click', () => {
+modeInst.addEventListener('click', () => {   // the first click selects it, a second one opens Sound settings (see Percussion)
+  const again = state.mode === 'instrument';
   state.mode = 'instrument';
   syncMode();
   save();
+  if (!again) return;
   syncNoteSelects();
   syncInputs();
   $('noteFields').classList.toggle('struct-on', state.structOn);   // |A7| on: per beat, bass / chord / click instead of a note
@@ -1461,7 +1467,11 @@ modeInst.addEventListener('click', () => {
   settingsDialog.showModal();
 });
 settingsDialog.addEventListener('click', (e) => { if (e.target === settingsDialog) settingsDialog.close(); });
-for (const k of ['normal', 'accent']) $(k + 'Play').addEventListener('change', (e) => { state.structPlay[k] = e.target.value; save(); });
+for (const k of ['normal', 'accent']) $(k + 'Play').addEventListener('change', (e) => {
+  state.structPlay[k] = e.target.value;
+  save();
+  if (e.target.value === 'perc') { ensureAudio(); loadPerc(); }   // the samples, before the first beat needs them
+});
 
 syncMode();
 

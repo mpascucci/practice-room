@@ -31,8 +31,8 @@
       <button class="icon-btn struct-btn" id="structBtn" type="button" aria-pressed="false" aria-haspopup="dialog" aria-label="Structure" title="Structure: the chords of a tune" data-i18n-attr="aria-label:tabSoundSeq title:structTitle"><svg class="struct-ico" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 4v16M26 4v16"/><text x="14" y="16" text-anchor="middle">A7</text></svg><span class="struct-lbl" data-i18n="tabSoundSeq">Structure</span></button>
       <div class="mode-toggle" role="group" aria-label="Sound type" data-i18n-attr="aria-label:soundType">
         <button type="button" id="modeClick" aria-pressed="true" aria-label="Click" data-i18n-attr="aria-label:click"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21h11L14.500 3h-5z"/><path d="M12 16.500l4.500-8.500"/><path d="M8.500 13h7"/></svg><span class="txt" data-i18n="click">Click</span></button>
-        <button type="button" id="modeInst" aria-pressed="false" aria-haspopup="dialog" aria-label="Instrument" title="Instrument (opens settings)" data-i18n-attr="title:instTitle aria-label:instrument"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c2 0 3.500 1.200 4.200 3.200.400 1.300-.900 2-.500 3 3.600 1.200 3.600 7.300-3.700 7.300S4.700 15.400 8.300 14.200c.400-1-.900-1.700-.500-3C8.500 9.200 10 8 12 8z"/><path d="M12 4v13M10.500 17.500h3M12 21.500V23"/><circle cx="12" cy="2.500" r="1.200"/></svg><span class="txt" data-i18n="instrument">Instrument</span></button>
-        <button type="button" id="modePerc" aria-pressed="false" aria-haspopup="dialog" aria-label="Percussion" title="Percussion (opens settings)" data-i18n-attr="title:percTitle aria-label:percussion"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.500" rx="7" ry="2.500"/><path d="M5 6.500v11a7 2.500 0 0 0 14 0v-11"/><path d="M5 9.500l3.500 9.500L12 9l3.500 10L19 9.500"/></svg><span class="txt" data-i18n="percussion">Percussion</span></button>
+        <button type="button" id="modeInst" aria-pressed="false" aria-haspopup="dialog" aria-label="Instrument" title="Instrument (click again for its settings)" data-i18n-attr="title:instTitle aria-label:instrument"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c2 0 3.500 1.200 4.200 3.200.400 1.300-.900 2-.500 3 3.600 1.200 3.600 7.300-3.700 7.300S4.700 15.400 8.300 14.200c.400-1-.900-1.700-.500-3C8.500 9.200 10 8 12 8z"/><path d="M12 4v13M10.500 17.500h3M12 21.500V23"/><circle cx="12" cy="2.500" r="1.200"/></svg><span class="txt" data-i18n="instrument">Instrument</span></button>
+        <button type="button" id="modePerc" aria-pressed="false" aria-haspopup="dialog" aria-label="Percussion" title="Percussion (click again for its settings)" data-i18n-attr="title:percTitle aria-label:percussion"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.500" rx="7" ry="2.500"/><path d="M5 6.500v11a7 2.500 0 0 0 14 0v-11"/><path d="M5 9.500l3.500 9.500L12 9l3.500 10L19 9.500"/></svg><span class="txt" data-i18n="percussion">Percussion</span></button>
         <button type="button" id="modeMute" class="mute-btn" aria-pressed="false" aria-label="Mute: light only" title="Mute: no sound, light only" data-i18n-attr="aria-label:muteLabel title:muteTitle">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
         </button>
@@ -173,9 +173,9 @@
 
       <div class="note-fields" id="noteFields">   <!-- |A7| on (.struct-on): what each beat plays of the structure's chords, instead of a note -->
         <fieldset class="seg">
-          <legend data-i18n="normalBeat">Normal beat <small data-i18n="noteHint">note</small></legend>
+          <legend data-i18n="normalBeat"><i class="dot normal" aria-hidden="true"></i>Normal beat <small data-i18n="noteHint">note</small></legend>
           <div class="note-row struct-row">
-            <select id="normalPlay" aria-label="Normal beat" data-i18n-attr="aria-label:normalBeat"><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option></select>
+            <select id="normalPlay" aria-label="Normal beat" data-i18n-attr="aria-label:normalBeat"><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option><option value="perc" data-i18n="optPerc">percussion</option></select>
           </div>
           <div class="note-row notes-row">
             <select id="normalNote" aria-label="Normal beat note" data-i18n-attr="aria-label:normalBeatNote"></select>
@@ -184,9 +184,9 @@
           </div>
         </fieldset>
         <fieldset class="seg">
-          <legend data-i18n="accentBeat">Accent beat <small data-i18n="noteHint">note</small></legend>
+          <legend data-i18n="accentBeat"><i class="dot accent" aria-hidden="true"></i>Accent beat <small data-i18n="noteHint">note</small></legend>
           <div class="note-row struct-row">
-            <select id="accentPlay" aria-label="Accent beat" data-i18n-attr="aria-label:accentBeat"><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option></select>
+            <select id="accentPlay" aria-label="Accent beat" data-i18n-attr="aria-label:accentBeat"><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option><option value="perc" data-i18n="optPerc">percussion</option></select>
           </div>
           <div class="note-row notes-row">
             <select id="accentNote" aria-label="Accent beat note" data-i18n-attr="aria-label:accentBeatNote"></select>

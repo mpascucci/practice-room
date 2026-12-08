@@ -618,7 +618,8 @@ input[type="range"] {
 .mode-toggle button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .dlg-title { margin: 0; font-weight: 600; font-size: 1.05rem; }
 .note-row { display: flex; gap: 10px; align-items: center; }
-.note-fields { display: flex; flex-direction: column; gap: 10px; }   /* the two beat rows of Sound settings, as one block */
+.note-fields { display: flex; flex-direction: column; gap: 10px; }
+.note-fields legend .dot { margin-right: .45em; vertical-align: .05em; }   /* the beat's colour, as on the disks */   /* the two beat rows of Sound settings, as one block */
 /* |A7| off: a note per beat; on (.struct-on): what each beat plays of the chord (bass / chord / click) */
 .note-fields .struct-row, .note-fields.struct-on .notes-row, .note-fields.struct-on legend small { display: none; }
 .note-fields.struct-on .struct-row { display: flex; }
