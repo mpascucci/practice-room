@@ -3,13 +3,14 @@
 
 /* Giacomo's second row: Start note (the note and its octave, side by side under one label), the generator (the
    widest) and Octave span */
-#genRow { grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) minmax(0, 1fr); }
+#genRow { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }   /* Start note, Octave span */
 #genRow .start-pair { display: flex; gap: 8px; width: 100%; }
 #genRow .start-pair #startNote { flex: 1 1 auto; min-width: 0; }
 #genRow .start-pair #startOctave { flex: none; width: 4.5rem; }
-#genRow input { width: 100%; height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 .95rem system-ui, sans-serif; }
-#genRow input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-#genRow input.invalid { border-color: var(--error); outline-color: var(--error); }
+#genRow input, #valuesRow input { width: 100%; height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 .95rem system-ui, sans-serif; }
+#genRow input:focus-visible, #valuesRow input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+#genRow input.invalid, #valuesRow input.invalid { border-color: var(--error); outline-color: var(--error); }
+#valuesRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* Giacomo: the generator, then the note values, equal widths */
 /* the generated sequence: one line per octave (a div each, its number first, built by app.js); the
    sounding note in amber */
 .question .pattern { min-height: 1.4em; margin: 0 0 10px; font: 600 1rem/1.5 system-ui, sans-serif; color: var(--text); }
@@ -35,11 +36,10 @@
   #scaleRow .mode-field { grid-column: 1 / -1; }
 }
 /* small screens, the full width: Start note on the left (the note as wide as its longest name), Octave span on the
-   right (the space between keeps the two octave selects apart); the generator alone on the next line */
+   right (the space between keeps the two octave selects apart); the generator and the note values on the next row */
 @media (max-width: 600px) {
   #genRow { grid-template-columns: max-content 1fr 6rem; }
   #genRow .start-pair #startNote { flex: none; width: auto; }
-  #genRow .gen-field { grid-column: 1 / -1; grid-row: 2; }
   #genRow > .field:last-child { grid-column: 3; grid-row: 1; }   /* Octave span */
 }
 
@@ -48,7 +48,7 @@
    that is not valid outlines the line in red. */
 .gen-settings { display: contents; }
 @media (max-height: 720px) {
-  .gen-settings:not([data-open]) > #genRow { display: none; }
+  .gen-settings:not([data-open]) > .scale-row { display: none; }   /* #genRow and #valuesRow */
   .app:has(.settings[data-open], .gen-settings[data-open]) #patternNotes { display: none; }
   #genSum.invalid { border-color: var(--error); }
 }

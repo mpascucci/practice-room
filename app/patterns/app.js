@@ -14,7 +14,7 @@ function showTab(tab) {
     other.tabIndex = other === tab ? 0 : -1;
     document.getElementById(other.getAttribute('aria-controls')).classList.toggle('off', other !== tab);
   }
-  for (const id of ['scaleRow', 'genRow', 'tempoRow', 'dirBtn', 'patternNotes']) document.getElementById(id).hidden = tab.id !== 'tab-giacomo';
+  for (const id of ['scaleRow', 'genRow', 'valuesRow', 'tempoRow', 'dirBtn', 'patternNotes']) document.getElementById(id).hidden = tab.id !== 'tab-giacomo';
   // Seyir: its row, chart, legend and drone; no Play or Replay (nothing to play there); the drone off elsewhere
   const seyirTab = tab.id === 'tab-seyir';
   for (const id of ['seyirRow', 'seyirChart', 'seyirLegend', 'drone', 'droneCut', 'mic', 'seyirAll']) document.getElementById(id).hidden = !seyirTab;
@@ -73,6 +73,25 @@ function parseGenerator() {
   return text.split(/\s+/).map(Number);
 }
 const showValidity = (ok) => { genInput.classList.toggle('invalid', !ok); genInput.setAttribute('aria-invalid', String(!ok)); };
+// Note values: whole positive numbers separated by spaces, each the denominator of a fraction of the beat with numerator 1:
+// n lasts 1/n of a beat of the tempo (1 = one beat, 2 = half a beat, 4 = a quarter). They are cycled over the notes
+// played, whatever their number (1 2 2 over 7 notes: 1 2 2 1 2 2 1). Empty: one note per beat (as before); null if not
+// valid (outlined in red; Play then opens the row and focuses it, as the generator).
+const valuesInput = document.getElementById('noteValues');
+const MAX_VALUE = 64;
+function parseValues() {
+  const text = valuesInput.value.trim();
+  if (!text) return [1];
+  if (!/^\d+(\s+\d+)*$/.test(text)) return null;
+  const v = text.split(/\s+/).map(Number);
+  return v.every((n) => n >= 1 && n <= MAX_VALUE) ? v : null;
+}
+function checkValues() {
+  const ok = parseValues() !== null;
+  valuesInput.classList.toggle('invalid', !ok);
+  valuesInput.setAttribute('aria-invalid', String(!ok));
+}
+valuesInput.addEventListener('input', () => { checkValues(); stopPlaying(); savePrefs(); summarizeSettings(); });
 genInput.addEventListener('input', savePrefs);
 // The octave number of a note: that of its letter (B♯3 sounds as C4, C♭4 as B3), from its accidentals (written twice
 // in the "DO - C" notation).
@@ -171,8 +190,8 @@ function setBpm(v) {
 bpmRange.addEventListener('input', () => setBpm(bpmRange.valueAsNumber));
 
 // ---------- Sound (the ear training's timbre) ----------
-// One note per beat of the tempo, each ringing SEQ_NOTE_S (the ear training's sequences), shorter at fast tempos
-// (NOTE_BEATS beats at most).
+// Each note lasts its note value (1/n beat, the values cycled: parseValues), ringing SEQ_NOTE_S (the ear training's
+// sequences), shorter for short notes (NOTE_BEATS times its length at most).
 const SEQ_NOTE_S = 1.2, NOTE_BEATS = 1.85;
 const stepS = () => 60 / bpm;
 let ctx = null, out = null, voices = [], lightTimers = [];
@@ -206,16 +225,19 @@ function silence() {
 }
 // Plays the shown sequence from now in the order given (indexes into it), each note lit while it is the last one
 // started; `done` once the last one has had its step.
-function playSequence(seq, order, done) {
+function playSequence(seq, order, values, done) {
   audio();
   silence();
-  const from = ctx.currentTime + 0.05, spans = patternSpans(), step = stepS();
+  const from = ctx.currentTime + 0.05, spans = patternSpans();
+  let at = from;
   order.forEach((k, i) => {
-    playNote(seq[k].midi, from + i * step);
+    const len = stepS() / values[i % values.length];   // this note's value (1/n beat), in seconds
+    playNote(seq[k].midi, at, 0.4, Math.min(SEQ_NOTE_S, NOTE_BEATS * len));
     lightTimers.push(setTimeout(() => {
       spans.forEach((el, j) => el.classList.toggle('sounding', j === k));
-      if (i === order.length - 1) lightTimers.push(setTimeout(() => { spans[k].classList.remove('sounding'); done(); }, step * 1000));
-    }, (from - ctx.currentTime + i * step) * 1000));
+      if (i === order.length - 1) lightTimers.push(setTimeout(() => { spans[k].classList.remove('sounding'); done(); }, len * 1000));
+    }, (at - ctx.currentTime) * 1000));
+    at += len;
   });
 }
 
@@ -236,11 +258,11 @@ function summarizeSettings() {
   }
   document.getElementById('settingsText').textContent = parts.filter(Boolean).join(', ');
   // the second row: "MI - E4, 2 -1, 2 octaves" (no generator: –), outlined red while the generator is not valid
-  const gen = genInput.value.trim();
+  const gen = genInput.value.trim();   // the note values are not in the line: they show only with the row open
   document.getElementById('genText').textContent = [
     startSel.selectedOptions[0]?.textContent.trim() + octaveSel.value, gen || '–', t('octavesN', { n: +octavesSel.value }),
   ].join(', ');
-  genSum.classList.toggle('invalid', parseGenerator() === null);
+  genSum.classList.toggle('invalid', parseGenerator() === null || parseValues() === null);
 }
 // Opens or closes one panel (a wrapper and its line); with no wrapper, closes both.
 function openSettings(open, el) {
@@ -259,6 +281,10 @@ genInput.addEventListener('input', summarizeSettings);
 const genInfoDialog = document.getElementById('genInfoDialog');
 document.getElementById('genInfoBtn').addEventListener('click', () => genInfoDialog.showModal());
 genInfoDialog.addEventListener('click', (e) => { if (e.target === genInfoDialog) genInfoDialog.close(); });
+// The (i) next to the note values' label: the same, for the note values.
+const valuesInfoDialog = document.getElementById('valuesInfoDialog');
+document.getElementById('valuesInfoBtn').addEventListener('click', () => valuesInfoDialog.showModal());
+valuesInfoDialog.addEventListener('click', (e) => { if (e.target === valuesInfoDialog) valuesInfoDialog.close(); });
 document.addEventListener('pointerdown', (e) => {
   if (e.target.closest?.('dialog')) return;   // the generator's (i) dialog: the row stays open under it
   for (const [panel, sum] of PANELS)
@@ -309,9 +335,11 @@ function stopPlaying() {
 function playPattern() {
   if (exercise !== 'giacomo') return;   // Seyir: nothing to play
   if (!sequence) { genInput.focus(); return; }
+  const values = parseValues();
+  if (!values) { openSettings(true, genSettingsEl); valuesInput.focus(); return; }
   playing = true;
   syncPlay();
-  playSequence(sequence, playOrder(sequence.length), () => { playing = false; syncPlay(); });
+  playSequence(sequence, playOrder(sequence.length), values, () => { playing = false; syncPlay(); });
 }
 playBtn.addEventListener('click', () => (playing ? stopPlaying() : playPattern()));
 document.getElementById('replay').addEventListener('click', playPattern);
@@ -324,7 +352,7 @@ function savePrefs() {
   const prefs = {
     tab: tabs.find((tb) => tb.getAttribute('aria-selected') === 'true')?.id,
     tonic: tonicSel.value, scale: scaleSel.value, mode: modeSel.selectedIndex,
-    start: startSel.selectedIndex, octave: octaveSel.value, generator: genInput.value, octaves: octavesSel.value, bpm, direction,
+    start: startSel.selectedIndex, octave: octaveSel.value, generator: genInput.value, values: valuesInput.value, octaves: octavesSel.value, bpm, direction,
     seyir: Seyir.saved(),   // Seyir: { maqam, root }
   };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
@@ -346,6 +374,7 @@ function loadPrefs() {
   if (Number.isFinite(p.bpm)) setBpm(p.bpm);
   setDirection(p.direction);
   if (typeof p.generator === 'string') genInput.value = p.generator;   // checked by regenerate()
+  if (typeof p.values === 'string') valuesInput.value = p.values.slice(0, 200);
   Seyir.restore(p.seyir);
   return tabs.find((tb) => tb.id === p.tab);
 }
@@ -354,6 +383,7 @@ showTab(tabs[0]);
 if (savedTab && savedTab !== tabs[0]) showTab(savedTab);
 prefsReady = true;
 regenerate();
+checkValues();
 document.querySelector('.app').addEventListener('change', savePrefs);   // any select
 
 // ---------- Embedding (home page) ----------

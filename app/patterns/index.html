@@ -45,6 +45,14 @@
           <select id="startOctave" aria-label="Octave" title="Octave" data-i18n-attr="aria-label:octave title:octave"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select>
         </div>
       </div>
+      <div class="field">   <!-- the range of the sequence around the start note, that many octaves excluded -->
+        <label for="octaves" data-i18n="octaves">Octave span</label>
+        <select id="octaves"><option>1</option><option>2</option><option selected>3</option><option>4</option></select>
+      </div>
+    </div>
+    <!-- Giacomo: the generator, then the note values, cycled over the notes played: n lasts 1/n of a beat of the tempo
+         (1 = one beat, 2 = half a beat, 4 = a quarter) -->
+    <div class="scale-row" id="valuesRow">
       <div class="field gen-field">
         <div class="label-row">
           <label for="generator" data-i18n="generator">Pattern generator</label>
@@ -53,9 +61,13 @@
         <input id="generator" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="2 -1" value="4 -2"
                title="Whole numbers separated by spaces, e.g. 2 -1" data-i18n-attr="title:genHelp">
       </div>
-      <div class="field">   <!-- the range of the sequence around the start note, that many octaves excluded -->
-        <label for="octaves" data-i18n="octaves">Octave span</label>
-        <select id="octaves"><option>1</option><option>2</option><option selected>3</option><option>4</option></select>
+      <div class="field">
+        <div class="label-row">
+          <label for="noteValues" data-i18n="noteValues">Note values</label>
+          <button type="button" class="info-btn" id="valuesInfoBtn" aria-haspopup="dialog" aria-label="About the note values" data-i18n-attr="aria-label:valuesInfoBtn">i</button>
+        </div>
+        <input id="noteValues" type="text" inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="1" value="1"
+               title="Whole positive numbers separated by spaces: n lasts 1/n of a beat (1 = one beat, 2 = half a beat, 4 = a quarter). They repeat over the notes." data-i18n-attr="title:noteValuesHelp">
       </div>
     </div>
     </div>
@@ -148,6 +160,16 @@
     </form>
   </dialog>
 
+
+  <dialog class="seq-dialog info-dlg" id="valuesInfoDialog" aria-labelledby="valuesInfoTitle">
+    <form method="dialog">
+      <p id="valuesInfoTitle" class="dlg-title" data-i18n="noteValues">Note values</p>
+      <p data-i18n="valuesInfo1">Whole positive numbers separated by spaces. Each number n gives a note lasting 1/n of a beat of the tempo: 1 is one beat, 2 half a beat, 3 a third (triplets), 4 a quarter.</p>
+      <p data-i18n="valuesInfo2">The numbers repeat over the notes of the sequence, however many they are: they do not need to match the generator.</p>
+      <p data-i18n="valuesInfo3">Example: 1 2 2 plays a note of one beat, then two of half a beat, and so on.</p>
+      <div class="dlg-actions"><button type="submit" class="btn" data-i18n="close">Close</button></div>
+    </form>
+  </dialog>
 
   <script src="../i18n.js" defer></script>
   <script src="../scales/strings.js" defer></script>
