@@ -135,6 +135,7 @@ function render(current = shown, next = shownNext) {
   shown = current;
   shownNext = next;
   $('precReady').hidden = !(ex === 'precision' && shown.lead);
+  if (!shown.lead) $('precCount').textContent = '';   // the countdown restarts with each lead-in
   if (ex === 'precision') return;   // no disks: the LED bar (flashLed)
   $('readyLabel').hidden = !shown.lead;
   renderRow(beatsEl, cellsEl, shown, 'measureAria');
@@ -703,8 +704,10 @@ function judgeMissed() {
   const limit = ctx.currentTime - outLatency() - 2 * HIT_TOL - MISS_SLACK - wait;
   for (const b of beats) {
     if (!b.accent || b.hit || b.measure.skip || b.t > limit) continue;
+    b.missed = true;
     judge(b, 'wrong');
-    if (ex === 'precision') hitLed(b, 'wrong');   // a missed beat: red, as a wrong hit
+    ui.tapBall.hidden = true;   // a missed beat: no hit to show (the next hit shows it again)
+    if (ex === 'precision') { hitLed(b, 'wrong'); precMissed.textContent = ++missed; }   // a missed beat: red, as a wrong hit
   }
 }
 
@@ -909,7 +912,7 @@ function judge(beat, result, d) {
   if (ex === 'random') {   // Precision: no score, no disks; its imprecision instead
     if (beat.hit) count(beat.hit, -1);   // judged again (a second hit): counted once, as its last result
     count(result, 1);
-  } else if (d !== undefined) countImprecision(beat, Math.abs(d));
+  } else if (d !== undefined && !beat.missed) countImprecision(beat, Math.abs(d));   // a late hit on a beat already missed: not counted
   beat.hit = result;
   if (ex === 'random' && beat.measure === shown) cellsEl.children[beat.i].dataset.hit = result;
 }
@@ -920,7 +923,8 @@ function judge(beat, result, d) {
 // distance and do not count; a beat hit again (a second hit) counts with its last hit. From the start of the round
 // (after its calibration, if any), kept after Stop; – before the first hit.
 const precImp = $('precImp');
-let imprecision = { sum: 0, n: 0 };
+let imprecision = { sum: 0, n: 0 }, missed = 0;   // missed: the beats with no hit, counted by judgeMissed
+const precMissed = $('precMissed');
 function showImprecision() {
   const avg = imprecision.n ? imprecision.sum / imprecision.n : null;
   precImp.textContent = avg === null ? '–' : Math.round(avg * 1000) + ' ms';
@@ -929,6 +933,8 @@ function showImprecision() {
 }
 function resetImprecision() {
   imprecision = { sum: 0, n: 0 };
+  missed = 0;
+  precMissed.textContent = 0;
   showImprecision();
 }
 function countImprecision(beat, dist) {
@@ -1026,6 +1032,7 @@ function hitLed(beat, zone) {
 }
 // A beat heard: its group while calibrating (amber), otherwise the click portion (blue), light on.
 function flashLed(beat) {
+  if (beat.measure.lead) $('precCount').textContent = `(${PREC_LEAD - beat.i})`;   // "Ready... (4)", (3), (2), (1)
   clearTimeout(ledTimer);
   ledClear('lit');
   if (beat.measure.calib) { ledLayout(LED_CALIB); precLed.children[beat.i].dataset.lit = ''; return; }

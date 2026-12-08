@@ -27,7 +27,9 @@
 .prec-imp b { margin-left: 4px; font-size: 1.1rem; color: var(--text); font-variant-numeric: tabular-nums; }
 .prec-imp b[data-zone="right"] { color: #1e9e35; }
 .prec-imp b[data-zone="almost"] { color: #f2c21b; }
-.prec-imp b[data-zone="wrong"] { color: #d63527; }   /* the tap meter and the LED bar under it: centred together */
+.prec-imp b[data-zone="wrong"] { color: #d63527; }
+.prec-missed { margin-left: 18px; }   /* right of the average shift: "missed:" and its count, in red */
+.prec-missed b { color: #d63527; }   /* the tap meter and the LED bar under it: centred together */
 /* Precision's light switch (#precLight), left of the LED bar (.led-row): an illuminated red rocker switch, horizontal, as tall
    as the LED housing (44 px). A black bezel round a red rocker marked O (left) and I (right): the side pressed in is the state, the
    other one raised (lighter, with a dark lip at its edge). Off: I raised, the red dim; on (aria-checked, app.js): O
@@ -163,7 +165,7 @@
 
 /* Tap meter, above the beats: a bar 50% of the window wide, the beat as a viewfinder centre in the middle (a ring with
    four ticks, 32 px: overflows the bar, within the .app gap), the last hit as a ball that fits inside the ring, at
-   --x (-1..1 of the half width, set by app.js) from it. Zones, as the rings, from the thresholds (app.js sets them,
+   --x (-1..1 of the half width, set by app.js) from it; at ±1 (a shift beyond the scale) the ball rests inside the bar's end, on the side of the shift. Zones, as the rings, from the thresholds (app.js sets them,
    as % of the half width from the middle): green for right (±HIT_TOL: --right), yellow for early/late (±2 HIT_TOL:
    --late), red beyond it, for a miss (farther hits, whose ball stops in it). Translucent, so the ball stands out. */
 .tap-meter {
@@ -175,7 +177,7 @@
     #f2c21b66 var(--g1) var(--y1), #d6352766 var(--y1)), var(--field);
 }
 .tap-meter .aim { position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
-.tap-meter .ball { position: absolute; top: 50%; left: calc(50% + var(--x, 0) * 50%); width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #1e9e35; box-shadow: 0 0 0 1.5px var(--bg); transition: left 80ms ease-out; }
+.tap-meter .ball { position: absolute; top: 50%; left: calc(50% + var(--x, 0) * (50% - 8px)); width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #1e9e35; box-shadow: 0 0 0 1.5px var(--bg); transition: left 80ms ease-out; }
 
 /* Score, below the beats: the aim (green: right, yellow: almost) and a red cross (wrong), each with its count */
 .score { display: flex; justify-content: center; gap: 22px; margin: 0; font: 600 1.05rem system-ui, sans-serif; font-variant-numeric: tabular-nums; }
@@ -215,10 +217,17 @@
   border-radius: inherit; background: #0007; color: #fff; text-shadow: 0 2px 10px #000c;
   font: 700 clamp(1.4rem, 6vw, 2.4rem) system-ui, sans-serif;
 }
-.ready-label[hidden] { display: none; }
-/* Precision: "Ready..." over the LED row (the switch and the bar), during the lead-in clicks */
+.ready-label[hidden], .led-row .ready-label[hidden] { display: none; }
+/* Precision: "Ready..." over the LED bar, during the lead-in clicks */
 .led-row { position: relative; }
-.led-row .ready-label { border-radius: 6px; font-size: 1.4rem; }
+/* exactly over the bar's housing (.led::before: 16 px in from each side, 40 px tall, centred): the bar starts after the
+   rocker (width 1.6 * its --s, repeated here, see .rocker) */
+.led-row .ready-label {
+  --s: 44px;
+  display: flex; justify-content: center; align-items: center; gap: .4em;   /* "Ready..." and its countdown */
+  inset: 50% 16px auto calc(var(--s) * 1.6 + 16px); height: 40px; transform: translateY(-50%); border-radius: 6px; font-size: 1.4rem;
+}
+@media (max-width: 600px), (max-height: 480px) { .led-row .ready-label { --s: 36px; } }
 
 /* Judged hits (data-hit, set by app.js while the microphone listens): the ring of the beat, kept until the measure
    changes. After .disk.lit (same specificity, this file loads later), so it also colours the lit ring. */

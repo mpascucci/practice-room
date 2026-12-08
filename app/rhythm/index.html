@@ -145,10 +145,10 @@
       </button>
       <div class="led" id="precLed" role="img"></div>
       <!-- over the row while the lead-in clicks of a round play (app.js render) -->
-      <p class="ready-label" id="precReady" data-i18n="ready" hidden>Ready...</p>
+      <p class="ready-label" id="precReady" hidden><span data-i18n="ready">Ready...</span> <b id="precCount"></b></p>
     </div>
     <!-- the average imprecision of the round's hits, in ms (app.js showImprecision) -->
-    <p class="prec-imp"><span data-i18n="avgImprecision">Average shift</span> <b id="precImp">–</b></p>
+    <p class="prec-imp"><span data-i18n="avgImprecision">Average shift</span> <b id="precImp">–</b><span class="prec-missed"><span data-i18n="missed">missed:</span> <b id="precMissed">0</b></span></p>
     <!-- the microphone level, as Random accents' (#micLevel) -->
     <div class="mic-level" id="precMicLevel"><span aria-hidden="true"></span><i class="gate" role="slider" tabindex="0" aria-label="Microphone threshold" title="Microphone threshold: drag to change" data-i18n-attr="aria-label:micThreshold title:micThresholdTitle" aria-valuemin="0" aria-valuemax="100"></i></div>
 
