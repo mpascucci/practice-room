@@ -1254,23 +1254,43 @@ structBtn.addEventListener('click', () => {
 syncStructBtn();
 $('gridEdit').addEventListener('click', openStructDialog);   // the same, from the full-screen grid (redrawn as the text changes)
 structDialog.addEventListener('click', (e) => { if (e.target === structDialog) structDialog.close(); });
-// Save / Load (Structure dialog, bottom left): the tune as a .mmd text file.
+// Save / Load (Structure dialog, bottom left): the tune as a .md text file (any text editor opens it; .mmd and .txt load too).
 const saveTuneDialog = $('saveTuneDialog');
 const saveTuneName = $('saveTuneName');
 $('tuneSave').addEventListener('click', () => {
   saveTuneName.value = saveTuneName.value || 'tune';
+  syncTuneShare();
   saveTuneDialog.showModal();
   saveTuneName.select();
 });
 $('saveTuneCancel').addEventListener('click', () => saveTuneDialog.close());
 saveTuneDialog.addEventListener('click', (e) => { if (e.target === saveTuneDialog) saveTuneDialog.close(); });
-// As text: a .mmd download. As a formatted document: the preview's print path (printGrid), the name as the page title
+// As text: a .md download. As a formatted document: the preview's print path (printGrid), the name as the page title
 // (browsers use it as the PDF file name).
+const tuneBase = () => saveTuneName.value.trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/\.(md|mmd|txt)$/i, '') || 'tune';
+// Share (left of Save): the text through the device's share sheet, as a .md file where the browser shares that type,
+// else as plain text (every share target takes text). Hidden without the Web Share API. A formatted document is printed,
+// not a file, so Share is disabled for it.
+const tuneShare = $('tuneShare'), saveTuneForm = $('saveTuneForm');
+tuneShare.hidden = !navigator.share;
+function syncTuneShare() {
+  tuneShare.disabled = saveTuneForm.elements.saveAs.value === 'doc';
+}
+for (const r of saveTuneForm.elements.saveAs) r.addEventListener('change', syncTuneShare);
+tuneShare.addEventListener('click', async () => {
+  const base = tuneBase(), text = soundSeqText.value;
+  const file = new File([text], base + '.md', { type: 'text/plain' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: file.name });
+    else await navigator.share({ title: base, text });
+    saveTuneDialog.close();
+  } catch { /* cancelled: the dialog stays */ }
+});
 $('saveTuneForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const base = saveTuneName.value.trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/\.mmd$/i, '') || 'tune';
+  const base = tuneBase();
   if (e.target.elements.saveAs.value === 'doc') { saveTuneDialog.close(); printGrid(base); return; }
-  const name = base + '.mmd';
+  const name = base + '.md';
   const url = URL.createObjectURL(new Blob([soundSeqText.value], { type: 'text/plain;charset=utf-8' }));
   const link = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.append(link);
@@ -1280,6 +1300,26 @@ $('saveTuneForm').addEventListener('submit', (e) => {
   saveTuneDialog.close();
 });
 $('tuneLoad').addEventListener('click', () => $('tuneFile').click());
+// Copy (after Preview): the text to the clipboard; the icon turns into a ✓ for a moment. Fallback for browsers without
+// the Clipboard API (or a refused permission): select the text and execCommand('copy').
+const tuneCopy = $('tuneCopy');
+tuneCopy.addEventListener('click', async () => {
+  let ok = false;
+  try { await navigator.clipboard.writeText(soundSeqText.value); ok = true; } catch {
+    soundSeqText.select();
+    try { ok = document.execCommand('copy'); } catch {}
+    soundSeqText.setSelectionRange(0, 0);
+  }
+  if (!ok) return;
+  tuneCopy.classList.add('copied');
+  clearTimeout(tuneCopy.timer);
+  tuneCopy.timer = setTimeout(() => tuneCopy.classList.remove('copied'), 1200);
+  // toast "Grid copied to clipboard", 2 s
+  const toast = $('copyToast');
+  toast.classList.add('shown');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => toast.classList.remove('shown'), 2000);
+});
 $('tuneFile').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';

@@ -721,6 +721,21 @@ input[type="range"] {
 /* Save / Load / Preview: icon only (the dialog is 420 px wide at most: no room for the labels; they are the title / aria-label) */
 .ico-btn { display: inline-flex; align-items: center; padding: 0 11px; }
 .ico-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Copy: a ✓ for a moment once the text is in the clipboard */
+.ico-btn .ico-done, .ico-btn.copied .ico-copy { display: none; }
+.ico-btn.copied .ico-done { display: block; color: var(--play); }
+.ico-btn:disabled { opacity: .35; cursor: not-allowed; }
+#tuneShare[hidden] { display: none; }
+@media (max-width: 349px) { .ico-btn { padding: 0 6px; } .file-btns { gap: 6px; } }
+/* Toast ("Grid copied to clipboard"): bottom centre of the screen, inside its dialog so it shows above it */
+.toast {
+  position: fixed; z-index: 2; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); margin: 0;
+  padding: .55em 1.1em; border-radius: 999px; background: #000000d9; color: #fff; box-shadow: 0 6px 20px #0006;
+  font: 600 .9rem system-ui, sans-serif; white-space: nowrap; pointer-events: none;
+  opacity: 0; transform: translate(-50%, 8px); transition: opacity .25s ease, transform .25s ease;
+}
+.toast.shown { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .toast { transition: opacity .25s ease; transform: translate(-50%, 0); } }   /* 320 px phones: Save, Load, Preview, Copy and Done on one row */
 
 /* The grid's sheet (above the beats, full screen): paper in the light theme, its negative in the dark one: a deep sheet
    under the app's own background, warm off-white ink. The colours keep their meaning: amber = the bar being played,

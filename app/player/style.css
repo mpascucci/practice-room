@@ -240,6 +240,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .rec-stop { gap: 8px; min-height: 48px; min-width: 140px; border-radius: 24px; background: var(--stop); border-color: var(--stop); color: #fff; }
 .rec-stop svg { width: 16px; height: 16px; fill: currentColor; }
 #dlShare { background: var(--mark); border-color: var(--mark); color: #1a1400; }   /* Share in the Download dialog: like Download, yellow */
+#dlShare:disabled { opacity: .35; cursor: not-allowed; }   /* the chosen format cannot be shared by this browser (.1pr, usually) */
 #dlOk { background: var(--start); border-color: var(--start); }   /* Download: blue */
 .rec-stop .dlg-ico { width: 18px; height: 18px; flex: 0 0 auto; fill: none; }   /* Share / Download icons: before the label (icon only on small displays) */
 

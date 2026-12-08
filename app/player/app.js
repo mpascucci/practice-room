@@ -15,7 +15,7 @@ const el = {
   loopOn: $('loopOn'), setA: $('setA'), setB: $('setB'), clearLoop: $('clearLoop'),
   playCount: $('playCount'), metroLink: $('metroLink'), metroBpm: $('metroBpm'), wave: $('wave'), armLoop: $('armLoop'), loopPause: $('loopPause'), loopPauseOut: $('loopPauseOut'), zoomReset: $('zoomReset'), progressView: $('progressView'), progress: $('progress'), progressHandle: $('progressHandle'), progressStart: $('progressStart'), progressWave: $('progressWave'), progressMarks: $('progressMarks'),
   rec: $('rec'), recLabel: $('recLabel'), recMsg: $('recMsg'), takeDownload: $('takeDownload'),
-  dlDialog: $('dlDialog'), dlOk: $('dlOk'), dlShare: $('dlShare'), dlCancel: $('dlCancel'), dlAudioHint: $('dlAudioHint'),
+  dlDialog: $('dlDialog'), dlOk: $('dlOk'), dlShare: $('dlShare'), dlCancel: $('dlCancel'), dlAudioHint: $('dlAudioHint'), dlPrfNoShare: $('dlPrfNoShare'),
   meter: $('meter'), meterFill: $('meterFill'), meterPeak: $('meterPeak'),
   confirmDialog: $('confirmDialog'), confirmOk: $('confirmOk'), confirmCancel: $('confirmCancel'),
   infoBtn: $('infoBtn'), infoDialog: $('infoDialog'), infoClose: $('infoClose'),
@@ -1919,15 +1919,26 @@ el.takeDownload.addEventListener('click', () => {
   if (!curFile) return;
   el.dlDialog.querySelector('input[name="dlFormat"][value="audio"]').checked = true;
   el.dlAudioHint.textContent = curFile.name;
-  el.dlShare.hidden = !canShareFile(curFile);
+  shareable = { audio: canShareFile(curFile.name, curFile.type), prf: canShareFile('track.1pr', 'application/octet-stream') };
+  el.dlShare.hidden = !shareable.audio && !shareable.prf;
+  syncShare();
   el.dlDialog.showModal();
   el.dlOk.focus();
 });
-// Share (left of Download): the device's share sheet with the chosen format. Hidden where the browser refuses to share
-// files (checked on an empty file of the track's type).
-function canShareFile(f) {
-  try { return !!navigator.canShare?.({ files: [new File([], f.name, { type: f.type || 'application/octet-stream' })] }); } catch { return false; }
+// Share (left of Download): the device's share sheet with the chosen format. Browsers only share some file types (audio,
+// video, images, PDF, text: Chrome checks the extension), so each format is checked on an empty file of its name and type.
+// Neither shareable: Share is hidden. Only the audio (usual for .1pr): Share is disabled while .1pr is selected, and a hint
+// says to download it and send it as an attachment.
+let shareable = { audio: false, prf: false };
+function canShareFile(name, type) {
+  try { return !!navigator.canShare?.({ files: [new File([], name, { type: type || 'application/octet-stream' })] }); } catch { return false; }
 }
+function syncShare() {
+  const prf = el.dlDialog.querySelector('input[name="dlFormat"]:checked')?.value === 'prf';
+  el.dlShare.disabled = !shareable[prf ? 'prf' : 'audio'];
+  el.dlPrfNoShare.hidden = !(prf && !shareable.prf && shareable.audio);
+}
+for (const r of el.dlDialog.querySelectorAll('input[name="dlFormat"]')) r.addEventListener('change', syncShare);
 el.dlShare.addEventListener('click', async () => {
   if (!curFile) return;
   const prf = el.dlDialog.querySelector('input[name="dlFormat"]:checked')?.value === 'prf';

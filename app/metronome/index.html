@@ -231,11 +231,13 @@
           <button type="button" class="btn ico-btn" id="tuneSave" aria-label="Save" title="Save" data-i18n-attr="aria-label:save title:save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
           <button type="button" class="btn ico-btn" id="tuneLoad" aria-label="Load" title="Load" data-i18n-attr="aria-label:loadFile title:loadFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
           <button type="button" class="btn ico-btn" id="tunePreview" aria-haspopup="dialog" aria-label="Preview" title="Preview" data-i18n-attr="aria-label:preview title:preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
-          <input type="file" id="tuneFile" accept=".mmd,.txt,text/plain" hidden>
+          <button type="button" class="btn ico-btn" id="tuneCopy" aria-label="Copy the text" title="Copy the text" data-i18n-attr="aria-label:copyText title:copyText"><svg class="ico-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><svg class="ico-done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></button>
+          <input type="file" id="tuneFile" accept=".md,.mmd,.txt,text/plain,text/markdown" hidden>
         </span>
         <button type="submit" class="btn primary" data-i18n="done">Done</button>
       </div>
     </form>
+    <p class="toast" id="copyToast" role="status" aria-live="polite" data-i18n="gridCopied">Grid copied to clipboard</p>   <!-- in the dialog: above it (top layer) -->
   </dialog>
 
   <!-- Structure > Preview: the whole tune drawn as a grid (grid.js), printable -->
@@ -256,13 +258,14 @@
       <input id="saveTuneName" type="text" autocomplete="off" spellcheck="false" maxlength="60" placeholder="tune">
       <fieldset class="seg">
         <div class="seg-opts stack">
-          <label data-i18n="saveAsText"><input type="radio" name="saveAs" value="text" checked>As text (.mmd)</label>
+          <label data-i18n="saveAsText"><input type="radio" name="saveAs" value="text" checked>As text (.md)</label>
           <label data-i18n="saveAsDoc"><input type="radio" name="saveAs" value="doc">As a formatted document (print or PDF)</label>
         </div>
       </fieldset>
       <div class="seq-actions">
         <button type="button" class="btn" id="saveTuneCancel" data-i18n="cancel">Cancel</button>
-        <button type="submit" class="btn primary" data-i18n="save">Save</button>
+        <button type="button" class="btn ico-btn" id="tuneShare" aria-label="Share" title="Share" data-i18n-attr="aria-label:shareFile title:shareFile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.400M8.2 13.200l7.6 4.400"/></svg></button>
+        <button type="submit" class="btn primary" data-i18n="download">Download</button>
       </div>
     </form>
   </dialog>
