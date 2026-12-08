@@ -1,9 +1,89 @@
 /* Rhythm practice: only what differs from ../metronome/style.css, loaded before this file. */
 :root[data-theme="light"] { --bg: #eee5ee; --field-border: #d3c2d3; --btn-hover: #f6eef6; }
 
-.embedded .title { display: block; }   /* its tab is too narrow for the whole name */
-.head .subtitle { margin: 4px 0 0; font-size: .85rem; color: var(--muted); text-align: center; }
-.head .title { text-align: center; }
+.head .subtitle { margin: 0; font-size: .85rem; color: var(--muted); text-align: center; }
+
+/* Exercise tabs (the metronome's .dlg-tabs look), as wide as in the ear training. Their panels are display: contents:
+   their children stay the flex items of .app (:where keeps the stage's own flex-shrink) */
+.modes { width: min(100%, 560px); }
+.tab-panel { display: contents; }
+.tab-panel[hidden] { display: none; }
+:where(.tab-panel) > * { flex-shrink: 0; }
+/* Precision: no stage to take the spare height, so the microphone level takes it: it, the transport and the tempo at
+   the bottom */
+#panel-precision > .mic-level { margin-top: auto; }
+
+/* Precision's LED bar: the ear training's (../ear/style.css .question .led): a dark housing (::before) of segments
+   (<b>), gray when off, all green (right) or red (wrong) when lit by data-state. Centred with the tap meter above it between the
+   subtitle and the transport (auto margins), as wide as the tabs. */
+#panel-precision > .tap-meter { margin-top: auto; }   /* the tap meter and the LED bar under it: centred together */
+#panel-precision > .tap-meter { width: min(100%, 560px); box-sizing: border-box; }   /* as wide as the LED row, on every device */
+#precPlay[hidden] { display: none; }   /* Precision's Stop, only while a round plays (.play sets display) */
+/* the light switch left of the LED bar, the bar taking the rest of the row (as wide as the tabs) */
+.led-row { display: flex; align-items: center; width: min(100%, 560px); }
+.led-row .led { flex: 1 1 auto; width: auto; min-width: 0; }
+/* the average imprecision (app.js showImprecision), under the LED row, centred; its value in the tap meter's colours */
+.prec-imp { margin: 0; font-size: .85rem; color: var(--muted); text-align: center; }   /* its label, as the subtitle */
+.prec-imp b { margin-left: 4px; font-size: 1.1rem; color: var(--text); font-variant-numeric: tabular-nums; }
+.prec-imp b[data-zone="right"] { color: #1e9e35; }
+.prec-imp b[data-zone="almost"] { color: #f2c21b; }
+.prec-imp b[data-zone="wrong"] { color: #d63527; }   /* the tap meter and the LED bar under it: centred together */
+/* Precision's light switch (#precLight), left of the LED bar (.led-row): an illuminated red rocker switch, horizontal, as tall
+   as the LED housing (44 px). A black bezel round a red rocker marked O (left) and I (right): the side pressed in is the state, the
+   other one raised (lighter, with a dark lip at its edge). Off: I raised, the red dim; on (aria-checked, app.js): O
+   raised, the rocker lit (brighter, glowing). */
+.rocker {
+  --s: 44px;
+  flex: none; width: calc(var(--s) * 1.6); height: var(--s); padding: 4px; cursor: pointer; touch-action: manipulation;
+  border-radius: 5px; border: 1px solid #000; background: linear-gradient(180deg, #333, #141414 40%, #0b0b0b);
+  box-shadow: inset 0 1px 0 #ffffff26, inset 0 0 0 2px #000, 0 2px 5px var(--shadow);
+}
+.rocker:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.rocker .cap {
+  display: flex; align-items: center; justify-content: space-around; width: 100%; height: 100%; border-radius: 3px;
+  /* off: the I side (right) raised, its lip at the right edge */
+  background: linear-gradient(90deg, #6e0b0b, #8a1010 45%, #b51818 62%, #c92020 86%, #e04a4a 88%, #5a0707 92%, #3d0505);
+  box-shadow: inset 0 1px 0 #ffffff33, inset 0 -1px 0 #0006;
+  transition: background 80ms, box-shadow 120ms, filter 120ms;
+}
+.rocker[aria-checked="true"] .cap {
+  /* on: the O side (left) raised, its lip at the left edge; lit from inside */
+  background: linear-gradient(270deg, #b01212, #d01818 45%, #ec2a2a 62%, #ff4040 86%, #ff8080 88%, #8a0c0c 92%, #5a0707);
+  box-shadow: inset 0 1px 0 #ffffff59, inset 0 -1px 0 #0005, 0 0 10px 1px #ff2a2a80;
+}
+.rocker svg { width: 34%; height: 60%; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; opacity: .8; }
+.rocker[aria-checked="true"] svg { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .rocker .cap { transition: none; } }
+@media (max-width: 600px), (max-height: 480px) { .rocker { --s: 36px; padding: 3px; } }
+
+.led {
+  position: relative; flex: 0 0 44px; width: min(100%, 560px); margin: 0; padding: 0 26px; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.led::before {
+  content: ""; position: absolute; left: 16px; right: 16px; top: 50%; height: 40px; transform: translateY(-50%);
+  border-radius: 6px; background: #121212; border: 1px solid #000; box-shadow: inset 0 2px 8px #000c, 0 1px 0 #ffffff14;
+}
+.led > i { position: relative; display: flex; gap: 3px; flex: 1 1 0; height: 22px; }   /* over the housing */
+.led > i > b {
+  --c: #5a5a5a; flex: 1 1 0; border-radius: 2px; background: color-mix(in srgb, var(--c) 45%, #1a1a1a);
+  transition: background .8s ease-out, box-shadow .8s ease-out;
+}
+.led[data-state="right"] > i > b { --c: #2fcf45; }
+.led[data-state="wrong"] > i > b { --c: #f0392b; }
+.led[data-state] > i > b { background: var(--c); box-shadow: 0 0 6px var(--c), inset 0 1px 0 #ffffff55; transition: none; }
+/* Precision (app.js flashLed), while calibrating: the bar split in CALIB_BEATS groups, the beat's one lit (data-lit) in
+   the accented beat's colour; a quick fade. */
+.led > i[data-lit] > b { --c: var(--accent-lit); background: var(--c); box-shadow: 0 0 6px var(--c), inset 0 1px 0 #ffffff55; transition: none; }
+.led > i[data-lit="click"] > b { --c: var(--normal-lit); }   /* a round: the click portion, blue */
+#precLed > i > b { transition-duration: .15s; }
+/* a beat of a round (app.js hitLed), light on: the result portion in the colour of the tap meter's zone where its hit is
+   (red: missed) */
+.led > i[data-hit] > b { background: var(--c); box-shadow: 0 0 6px var(--c), inset 0 1px 0 #ffffff55; transition: none; }
+.led > i[data-hit="right"] > b { --c: #1e9e35; }
+.led > i[data-hit="almost"] > b { --c: #f2c21b; }
+.led > i[data-hit="wrong"] > b { --c: #d63527; }
+@media (prefers-reduced-motion: reduce) { .led > i > b { transition: none; } }
 .disk { cursor: default; }   /* the measure is random: the disks are a display only */
 
 /* Two rows: the measure being played and, below it at 2/3 of its size, the upcoming one. Both fit the stage's height
@@ -13,13 +93,20 @@
 
 /* microphone level above the controls row, -60..0 dB (--lvl, set by app.js): shown while the mic is on, its place kept
    when off (as in ../ear/style.css; no margin: the .app gap spaces it) */
-.mic-level { width: min(60%, 200px); height: 6px; margin: 0; border-radius: 3px; background: var(--field); border: 1px solid var(--field-border); overflow: hidden; visibility: hidden; }
+.mic-level { width: min(60%, 200px); height: 6px; margin: 0; border-radius: 3px; background: var(--field); border: 1px solid var(--field-border); visibility: hidden; }
 .mic-level.on { visibility: visible; }
 /* the least level detected as a hit (HIT_GATE, --gate set by app.js): a tick across the bar; under it nothing counts */
 .mic-level { position: relative; }
 .mic-level.low span { background: #d63527; }   /* the level under the mark (app.js): too soft to count */
-.mic-level::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--gate, 50%); width: 2px; margin-left: -1px; background: var(--text); opacity: .7; }
-.mic-level span { display: block; height: 100%; --lvl: 0%; background: linear-gradient(90deg, var(--play) 70%, var(--ink-amber) 88%, #d63527); clip-path: inset(0 calc(100% - var(--lvl)) 0 0); }
+/* the threshold (the least hit, app.js setGate): a thick marker standing out of the bar, draggable (and arrow keys when
+   focused); its ::before a larger, invisible touch target */
+.mic-level .gate {
+  position: absolute; top: -6px; bottom: -6px; left: var(--gate, 50%); width: 6px; margin-left: -3px; border-radius: 3px;
+  background: var(--text); box-shadow: 0 0 0 1.5px var(--bg); cursor: ew-resize; touch-action: none;
+}
+.mic-level::before { content: ""; position: absolute; inset: -12px; cursor: ew-resize; touch-action: none; }   /* the grab zone (app.js): a band around the bar */
+.mic-level .gate:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mic-level span { display: block; height: 100%; border-radius: inherit; --lvl: 0%; background: linear-gradient(90deg, var(--play) 70%, var(--ink-amber) 88%, #d63527); clip-path: inset(0 calc(100% - var(--lvl)) 0 0); }
 
 /* Calibrate, left of the sound type: an icon button, as the microphone's: the tap meter's aim with the ball centred in it
    (a hit right on the beat), drawn under the aim
@@ -40,14 +127,15 @@
 /* tap pad, right of Play: a disk of the play button's size (same --size and small-device rule as .play in
    ../metronome/style.css), inverted for a moment when tapped */
 .pad {
-  --size: clamp(56px, 12dvh, 84px);
+  --base: clamp(56px, 12dvh, 84px);   /* the size outside a game on touch devices (see the game layout) */
+  --size: var(--base);
   width: var(--size); height: var(--size); padding: 0; border-radius: 50%;
   border: 1px solid var(--field-border); background: var(--field); color: var(--text);
   display: grid; place-items: center; cursor: pointer; touch-action: manipulation;
   box-shadow: 0 6px 18px var(--shadow);
 }
 @media (max-width: 600px), (max-height: 480px) {
-  .pad { --size: max(44px, calc(clamp(56px, 12dvh, 84px) * 0.7)); }
+  .pad { --base: max(44px, calc(clamp(56px, 12dvh, 84px) * 0.7)); }
 }
 .pad svg { width: 50%; height: 50%; }
 .pad:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
@@ -92,11 +180,17 @@
 .tap-meter[hidden], .score[hidden] { display: none; }
 
 /* Game layout (from the start of a game or a calibration to Stop, see setGameLayout in app.js), small devices only:
-   the control rows hidden, the play row at the bottom (the stage takes the freed height); a tap anywhere but on the
-   controls is a hit (app.js), so no double-tap zoom or text selection */
+   the control rows hidden, the play row at the bottom (the stage takes the freed height) */
 @media (max-width: 600px), (max-height: 480px) {
   .app.in-game .controls { display: none; }
-  .app.in-game { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+}
+/* in a game a tap anywhere but on the controls is a hit (app.js), on any device: no double-tap zoom or text selection */
+.app.in-game { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+/* Touch devices held upright, in a game (any size; both exercises): the pad on its own line above the play row, 3 times
+   as big (its side margins fill the line, so the other buttons wrap below it). Landscape: the pad stays in its row. */
+@media (pointer: coarse) and (orientation: portrait) {
+  .app.in-game .transport { flex-wrap: wrap; row-gap: 16px; }
+  .app.in-game .pad { order: -1; --size: calc(3 * var(--base)); margin-inline: calc((100% - var(--size)) / 2); }
 }
 
 /* "Get Ready..." over the beats while the lead-in measure of a game is on top (see leadMeasure in app.js): white on a
@@ -107,6 +201,9 @@
   font: 700 clamp(1.4rem, 6vw, 2.4rem) system-ui, sans-serif;
 }
 .ready-label[hidden] { display: none; }
+/* Precision: "Ready..." over the LED row (the switch and the bar), during the lead-in clicks */
+.led-row { position: relative; }
+.led-row .ready-label { border-radius: 6px; font-size: 1.4rem; }
 
 /* Judged hits (data-hit, set by app.js while the microphone listens): the ring of the beat, kept until the measure
    changes. After .disk.lit (same specificity, this file loads later), so it also colours the lit ring. */

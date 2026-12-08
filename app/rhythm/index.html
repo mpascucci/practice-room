@@ -12,8 +12,14 @@
 </head>
 <body>
   <main class="app">
+    <div class="dlg-tabs modes" role="tablist" aria-label="Exercise" data-i18n-attr="aria-label:exercise">
+      <button type="button" role="tab" id="tab-random" aria-controls="panel-random" aria-selected="true" data-i18n="tabRandom">Random accents</button>
+      <button type="button" role="tab" id="tab-precision" aria-controls="panel-precision" aria-selected="false" tabindex="-1" data-i18n="tabAccuracy">Accuracy</button>
+    </div>
+
+    <!-- the tab panels: display: contents (style.css), so their children stay the flex items of .app -->
+    <div class="tab-panel" id="panel-random" role="tabpanel" aria-labelledby="tab-random">
     <header class="head">
-      <h1 class="title" data-i18n="rhythmTitle">Rhythm practice</h1>
       <p class="subtitle" data-i18n="rhythmSubtitle">Play the randomly generated accents.</p>
     </header>
 
@@ -38,7 +44,7 @@
       <span class="wrong" title="Wrong (missed or extra)" data-i18n-attr="title:scoreWrong"><svg viewBox="0 0 32 32" role="img" aria-label="Wrong (missed or extra)" data-i18n-attr="aria-label:scoreWrong"><path d="M9 9l14 14M23 9L9 23"/></svg><b id="scoreWrong">0</b></span>
     </p>
 
-    <div class="mic-level" id="micLevel" aria-hidden="true"><span></span></div>
+    <div class="mic-level" id="micLevel"><span aria-hidden="true"></span><i class="gate" role="slider" tabindex="0" aria-label="Microphone threshold" title="Microphone threshold: drag to change" data-i18n-attr="aria-label:micThreshold title:micThresholdTitle" aria-valuemin="0" aria-valuemax="100"></i></div>
 
     <div class="controls">
       <form class="up-form" id="upForm">
@@ -114,8 +120,76 @@
             <span class="tap-info" id="tapInfo" aria-live="polite"></span>
           </button>
         </div>
-        <input id="tempoRange" type="range" min="5" max="300" step="1" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
+        <input id="tempoRange" type="range" min="5" max="300" step="5" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
       </div>
+    </div>
+    </div>
+
+    <!-- Precision: Random accents' controls (ids prefixed "prec"), wired by app.js to the shown exercise (UI, ex) -->
+    <div class="tab-panel" id="panel-precision" role="tabpanel" aria-labelledby="tab-precision" hidden>
+    <header class="head">
+      <p class="subtitle" data-i18n="precisionSubtitle">Follow the tempo, try to be accurate at slow BPM.</p>
+    </header>
+    <!-- the tap meter, as Random accents' (#tapMeter), always shown (app.js hides only Random accents' one) -->
+    <div class="tap-meter" id="precTapMeter" aria-hidden="true"><svg class="aim" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/></svg><i class="ball" id="precTapBall" hidden></i></div>
+    <!-- the ear training's LED bar (../ear/index.html #led): its segments built by app.js (ledLayout) -->
+    <!-- the light switch, then the LED bar taking the rest of the row -->
+    <div class="led-row">
+      <!-- light on / off: an illuminated red rocker switch, horizontal (O left, I right; the side pressed in is the
+           state); aria-checked set by app.js -->
+      <button type="button" class="rocker" id="precLight" role="switch" aria-checked="true" aria-label="Light" title="Light" data-i18n-attr="aria-label:light title:light">
+        <span class="cap" aria-hidden="true">
+          <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5.5"/></svg>
+          <svg viewBox="0 0 20 20"><path d="M10 4v12"/></svg>
+        </span>
+      </button>
+      <div class="led" id="precLed" role="img"></div>
+      <!-- over the row while the lead-in clicks of a round play (app.js render) -->
+      <p class="ready-label" id="precReady" data-i18n="ready" hidden>Ready...</p>
+    </div>
+    <!-- the average imprecision of the round's hits, in ms (app.js showImprecision) -->
+    <p class="prec-imp"><span data-i18n="avgImprecision">Average imprecision</span> <b id="precImp">–</b></p>
+    <!-- the microphone level, as Random accents' (#micLevel) -->
+    <div class="mic-level" id="precMicLevel"><span aria-hidden="true"></span><i class="gate" role="slider" tabindex="0" aria-label="Microphone threshold" title="Microphone threshold: drag to change" data-i18n-attr="aria-label:micThreshold title:micThresholdTitle" aria-valuemin="0" aria-valuemax="100"></i></div>
+
+    <div class="transport">
+      <button type="button" class="btn calib-btn" id="precCalibBtn" aria-label="Calibrate" title="Calibrate" data-i18n-attr="aria-label:calibrate title:calibrate">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle class="dot" cx="16" cy="16" r="6.9"/><circle cx="16" cy="16" r="10"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/></svg>
+        <span class="txt" data-i18n="calibrate">Calibrate</span>
+      </button>
+      <div class="mode-toggle" role="group" aria-label="Sound type" data-i18n-attr="aria-label:soundType">
+        <button type="button" id="precModeClick" aria-pressed="true" aria-label="Click" data-i18n-attr="aria-label:click"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21h11L14.500 3h-5z"/><path d="M12 16.500l4.500-8.500"/><path d="M8.500 13h7"/></svg><span class="txt" data-i18n="click">Click</span></button>
+        <button type="button" id="precModeMute" class="mute-btn" aria-pressed="false" aria-label="Mute: light only" title="Mute: no sound, light only" data-i18n-attr="aria-label:muteLabel title:muteTitle">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+        </button>
+      </div>
+      <button type="button" class="btn mic" id="precMic" aria-pressed="false" aria-label="Microphone" title="Microphone" data-i18n-attr="aria-label:microphone title:microphone">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+      </button>
+      <!-- Stop: shown only while a round plays (start / halt in app.js) -->
+      <button class="play" id="precPlay" type="button" aria-pressed="false" aria-label="Play" data-i18n-attr="aria-label:play" hidden>
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+      </button>
+      <button type="button" class="pad" id="precPad" aria-label="Tap the accents" title="Tap the accents" data-i18n-attr="aria-label:tapAccents title:tapAccents">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13V6.5a1.5 1.5 0 0 1 3 0V12M13 11a1.5 1.5 0 0 1 3 0v1M16 11.500a1.5 1.5 0 0 1 3 0V16a5.5 5.5 0 0 1-5.5 5.5h-1a5 5 0 0 1-4.100-2.100l-2.600-3.700a1.500 1.500 0 0 1 2.400-1.800L10 15.500"/><path d="M7 5.500a4.500 4.500 0 0 1 9 0"/></svg>
+      </button>
+    </div>
+
+    <div class="controls">
+      <div class="field tempo">
+        <label for="precTempo" data-i18n="tempo">Tempo <span class="unit">= <span class="tempo-val" id="precTempoEff">120</span> BPM</span></label>
+        <div class="tempo-row">
+          <div class="stepper">
+            <button type="button" data-step="tempo" data-dir="-1" aria-label="Slower" data-i18n-attr="aria-label:slower">−</button>
+            <input id="precTempo" type="number" inputmode="numeric" min="1" max="120" step="1" value="120">
+            <button type="button" data-step="tempo" data-dir="1" aria-label="Faster" data-i18n-attr="aria-label:faster">+</button>
+          </div>
+        </div>
+        <!-- 1–120 BPM; the slider from 0 in steps of 5 (0, 5 … 120: from 1 it would never reach 120), 0 to be taken as 1 -->
+        <input id="precTempoRange" type="range" min="0" max="120" step="5" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
+      </div>
+    </div>
     </div>
   </main>
 

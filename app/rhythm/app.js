@@ -1,9 +1,12 @@
 // Rhythm practice — plays one measure after the other, each with its accents placed at random: `total` beats, of which
 // `active` are accented; the others ("up" beats) are normal or silent. Same Web Audio lookahead scheduler,
 // Worker-driven timer and rAF-synced lights as the metronome.
+// Two exercises (tabs) share the engine: Random accents (the above) and Precision (measures of one accented beat, every
+// beat a target; the LED bar instead of the disks, see flashLed). `ex` is the shown one, `ui` its controls.
 
 const MIN_BEATS = 1, MAX_BEATS = 24;
 const MIN_BPM = 5, MAX_BPM = 300;
+const PREC_MIN_BPM = 1, PREC_MAX_BPM = 120;   // Precision's tempo (its slider from 0, taken as 1)
 const LOOKAHEAD = 0.12;      // seconds of audio scheduled ahead
 const TICK_MS = 25;          // scheduler wake-up interval
 const TAP_RESET_MS = 2000;   // a pause longer than this starts a new tap series
@@ -16,16 +19,22 @@ const beatsEl = $('beats');
 const cellsEl = $('cells');
 const nextBeatsEl = $('nextBeats');
 const nextCellsEl = $('nextCells');
-const playBtn = $('play');
 const totalInput = $('total');
 const activeInput = $('active');
 const upForm = $('upForm');
-const tempoInput = $('tempo');
-const tempoRange = $('tempoRange');
 const tapBtn = $('tap');
 const tapInfo = $('tapInfo');
 const multSelect = $('tempoMult');
-const tempoEff = $('tempoEff');
+
+// The controls of each exercise (the same in both, Precision's ids prefixed "prec"); `ui` = the shown one's.
+const controls = (p) => {
+  const id = (name) => $(p ? p + name[0].toUpperCase() + name.slice(1) : name);
+  return Object.fromEntries(['play', 'tempo', 'tempoRange', 'tempoEff', 'mic', 'micLevel', 'pad', 'tapMeter', 'tapBall', 'calibBtn',
+    'modeClick', 'modeMute'].map((k) => [k, id(k)]));
+};
+const UI = { random: controls(''), precision: controls('prec') };
+let ex = 'random';   // the shown exercise: 'random' | 'precision' (showTab)
+let ui = UI.random;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -37,10 +46,12 @@ const state = {
   active: 3,        // accented beats per measure (0..total)
   up: 'normal',     // the other beats: 'normal' | 'silent'
   mode: 'click',    // 'click' | 'mute' (light only)
-  latency: { mic: null, pad: null },   // s, measured by the calibration (null: not yet)
+  latency: { mic: null, pad: null },   // s, measured by the calibration (null: not yet), shared by both exercises
+  prec: { bpm: 120, mode: 'click', light: true },   // Precision's own: tempo, sound type, the LED bar lit by the clicks
   playing: false,
 };
-const effBpm = () => state.bpm * state.mult;
+const effBpm = () => (ex === 'precision' ? state.prec.bpm : state.bpm * state.mult);
+const settings = () => (ex === 'precision' ? state.prec : state);   // the shown exercise's bpm and mode
 
 // A measure: `total` booleans, `active` of them true (accented), at random places (partial Fisher–Yates shuffle).
 function randomMeasure() {
@@ -62,14 +73,17 @@ function calibMeasure() {
   measure.calib = measure.skip = true;
   return measure;
 }
-// A game starts with a lead-in: one measure of the current length, all accented, not judged (`skip`), shown with
-// "Get Ready..." over the beats (see render).
+// A game starts with a lead-in: one measure of the current length (Precision: PREC_LEAD clicks), all accented, not
+// judged (`skip`), shown with "Get Ready..." over the beats (Precision: "Ready..." over the LED row; see render).
+const PREC_LEAD = 4;
 function leadMeasure() {
-  const measure = Array(state.total).fill(true);
+  const measure = Array(ex === 'precision' ? PREC_LEAD : state.total).fill(true);
   measure.lead = measure.skip = true;
   return measure;
 }
-const nextMeasure = () => (calib ? calibMeasure() : randomMeasure());
+// Precision: one beat, accented (every beat a target)
+const precMeasure = () => [true];
+const nextMeasure = () => (calib ? calibMeasure() : ex === 'precision' ? precMeasure() : randomMeasure());
 
 // ---------- Persistence ----------
 function load() {
@@ -82,6 +96,10 @@ function load() {
     if (Number.isInteger(s.active)) state.active = s.active;
     if (['normal', 'silent'].includes(s.up)) state.up = s.up;
     if (['click', 'mute'].includes(s.mode)) state.mode = s.mode;
+    const p = s.prec ?? {};
+    if (Number.isInteger(p.bpm)) state.prec.bpm = clamp(p.bpm, PREC_MIN_BPM, PREC_MAX_BPM);
+    if (['click', 'mute'].includes(p.mode)) state.prec.mode = p.mode;
+    if (typeof p.light === 'boolean') state.prec.light = p.light;
     for (const k of ['mic', 'pad']) {
       const v = s.latency?.[k];
       if (Number.isFinite(v) && Math.abs(v) <= CALIB_MAX) state.latency[k] = v;
@@ -113,10 +131,12 @@ function renderRow(row, cells, measure, ariaKey) {
 }
 
 function render(current = shown, next = shownNext) {
-  if (current !== shown) clearHits();   // a new measure on top: its rings start white
+  if (current !== shown && ex === 'random') clearHits();   // a new measure on top: its rings start white
   shown = current;
-  $('readyLabel').hidden = !shown.lead;
   shownNext = next;
+  $('precReady').hidden = !(ex === 'precision' && shown.lead);
+  if (ex === 'precision') return;   // no disks: the LED bar (flashLed)
+  $('readyLabel').hidden = !shown.lead;
   renderRow(beatsEl, cellsEl, shown, 'measureAria');
   renderRow(nextBeatsEl, nextCellsEl, shownNext, 'nextAria');
   if (litEl && !litEl.isConnected) litEl = null;
@@ -142,8 +162,9 @@ function setLit(el) {
 }
 
 function showEff() {
-  tempoEff.textContent = effBpm();
-  tempoEff.classList.toggle('multiplied', state.mult !== 1);
+  UI.random.tempoEff.textContent = state.bpm * state.mult;
+  UI.precision.tempoEff.textContent = state.prec.bpm;
+  UI.random.tempoEff.classList.toggle('multiplied', state.mult !== 1);
   multSelect.classList.toggle('multiplied', state.mult !== 1);
 }
 
@@ -154,12 +175,14 @@ function syncInputs() {
   activeInput.max = state.total;
   activeInput.value = state.active;
   upForm.elements.up.value = state.up;
-  tempoInput.value = state.bpm;
-  tempoRange.value = state.bpm;
   multSelect.value = state.mult;
+  for (const [u, s] of [[UI.random, state], [UI.precision, state.prec]]) {
+    u.tempo.value = u.tempoRange.value = s.bpm;
+    u.modeClick.setAttribute('aria-pressed', s.mode === 'click');
+    u.modeMute.setAttribute('aria-pressed', s.mode === 'mute');
+  }
   showEff();
-  $('modeClick').setAttribute('aria-pressed', state.mode === 'click');
-  $('modeMute').setAttribute('aria-pressed', state.mode === 'mute');
+  precLight.setAttribute('aria-checked', state.prec.light);
 }
 
 // ---------- Audio ----------
@@ -193,7 +216,7 @@ function ensureAudio() {
 
 // The metronome's click: short sine tick.
 function click(time, accent) {
-  if (state.mode === 'mute') return;
+  if (settings().mode === 'mute') return;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = 'sine';
@@ -235,8 +258,11 @@ function draw() {
   while (queue.length && queue[0].t <= now) due = queue.shift();
   if (due) {
     if (due.measure !== shown) render(due.measure, due.next);   // the next measure is shown when it is heard, not when scheduled
-    setLit(cellsEl.children[due.i]);
-    if (due.hit) cellsEl.children[due.i].dataset.hit = due.hit;   // judged before it lit (an early hit)
+    if (ex === 'precision') flashLed(due);
+    else {
+      setLit(cellsEl.children[due.i]);
+      if (due.hit) cellsEl.children[due.i].dataset.hit = due.hit;   // judged before it lit (an early hit)
+    }
   }
   if (calib) evalCalib();
   else if (mic || padUsed) judgeMissed();
@@ -259,8 +285,9 @@ function start() {
   scheduler();
   worker.postMessage('start');
   rafId = requestAnimationFrame(draw);
-  playBtn.setAttribute('aria-pressed', 'true');
-  playBtn.setAttribute('aria-label', t('stop'));
+  ui.play.setAttribute('aria-pressed', 'true');
+  ui.play.setAttribute('aria-label', t('stop'));
+  UI.precision.play.hidden = ex !== 'precision';   // Precision: Stop, shown only while a round plays
   requestWakeLock();
   report();
   checkBlocked();
@@ -274,8 +301,10 @@ function halt() {
   queue = [];
   beats = [];
   setLit(null);
-  playBtn.setAttribute('aria-pressed', 'false');
-  playBtn.setAttribute('aria-label', t('play'));
+  ledOff();
+  ui.play.setAttribute('aria-pressed', 'false');
+  ui.play.setAttribute('aria-label', t('play'));
+  UI.precision.play.hidden = true;
   wakeLock?.release().catch(() => {});
   wakeLock = null;
   report();
@@ -324,10 +353,11 @@ const setTotal = (n) => setCounts(n, state.active);
 const setActive = (n) => setCounts(state.total, n);
 
 function setTempo(bpm) {
-  bpm = clamp(Math.round(bpm), MIN_BPM, MAX_BPM);
+  const prec = ex === 'precision';
+  bpm = clamp(Math.round(bpm), prec ? PREC_MIN_BPM : MIN_BPM, prec ? PREC_MAX_BPM : MAX_BPM);
   if (!Number.isFinite(bpm)) return;
-  state.bpm = bpm;
-  tempoRange.value = bpm;
+  settings().bpm = bpm;
+  ui.tempoRange.value = bpm;
   showEff();
   save();
 }
@@ -346,8 +376,10 @@ upForm.addEventListener('change', () => {
   save();
 });
 
-for (const [id, mode] of [['modeClick', 'click'], ['modeMute', 'mute']]) {
-  $(id).addEventListener('click', () => { state.mode = mode; syncInputs(); save(); });
+for (const u of Object.values(UI)) {
+  for (const [el, mode] of [[u.modeClick, 'click'], [u.modeMute, 'mute']]) {
+    el.addEventListener('click', () => { settings().mode = mode; syncInputs(); save(); });
+  }
 }
 
 // ---------- Tap tempo ----------
@@ -383,7 +415,7 @@ tapBtn.addEventListener('keydown', (e) => {
 });
 
 // ---------- Events ----------
-playBtn.addEventListener('click', toggle);
+for (const u of Object.values(UI)) u.play.addEventListener('click', toggle);
 
 // Number inputs: apply while typing if valid; normalize on commit.
 function bindNumber(input, setter) {
@@ -398,16 +430,17 @@ function bindNumber(input, setter) {
 }
 bindNumber(totalInput, setTotal);
 bindNumber(activeInput, setActive);
-bindNumber(tempoInput, setTempo);
-
-tempoRange.addEventListener('input', () => {
-  setTempo(tempoRange.valueAsNumber);
-  tempoInput.value = state.bpm;
-});
+for (const u of Object.values(UI)) {
+  bindNumber(u.tempo, setTempo);
+  u.tempoRange.addEventListener('input', () => {
+    setTempo(u.tempoRange.valueAsNumber);
+    u.tempo.value = settings().bpm;
+  });
+}
 
 // Stepper buttons, with press-and-hold auto-repeat.
 const stepActions = {
-  tempo: (d) => setTempo(state.bpm + d),
+  tempo: (d) => setTempo(settings().bpm + d),
   total: (d) => setTotal(state.total + d),
   active: (d) => setActive(state.active + d),
 };
@@ -426,7 +459,7 @@ document.querySelectorAll('[data-step]').forEach((btn) => {
 });
 
 // Keyboard: Space = a tap on the pad (even with a button or radio focused), Enter = play/stop, T = tap tempo,
-// ←/→ = tempo ∓1 (Shift: ∓10), ↑/↓ = beats.
+// ←/→ = tempo ∓1 (Shift: ∓10), ↑/↓ = beats (Precision: no tap tempo or beats).
 document.addEventListener('keydown', (e) => {
   if (calibDialog.open) return;   // its own keys (Escape, Enter, Space on its buttons)
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range' && e.target.type !== 'radio') return;
@@ -444,11 +477,11 @@ document.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLButtonElement) return; // buttons handle their own Enter
       e.preventDefault(); toggle(); break;
     case 't': case 'T':
-      if (!e.repeat) tap(); break;
-    case 'ArrowRight': e.preventDefault(); setTempo(state.bpm + big); syncInputs(); break;
-    case 'ArrowLeft':  e.preventDefault(); setTempo(state.bpm - big); syncInputs(); break;
-    case 'ArrowUp':    e.preventDefault(); setTotal(state.total + 1); syncInputs(); break;
-    case 'ArrowDown':  e.preventDefault(); setTotal(state.total - 1); syncInputs(); break;
+      if (!e.repeat && ex === 'random') tap(); break;
+    case 'ArrowRight': e.preventDefault(); setTempo(settings().bpm + big); syncInputs(); break;
+    case 'ArrowLeft':  e.preventDefault(); setTempo(settings().bpm - big); syncInputs(); break;
+    case 'ArrowUp':    if (ex === 'random') { e.preventDefault(); setTotal(state.total + 1); syncInputs(); } break;
+    case 'ArrowDown':  if (ex === 'random') { e.preventDefault(); setTotal(state.total - 1); syncInputs(); } break;
   }
 });
 
@@ -459,7 +492,8 @@ if (EMBEDDED) document.documentElement.classList.add('embedded');
 
 function report() {
   if (!EMBEDDED) return;
-  parent.postMessage({ type: 'status', app: 'rhythm', playing: state.playing, info: `${effBpm()} BPM · ${state.active}/${state.total}` }, '*');
+  const info = ex === 'precision' ? `${effBpm()} BPM` : `${effBpm()} BPM · ${state.active}/${state.total}`;
+  parent.postMessage({ type: 'status', app: 'rhythm', playing: state.playing, info }, '*');
 }
 
 // If the browser refused to start audio (autoplay policy), tell the home page.
@@ -484,22 +518,22 @@ window.addEventListener('message', (e) => {
 // ---------- Microphone ----------
 // The input goes to an analyser only (never to the speakers). Raw signal: no echo cancellation, noise suppression or
 // automatic gain, which would bend the level. Same as ../ear/app.js, without the pitch detection.
-const micBtn = document.getElementById('mic');
-const micLevel = document.getElementById('micLevel'), micFill = micLevel.firstElementChild;
+// micBtn / micLevel / micFill: the shown exercise's (ui)
 let mic = null;   // { stream, src, analyser, buf, raf } while on
 const MIC_FLOOR_DB = -60;   // the empty bar
 const micBarLevel = (rms) => Math.min(1, Math.max(0, 1 - 20 * Math.log10(rms || 1e-6) / MIC_FLOOR_DB));   // 0..1 of the bar
 async function setMic(on) {
   if (!on) {
     if (mic) { cancelAnimationFrame(mic.raf); mic.stream.getTracks().forEach((t) => t.stop()); mic.src.disconnect(); mic = null; }
-    micLevel.classList.remove('on');
-    micFill.style.setProperty('--lvl', '0%');
-    micBtn.setAttribute('aria-pressed', 'false');
+    ui.micLevel.classList.remove('on');
+    ui.micLevel.firstElementChild.style.setProperty('--lvl', '0%');
+    ui.mic.setAttribute('aria-pressed', 'false');
     // calibrating the microphone, or no input left in the game (the pad not used): the game ends
     if (calib ? calib.by === 'mic' : game && !padUsed) stop();
     return;
   }
   if (mic) return;
+  const micBtn = ui.mic, micLevel = ui.micLevel, micFill = micLevel.firstElementChild;
   micBtn.setAttribute('aria-pressed', 'true');
   ensureAudio();   // still in the click (user gesture), before the permission prompt: the calibration plays at once
   let stream;
@@ -532,13 +566,13 @@ async function setMic(on) {
     const level = micBarLevel(Math.sqrt(peak));
     shown = Math.max(level, shown - 0.02);
     micFill.style.setProperty('--lvl', (shown * 100).toFixed(1) + '%');
-    micLevel.classList.toggle('low', shown < GATE_LEVEL);   // red: too soft to be a hit
+    micLevel.classList.toggle('low', shown < gateLevel);   // red: too soft to be a hit
     detectHits();
     mic.raf = requestAnimationFrame(draw);
   };
   draw();
 }
-micBtn.addEventListener('click', () => setMic(micBtn.getAttribute('aria-pressed') !== 'true'));
+for (const u of Object.values(UI)) u.mic.addEventListener('click', () => setMic(u.mic.getAttribute('aria-pressed') !== 'true'));
 
 // ---------- Hits ----------
 // A hit is a sudden rise of the input: a short window (HIT_WIN samples, ~3 ms) louder than HIT_GATE and HIT_RISE
@@ -546,8 +580,46 @@ micBtn.addEventListener('click', () => setMic(micBtn.getAttribute('aria-pressed'
 // buffer ends at ctx.currentTime; `mic.done` is the last window already looked at (the buffers of two frames overlap).
 const HIT_TOL = 0.05;   // s: right within ±HIT_TOL of an accented beat, early/late within ±2 HIT_TOL
 const HIT_GATE = 0.03, HIT_RISE = 2, HIT_WIN = 128, HIT_ENV_DECAY = 0.97;
-const GATE_LEVEL = micBarLevel(HIT_GATE);   // the least hit, on the level bar (0..1): its mark, and the bar red under it
-micLevel.style.setProperty('--gate', (GATE_LEVEL * 100).toFixed(1) + '%');
+// The threshold: HIT_GATE at every start of the page (never saved), changed by dragging its marker on the level bar of
+// either exercise (or the arrow keys on it, focused). gateLevel: the same on the bar (0..1), its mark and the bar red
+// under it.
+let hitGate = HIT_GATE, gateLevel = micBarLevel(HIT_GATE);
+const GATE_MIN = 0.05, GATE_MAX = 0.95;   // the marker's range on the bar
+function setGate(level) {
+  gateLevel = clamp(level, GATE_MIN, GATE_MAX);
+  hitGate = 10 ** ((gateLevel - 1) * -MIC_FLOOR_DB / 20);   // micBarLevel inverted
+  for (const u of Object.values(UI)) {
+    u.micLevel.style.setProperty('--gate', (gateLevel * 100).toFixed(1) + '%');
+    const g = u.micLevel.querySelector('.gate');
+    g.setAttribute('aria-valuenow', Math.round(gateLevel * 100));
+    g.setAttribute('aria-valuetext', Math.round(20 * Math.log10(hitGate)) + ' dB');
+  }
+}
+setGate(gateLevel);
+for (const u of Object.values(UI)) {
+  const bar = u.micLevel, g = bar.querySelector('.gate');
+  const toLevel = (e) => { const r = bar.getBoundingClientRect(); return (e.clientX - r.left) / r.width; };
+  // anywhere in the bar's grab zone (style.css: a band around it): the marker jumps under the pointer and follows it;
+  // never a tap on the pad (the app's handler, which also skips .mic-level)
+  bar.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    bar.setPointerCapture(e.pointerId);
+    setGate(toLevel(e));
+    const move = (ev) => setGate(toLevel(ev));
+    const up = () => { bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); };
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('pointerup', up);
+    bar.addEventListener('pointercancel', up);
+  });
+  g.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -0.02, ArrowDown: -0.02, ArrowRight: 0.02, ArrowUp: 0.02 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();   // not the page's keys (tempo, beats)
+    setGate(gateLevel + step * (e.shiftKey ? 5 : 1));
+  });
+}
 const MISS_SLACK = 0.05;   // s: an accented beat is missed this long after its late limit (a hit is detected a bit after it is played)
 function detectHits() {
   const buf = mic.buf, sr = ctx.sampleRate;
@@ -559,7 +631,7 @@ function detectHits() {
     let sum = 0;
     for (let j = k; j < k + HIT_WIN; j++) sum += buf[j] * buf[j];
     const rms = Math.sqrt(sum / HIT_WIN);
-    if (rms > HIT_GATE && rms > HIT_RISE * mic.env && tw - mic.lastHit > refractory) {
+    if (rms > hitGate && rms > HIT_RISE * mic.env && tw - mic.lastHit > refractory) {
       mic.lastHit = tw;
       if (state.playing) hit(tw, 'mic');
     }
@@ -582,17 +654,20 @@ function onHit(time) {
   if (best) {
     const d = time - (best.t + lat);
     showTap(d);
-    judge(best, Math.abs(d) <= HIT_TOL ? 'right' : d < 0 ? 'early' : 'late');
+    if (ex === 'precision') hitLed(best, Math.abs(d) <= HIT_TOL ? 'right' : 'almost');
+    judge(best, Math.abs(d) <= HIT_TOL ? 'right' : d < 0 ? 'early' : 'late', d);
   } else if (near) {
-    showTap(time - (near.t + lat));
-    judge(near, 'wrong');
+    const d = time - (near.t + lat);
+    showTap(d);
+    if (ex === 'precision') hitLed(near, 'wrong');
+    judge(near, 'wrong', d);
   }
 }
 
 // Score since Play, as the rings: early and late are both "almost".
 const scoreEls = { right: $('scoreRight'), almost: $('scoreAlmost'), wrong: $('scoreWrong') };
 let score = { right: 0, almost: 0, wrong: 0 };
-function count(result, n) {
+function count(result, n) {   // Random accents only (Precision: the tap meter)
   const k = result === 'early' || result === 'late' ? 'almost' : result;
   score[k] += n;
   scoreEls[k].textContent = score[k];
@@ -602,17 +677,21 @@ function resetScore() {
   for (const k in scoreEls) scoreEls[k].textContent = 0;
 }
 
-// The tap meter: the half width is METER_SPAN; its zones are set from the thresholds (right: ±HIT_TOL, early/late:
-// ±2 HIT_TOL, then red). The ball is at the hit's time from its beat; farther than 2 HIT_TOL, in the middle of the red.
-const METER_SPAN = 2.5 * HIT_TOL;
-const tapBall = $('tapBall');
-const tapMeter = $('tapMeter');
-tapMeter.style.setProperty('--right', (100 * HIT_TOL / METER_SPAN) + '%');
-tapMeter.style.setProperty('--late', (100 * 2 * HIT_TOL / METER_SPAN) + '%');
+// The tap meter: the half width is METER_SPAN (s, per exercise); its zones are set from the thresholds (right: ±HIT_TOL,
+// early/late: ±2 HIT_TOL, then red to the edge). The ball is at the hit's time from its beat. Random accents: farther
+// than 2 HIT_TOL, in the middle of the red. Precision: the red reaches ±200 ms and the ball follows the hit in it, at
+// the edge beyond.
+const METER_SPAN = { random: 2.5 * HIT_TOL, precision: 0.2 };
+for (const [k, u] of Object.entries(UI)) {
+  u.tapMeter.style.setProperty('--right', (100 * HIT_TOL / METER_SPAN[k]) + '%');
+  u.tapMeter.style.setProperty('--late', (100 * 2 * HIT_TOL / METER_SPAN[k]) + '%');
+}
 function showTap(d) {
+  const tapBall = ui.tapBall, span = METER_SPAN[ex];
   tapBall.hidden = false;
-  const late = 2 * HIT_TOL / METER_SPAN;
-  const x = Math.abs(d) <= 2 * HIT_TOL ? d / METER_SPAN : Math.sign(d) * (1 + late) / 2;
+  const late = 2 * HIT_TOL / span;
+  const x = ex === 'precision' ? clamp(d / span, -1, 1)
+    : Math.abs(d) <= 2 * HIT_TOL ? d / span : Math.sign(d) * (1 + late) / 2;
   tapBall.style.setProperty('--x', x.toFixed(3));
 }
 
@@ -622,13 +701,16 @@ function showTap(d) {
 function judgeMissed() {
   const wait = Math.max(0, mic ? state.latency.mic ?? 0 : 0, padUsed ? state.latency.pad ?? 0 : 0);
   const limit = ctx.currentTime - outLatency() - 2 * HIT_TOL - MISS_SLACK - wait;
-  for (const b of beats) if (b.accent && !b.hit && !b.measure.skip && b.t <= limit) judge(b, 'wrong');
+  for (const b of beats) {
+    if (!b.accent || b.hit || b.measure.skip || b.t > limit) continue;
+    judge(b, 'wrong');
+    if (ex === 'precision') hitLed(b, 'wrong');   // a missed beat: red, as a wrong hit
+  }
 }
 
 // ---------- Tap pad ----------
 // The same game without the microphone: each tap on the pad is a hit. Missed accents are judged once the pad has
 // been tapped since Play (otherwise listening without playing would turn every accent red).
-const padBtn = $('pad');
 let padUsed = false, padFlashTimer = 0;
 const scoreEl = $('score');
 
@@ -647,11 +729,11 @@ function startGame(input) {
   calibLabel.hidden = true;
   game = true;
   setGameLayout(true);
-  resetScore();
-  tapBall.hidden = true;
-  tapMeter.hidden = scoreEl.hidden = false;
+  ui.tapBall.hidden = true;
+  ui.tapMeter.hidden = false;
+  if (ex === 'random') { resetScore(); scoreEl.hidden = false; } else resetImprecision();
   if (state.latency[input] === null) { askCalib(input); return; }
-  render(leadMeasure(), randomMeasure());
+  render(leadMeasure(), nextMeasure());
   start();
   padUsed = input === 'pad';   // after start(), which resets it
 }
@@ -663,10 +745,10 @@ function endGame() {
   calibLabel.hidden = true;
   game = false;
   setGameLayout(false);
-  tapMeter.hidden = true;
-  if (aborted) scoreEl.hidden = true;
-  if (mic || micBtn.getAttribute('aria-pressed') === 'true') setMic(false);   // also while asking for permission
-  if ([shown, shownNext].some((m) => m.lead || m.calib)) render(randomMeasure(), randomMeasure());   // no "Get Ready..." left
+  if (ex === 'random') ui.tapMeter.hidden = true;   // Precision: always shown
+  if (aborted && ex === 'random') scoreEl.hidden = true;
+  if (mic || ui.mic.getAttribute('aria-pressed') === 'true') setMic(false);   // also while asking for permission
+  if ([shown, shownNext].some((m) => m.lead || m.calib)) render(nextMeasure(), nextMeasure());   // no "Get Ready..." left
 }
 // Audio time of an event, from its timestamp: getOutputTimestamp() pairs the context time being heard with the
 // performance clock. Same frame as a mic hit: heard time + output latency (see onHit).
@@ -676,6 +758,7 @@ function eventTime(e) {
   return ctx.currentTime - (performance.now() - e.timeStamp) / 1000;
 }
 function padHit(e) {
+  const padBtn = ui.pad;
   padBtn.classList.add('hit');
   clearTimeout(padFlashTimer);
   padFlashTimer = setTimeout(() => padBtn.classList.remove('hit'), 90);
@@ -686,16 +769,17 @@ function padHit(e) {
   hit(eventTime(e), 'pad');
 }
 // pointerdown (not click) so the timestamp is taken at the moment of the tap.
-padBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); padHit(e); });
-padBtn.addEventListener('keydown', (e) => {   // Space: the page's own handler (a tap from anywhere)
-  if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); padHit(e); }
-});
-// Small devices, in a game (or calibrating) while playing: a tap anywhere in the app is a tap on the pad, except on
-// the controls (buttons, fields, the control and transport rows; the pad has its own handler).
-const SMALL = matchMedia('(max-width: 600px), (max-height: 480px)');
+for (const u of Object.values(UI)) {
+  u.pad.addEventListener('pointerdown', (e) => { e.preventDefault(); padHit(e); });
+  u.pad.addEventListener('keydown', (e) => {   // Space: the page's own handler (a tap from anywhere)
+    if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); padHit(e); }
+  });
+}
+// In a game (or calibrating) while playing, on any device: a tap anywhere in the app is a tap on the pad (which lights
+// up, padHit), except on the controls (buttons, fields, the control and transport rows; the pad has its own handler).
 document.querySelector('.app').addEventListener('pointerdown', (e) => {
-  if (!SMALL.matches || !state.playing || !(game || calib)) return;
-  if (e.target.closest('button, input, select, label, a, .controls, .transport')) return;
+  if (!state.playing || !(game || calib)) return;
+  if (e.target.closest('button, input, select, label, a, .controls, .transport, .mic-level')) return;
   e.preventDefault();
   padHit(e);
 });
@@ -722,8 +806,8 @@ function startCalib(by) {
   calib = { by, hits: [], beats: [], count: 0, prev: null };
   setGameLayout(true);
   calibLabel.dataset.input = calibInput(by);
-  calibLabel.hidden = false;
-  tapMeter.hidden = false;
+  calibLabel.hidden = ex !== 'random';   // Precision: the LED bar in CALIB_BEATS groups (flashLed)
+  ui.tapMeter.hidden = false;
   if (!state.playing) { render(calibMeasure(), calibMeasure()); start(); }
   else if (!was) replaceUpcoming(calibMeasure());
 }
@@ -733,13 +817,13 @@ function endCalib() {
   calibLabel.hidden = true;
   if (game) {
     replaceUpcoming(leadMeasure());
-    resetScore();
-    tapBall.hidden = true;
+    if (ex === 'random') resetScore(); else resetImprecision();
+    ui.tapBall.hidden = true;
     return;
   }
   setGameLayout(false);
-  tapMeter.hidden = true;
-  replaceUpcoming(randomMeasure());
+  if (ex === 'random') ui.tapMeter.hidden = true;   // Precision: always shown
+  replaceUpcoming(nextMeasure());
 }
 function finishCalib(input, offset) {
   state.latency[input] = Math.round(offset * 1000) / 1000;
@@ -768,7 +852,7 @@ calibDialog.addEventListener('close', () => {
 });
 calibDialog.addEventListener('click', (e) => { if (e.target === calibDialog) calibDialog.close(); });
 
-$('calibBtn').addEventListener('click', () => askCalib('button'));
+for (const u of Object.values(UI)) u.calibBtn.addEventListener('click', () => askCalib('button'));
 
 // Each frame while calibrating: the calibration measures fully heard (and half a beat after) are evaluated.
 function evalCalib() {
@@ -818,17 +902,45 @@ function hit(time, input) {
 }
 
 // The result is kept on the beat (shown when it lights, if judged before) and on its disk if on the top row.
-function judge(beat, result) {
-  if (beat.hit) count(beat.hit, -1);   // judged again (a second hit): counted once, as its last result
-  count(result, 1);
+// d: the hit's time from its beat (s); none for a missed beat (Precision's imprecision).
+function judge(beat, result, d) {
+  if (ex === 'random') {   // Precision: no score, no disks; its imprecision instead
+    if (beat.hit) count(beat.hit, -1);   // judged again (a second hit): counted once, as its last result
+    count(result, 1);
+  } else if (d !== undefined) countImprecision(beat, Math.abs(d));
   beat.hit = result;
-  if (beat.measure === shown) cellsEl.children[beat.i].dataset.hit = result;
+  if (ex === 'random' && beat.measure === shown) cellsEl.children[beat.i].dataset.hit = result;
+}
+
+// ---------- Precision: average imprecision ----------
+// The mean absolute distance of the hits of the round from their clicks (ms), under the LED row (#precImp), coloured as
+// the tap meter's zones: green within HIT_TOL, yellow within 2 HIT_TOL, red beyond (data-zone). Missed beats have no
+// distance and do not count; a beat hit again (a second hit) counts with its last hit. From the start of the round
+// (after its calibration, if any), kept after Stop; – before the first hit.
+const precImp = $('precImp');
+let imprecision = { sum: 0, n: 0 };
+function showImprecision() {
+  const avg = imprecision.n ? imprecision.sum / imprecision.n : null;
+  precImp.textContent = avg === null ? '–' : Math.round(avg * 1000) + ' ms';
+  if (avg === null) delete precImp.dataset.zone;
+  else precImp.dataset.zone = avg <= HIT_TOL ? 'right' : avg <= 2 * HIT_TOL ? 'almost' : 'wrong';
+}
+function resetImprecision() {
+  imprecision = { sum: 0, n: 0 };
+  showImprecision();
+}
+function countImprecision(beat, dist) {
+  if (beat.dist !== undefined) { imprecision.sum -= beat.dist; imprecision.n--; }
+  beat.dist = dist;
+  imprecision.sum += dist;
+  imprecision.n++;
+  showImprecision();
 }
 
 // ---------- Touch screens: display-only numbers ----------
 // No virtual keyboard: the −/+ buttons, slider and Tap button set the values.
 if (matchMedia('(pointer: coarse)').matches) {
-  for (const input of [totalInput, activeInput, tempoInput]) {
+  for (const input of [totalInput, activeInput, UI.random.tempo, UI.precision.tempo]) {
     input.readOnly = true;
     input.tabIndex = -1;
     input.classList.add('display-only');
@@ -839,8 +951,94 @@ if (matchMedia('(pointer: coarse)').matches) {
 // Static text is switched by i18n.js; re-render what is built here.
 I18N.onChange(() => {
   render();
-  playBtn.setAttribute('aria-label', t(state.playing ? 'stop' : 'play'));
+  for (const u of Object.values(UI)) u.play.setAttribute('aria-label', t(state.playing && u === ui ? 'stop' : 'play'));
   if (tapInfo.textContent) tapInfo.textContent = t('tapAgain');
+});
+
+// ---------- Exercise tabs ----------
+// Random accents and Precision. Switching tab stops playback and the game (with the controls of the tab left), then
+// the engine takes the other tab's controls and measures.
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+function showTab(tab) {
+  if (tab.getAttribute('aria-selected') === 'true') return;
+  if (state.playing || game || mic) stop();
+  for (const other of tabs) {
+    other.setAttribute('aria-selected', other === tab);
+    other.tabIndex = other === tab ? 0 : -1;
+    document.getElementById(other.getAttribute('aria-controls')).hidden = other !== tab;
+  }
+  ex = tab.id === 'tab-precision' ? 'precision' : 'random';
+  ui = UI[ex];
+  render(nextMeasure(), nextMeasure());
+  report();
+}
+tabs.forEach((tab, i) => {
+  tab.addEventListener('click', () => showTab(tab));
+  tab.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const to = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    showTab(to);
+    to.focus();
+  });
+});
+
+// ---------- Precision: LED bar and light switch ----------
+// The bar (#precLed) takes the disks' place, as groups of segments (ledLayout: segments a group, each group as wide as
+// its segments). In a round, two portions (LED_ROUND): 80% flashing blue on every click heard (flashLed, from draw, for
+// LED_FLASH_MS), then 20% lit by each beat's result for LED_RESULT_MS (hitLed), when it is known: on the hit, or once the
+// beat is missed. Both only with the light on (the red rocker switch #precLight, saved as prec.light); off, the bar
+// stays dark (the tap meter still shows the hits). While calibrating: CALIB_BEATS groups, the beat's one lit until the
+// next beat (as the disks).
+const LED_ROUND = [20, 5], LED_CALIB = Array(CALIB_BEATS).fill(6);
+const LED_FLASH_MS = 100, LED_RESULT_MS = 500;
+const precLed = $('precLed');
+let ledShape = '', ledTimer = 0, ledHitTimer = 0;
+function ledLayout(counts) {
+  if (ledShape === String(counts)) return;
+  precLed.replaceChildren(...counts.map((n) => {
+    const group = document.createElement('i');
+    group.style.flexGrow = n;
+    group.append(...Array.from({ length: n }, () => document.createElement('b')));
+    return group;
+  }));
+  ledShape = String(counts);
+}
+const ledClear = (attr) => { for (const group of precLed.children) delete group.dataset[attr]; };
+function ledOff() {
+  clearTimeout(ledTimer);
+  clearTimeout(ledHitTimer);
+  ledClear('lit');
+  ledClear('hit');
+}
+// A judged hit of a round (onHit, not while calibrating), or a missed beat (judgeMissed, 'wrong'): the result portion
+// in the colour of the tap meter's zone where the hit is (right: green, almost: yellow, wrong or missed: red). Once a
+// beat (a late hit after its miss, a second hit: nothing more).
+function hitLed(beat, zone) {
+  if (beat.flashed || !state.prec.light) return;
+  beat.flashed = true;
+  clearTimeout(ledHitTimer);
+  ledLayout(LED_ROUND);
+  ledClear('hit');
+  precLed.children[1].dataset.hit = zone;
+  ledHitTimer = setTimeout(() => ledClear('hit'), LED_RESULT_MS);
+}
+// A beat heard: its group while calibrating (amber), otherwise the click portion (blue), light on.
+function flashLed(beat) {
+  clearTimeout(ledTimer);
+  ledClear('lit');
+  if (beat.measure.calib) { ledLayout(LED_CALIB); precLed.children[beat.i].dataset.lit = ''; return; }
+  ledLayout(LED_ROUND);
+  if (!state.prec.light) return;
+  precLed.children[0].dataset.lit = 'click';
+  ledTimer = setTimeout(() => ledClear('lit'), LED_FLASH_MS);
+}
+ledLayout(LED_ROUND);
+const precLight = $('precLight');
+precLight.addEventListener('click', () => {
+  state.prec.light = !state.prec.light;
+  precLight.setAttribute('aria-checked', state.prec.light);
+  if (!state.prec.light && !calib) ledOff();
+  save();
 });
 
 // ---------- Init ----------
