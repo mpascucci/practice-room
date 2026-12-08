@@ -71,6 +71,12 @@ function showEff() {
 }
 
 // ---------- State ----------
+// The Structure text until the user writes their own: a 12-bar blues in F minor.
+const DEFAULT_TUNE = `# Blues in F minor
+- [A]
+| Fm7 | % | % | % |
+| Bbm7 | % | Fm7 | % |
+| Db7 | C7 | Fm7 | C7 |`;
 // measures: array of measures, each an array of beat states; all share the same beat count.
 const state = {
   bpm: 120,
@@ -84,8 +90,9 @@ const state = {
   timbre: 'brass',  // 'brass' = labelled "sustain" in the UI (sustained) | 'string' = labelled "pluck" (plucked); the stored values keep their old names
   noteLen: 1 / 3,   // note length, in beats (one of LENGTHS)
   perc: 'bass-snare', // percussion set: a folder in sounds/ (see PERC_SETS)
-  soundTab: 'notes',   // active tab of Sound settings: 'notes' = fixed notes, 'structure' = notes from the tune
-  tune: '',   // tune structure, music grid markdown (Sound settings > Sequence)
+  tune: DEFAULT_TUNE,   // tune structure, music grid markdown (Structure dialog): shown above the beats; with Instrument its chords replace the notes
+  structOn: false,   // the |A7| toggle: the structure is used (grid shown, even empty; chords; loop); off, it is ignored
+  structPlay: { normal: 'chord', accent: 'bass' },   // Instrument with a structure: what each beat plays ('bass' | 'chord' | 'click')
   seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal' },   // beat sequence dialog: its controls, as last confirmed
 };
 const MODES = ['click', 'instrument', 'percussion', 'mute'];   // 'mute': no sound, light only
@@ -101,6 +108,7 @@ const barsLabel = (n, count, custom) => (custom ? t('customBars', { n: count })
   : t('beatsN', { n, x: count > 1 ? `${n} × ${count}` : n }));
 load();
 state.tuneBars = Tune.parseTune(state.tune);
+let tuneDoc = Grid.parse(state.tune);   // the same text as a grid to draw (grid.js)
 
 let ctx = null;          // AudioContext (created on first user gesture)
 let out = null;          // output gain: every sound goes through it (volume set by the home page)
@@ -109,7 +117,9 @@ let worker = null;       // timer worker (not throttled in background tabs like 
 let nextTime = 0;        // audio time of the next beat to schedule
 let nextMeasure = 0;     // measure index of the next beat to schedule
 let nextBeat = 0;
-let barCounter = 0;      // measures played since start: picks the bar of the tune (Sound settings > Sequence)        // beat index of the next beat to schedule
+let barCounter = 0;      // measures played since start: picks the bar of the tune (playBars())
+let loopRestart = false; // a new loop: barCounter back to 0 at the next bar line
+let measureBar;          // the tune's bar of the measure being scheduled, chosen on its first beat (undefined: to choose)        // beat index of the next beat to schedule
 let queue = [];          // scheduled beats awaiting display: {m, i, t}
 let litEl = null;
 let rafId = 0;
@@ -135,13 +145,14 @@ function load() {
     if (TIMBRES.includes(s.timbre)) state.timbre = s.timbre;
     state.noteLen = readLen(s) ?? state.noteLen;
     if (typeof s.tune === 'string') state.tune = s.tune;
-    if (s.soundTab === 'structure') state.soundTab = 'structure';
+    state.structOn = typeof s.structOn === 'boolean' ? s.structOn : !!state.tune.trim();   // older saves: on if they have a tune
+    for (const k of ['normal', 'accent']) if (['bass', 'chord', 'click'].includes(s.structPlay?.[k])) state.structPlay[k] = s.structPlay[k];
     for (const k of ['text', 'total', 'accents']) if (typeof s.seq?.[k] === 'string') state.seq[k] = s.seq[k];
     for (const k of ['down', 'up']) if (STATES.includes(s.seq?.[k])) state.seq[k] = s.seq[k];
   } catch { /* storage unavailable — use defaults */ }
 }
 function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, soundTab: state.soundTab, seq: state.seq })); } catch {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, seq: state.seq })); } catch {}
   report();
 }
 
@@ -194,6 +205,42 @@ function renderBeats() {
     paintRow(m);
   });
   if (litEl && !litEl.isConnected) litEl = null;
+  renderMiniBeats();
+}
+
+// Tiny beat display, floating at the top right of the full-screen grid: one row of dots per measure, the states' colours,
+// erased beats dimmed, the beat being played lit (setLit). A click collapses it to one disk that flashes on every beat in
+// that beat's colour; another click opens it again (in memory only).
+const miniBeats = $('miniBeats'), miniRows = $('miniRows'), miniOne = $('miniOne');
+miniBeats.addEventListener('click', () => {
+  const collapsed = miniBeats.classList.toggle('collapsed');
+  miniBeats.setAttribute('aria-expanded', !collapsed);
+});
+function renderMiniBeats() {
+  if ($('gridView').hidden) return;
+  miniRows.textContent = '';
+  state.measures.forEach((beats, m) => {
+    const row = miniRows.appendChild(document.createElement('span'));
+    row.className = 'mini-row';
+    beats.forEach((st, i) => {
+      const d = row.appendChild(document.createElement('i'));
+      d.dataset.state = st;
+      if (i >= lenOf(m)) d.dataset.erased = '';
+    });
+  });
+  if (litEl) setMiniLit(litEl.dataset.measure, litEl.dataset.index);
+}
+let miniLit = null;
+function setMiniLit(m, i) {
+  miniLit?.classList.remove('lit');
+  miniLit = m == null ? null : miniRows.children[m]?.children[i] ?? null;
+  miniLit?.classList.add('lit');
+  // the single disk (collapsed): a flash in the beat's colour, restarted on every beat
+  miniOne.classList.remove('flash');
+  if (!miniLit) return;
+  miniOne.dataset.state = miniLit.dataset.state;
+  void miniOne.offsetWidth;
+  miniOne.classList.add('flash');
 }
 
 // Marks the erased beats of a measure (those past its length) and positions the strike-through.
@@ -235,9 +282,10 @@ function setLit(el) {
     litEl = el;
     el?.classList.add('lit');
   }
+  setMiniLit(el?.dataset.measure, el?.dataset.index);
   // A lone beat is the only disk, so it would stay lit with no visible change: switch it off for the second half of the beat.
   if (el && state.measures.length === 1 && lenOf(0) === 1) {
-    offTimer = setTimeout(() => el.classList.remove('lit'), 30000 / effBpm());
+    offTimer = setTimeout(() => { el.classList.remove('lit'); setMiniLit(null); }, 30000 / effBpm());
   }
 }
 
@@ -375,19 +423,25 @@ function scheduler() {
     if (nextBeat >= lenOf(nextMeasure)) nextBeat = 0;
 
     const s = state.measures[nextMeasure][nextBeat];
+    if (nextBeat === 0 || measureBar === undefined) {   // a bar line: the tune's bar for this measure (a new loop starts here)
+      if (loopRestart) { barCounter = 0; loopRestart = false; }
+      const bars = playBars();
+      measureBar = bars.length ? bars[barCounter % bars.length] : null;
+    }
     // The player's loop ends at loopEnd: the last beat before it (and any after) is not played, so it does not
     // crowd the beat 1 that restarts with the loop (30 ms tolerance: a loop of whole beats puts it exactly one beat before B).
     const cut = loopEnd && nextTime >= loopEnd - 60 / effBpm() - 0.03;
     if (!cut) {
-      let notes = null, muted = s === 'silent', tuneBar = null;
-      const bars = state.tuneBars;
-      if (state.mode === 'instrument' && state.soundTab === 'structure' && bars.length) tuneBar = bars[barCounter % bars.length];
-      if (!muted && tuneBar) {
+      let notes = null, muted = s === 'silent', tuneBar = null, tick = false;
+      tuneBar = measureBar;   // shown whatever the sound
+      if (!muted && tuneBar && state.mode === 'instrument') {   // Instrument: the chords replace the notes
         const slot = Tune.slotAt(tuneBar, nextBeat, lenOf(nextMeasure));
+        const play = state.structPlay[s === 'accent' ? 'accent' : 'normal'];   // Sound settings: bass / chord / click
         if (!slot) muted = true;
-        else notes = s === 'accent' ? slot.root : slot.rest;
+        else if (play === 'click') tick = true;
+        else notes = play === 'bass' ? slot.root : slot.rest;
       }
-      if (!muted) click(nextTime, s === 'accent', undefined, notes);
+      if (!muted) tick ? sineClick(nextTime, s === 'accent') : click(nextTime, s === 'accent', undefined, notes);
       queue.push({ m: nextMeasure, i: nextBeat, t: nextTime, bar: tuneBar });
     }
 
@@ -400,39 +454,266 @@ function scheduler() {
   }
 }
 
-// The structure being played: the bars of the current section pass as text, the current bar highlighted.
+// The structure being played: the section of the bar being played drawn as a grid (Grid.renderPart), its pass
+// ("A 1/2") at the left, the written bar being played highlighted (found by its key, the same in tune.js and grid.js).
 const tuneLine = $('tuneLine');
-let tuneGroup = null, tuneBarEls = [];
-function showTune(bar) {
+let tuneGroup = null, tuneCur = null;
+// Scrolls box so that el is in view (only box: scrollIntoView would also scroll the home page around the iframe).
+function keepInView(box, el) {
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if (r.top < b.top) box.scrollTop += r.top - b.top;
+  else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+}
+let tuneKey = null;   // the key of the bar highlighted (null: none)
+function showTune(bar, highlight = true) {
+  tuneKey = bar && highlight ? bar.key : null;
+  markGridView();
   if (!bar) {
-    if (tuneGroup) { tuneGroup = null; tuneLine.hidden = true; tuneLine.textContent = ''; }
+    if (state.structOn) {   // the toggle on, no bars: the empty white sheet (a click on it opens the Structure dialog)
+      if (tuneGroup !== 'empty') {
+        tuneGroup = 'empty'; tuneCur = null;
+        tuneLine.innerHTML = '<svg class="tune-empty-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
+        tuneLine.classList.add('empty');
+        tuneLine.hidden = false;
+      }
+    } else if (tuneGroup) { tuneGroup = null; tuneCur = null; tuneLine.hidden = true; tuneLine.textContent = ''; tuneLine.classList.remove('empty'); }
     return;
   }
   if (bar.group !== tuneGroup) {
     tuneGroup = bar.group;
+    tuneCur = null;
+    tuneLine.classList.remove('empty');
+    const part = tuneDoc.partOf.get(bar.key);
     tuneLine.textContent = '';
-    // A grid centred in the page: the section name at the left of the first bar, then one row per line of the text, every
-    // bar as wide as the widest (1fr columns of a max-content grid), so the bars line up in columns as well as at the left edge.
-    const block = tuneLine.appendChild(document.createElement('div'));
-    block.className = 'tune-block';
-    if (tuneGroup.label) block.append(Object.assign(document.createElement('b'), { className: 'tune-name', textContent: tuneGroup.label }));
-    let r = 0, c = 0, cols = 1;
-    tuneBarEls = tuneGroup.texts.map((text, i) => {
-      const el = block.appendChild(Object.assign(document.createElement('span'), { className: 'tune-bar', textContent: text }));
-      el.style.gridArea = `${r + 1} / ${c + 2}`;
-      cols = Math.max(cols, ++c);
-      if (tuneGroup.breaks[i] || i === tuneGroup.texts.length - 1) { el.classList.add('eol'); r++; c = 0; }   // a new row after the bars that end a line of the text
-      return el;
-    });
-    block.style.setProperty('--cols', cols);
-    tuneLine.hidden = false;
+    if (part != null) tuneLine.append(Grid.renderPart(tuneDoc, part, tuneGroup.label.slice(tuneGroup.name.length).trim()));
+    tuneLine.hidden = part == null;
   }
-  tuneBarEls.forEach((el, i) => el.classList.toggle('on', i === bar.pos));
-  const cur = tuneBarEls[bar.pos];   // keep it in view when the lines do not all fit
-  if (cur) {
-    if (cur.offsetTop < tuneLine.scrollTop) tuneLine.scrollTop = cur.offsetTop;
-    else if (cur.offsetTop + cur.offsetHeight > tuneLine.scrollTop + tuneLine.clientHeight) tuneLine.scrollTop = cur.offsetTop + cur.offsetHeight - tuneLine.clientHeight;
+  tuneLine.append(enlargeHint);   // kept over a redrawn grid
+  const cur = highlight ? tuneLine.querySelector(`[data-key="${bar.key}"]`) : null;
+  if (!cur) tuneLine.scrollTop = 0;
+  if (cur === tuneCur) return;
+  tuneCur?.classList.remove('on');
+  tuneCur = cur;
+  if (!cur) return;
+  cur.classList.add('on');
+  keepInView(tuneLine, cur);   // when the rows do not all fit
+}
+
+// A small label at the bottom of the grid says it can be enlarged; it fades out while the metronome plays
+// (.tune-line.playing, set by start() / stop()). Not on the empty sheet (a click there opens the Structure dialog).
+const enlargeHint = Object.assign(document.createElement('span'), { className: 'enlarge-hint', textContent: t('enlargeHint') });
+enlargeHint.dataset.i18n = 'enlargeHint';   // i18n.js retranslates it on a language change
+
+// Full-screen grid: a click (or Enter / Space) on the grid above the beats shows the whole tune on a white page over the
+// metronome, the bar being played highlighted and kept in view; bottom right: (i), edit, back, full screen and play.
+// Back or Esc goes back (a click on the page does nothing). The metronome underneath is inert meanwhile.
+const gridView = $('gridView'), gridViewPage = $('gridViewPage'), gridPlay = $('gridPlay');
+let gridViewCur = null;
+function renderGridView() {
+  if (gridView.hidden) return;
+  gridViewPage.textContent = '';
+  gridViewPage.append(Grid.render(tuneDoc));
+  gridViewCur = null;
+  picking = null;
+  gridConfirm.hidden = true;
+  applySel();
+  markGridView();
+}
+
+// Bar selection: a double click (or double tap, or a long press) on a bar selects it (blue) and waits for a click on another bar; then every
+// bar between the two (in reading order) is selected and a small ✓ button appears at the corner of the last one: it
+// confirms the range, which stays highlighted (.sel), back to normal. Before confirming, another click moves the end of
+// the range, a double click starts again; a click off the bars or Esc cancels (the confirmed range comes back). A single
+// click alone selects nothing. The range is kept by its bars' keys, in memory only.
+const gridConfirm = $('gridConfirm'), gridClear = $('gridClear');
+let gridSel = null;   // confirmed range: [first key, last key]; it is looped (playBars)
+
+// The bars to play: with a selection, its bars as written (reading order, repeats and endings ignored: the bars seen),
+// looped; else the whole tune as played (Tune.parseTune). A written bar takes the slots of its first pass.
+let loopCache = null;
+function playBars() {
+  if (!state.structOn) return [];   // the |A7| toggle off: no structure
+  if (!gridSel) return state.tuneBars;
+  if (loopCache && loopCache.sel === gridSel && loopCache.all === state.tuneBars) return loopCache.bars;
+  const keys = tuneDoc.items.filter((x) => x.type === 'row').flatMap((r) => r.bars.map((b) => b.key));
+  let i = keys.indexOf(gridSel[0]), j = keys.indexOf(gridSel[1]), bars = [];
+  if (i >= 0 && j >= 0) {
+    if (i > j) [i, j] = [j, i];
+    bars = keys.slice(i, j + 1).map((k) => state.tuneBars.find((b) => b.key === k)).filter(Boolean);
   }
+  loopCache = { sel: gridSel, all: state.tuneBars, bars: bars.length ? bars : state.tuneBars };
+  return loopCache.bars;
+}
+function setLoop(sel) {
+  gridSel = sel;
+  loopRestart = state.playing;
+  applySel();
+  idleTune();
+}
+// the ✓ / × buttons: at the top right corner of a bar, inside the scrolling page (so they scroll with it)
+function placeAt(btn, block) {
+  const p = gridViewPage.getBoundingClientRect(), r = block.querySelector('.mg-bar').getBoundingClientRect(), size = 34;
+  btn.style.left = Math.min(r.right - p.left + gridViewPage.scrollLeft - size / 2, gridViewPage.clientWidth - size - 4) + 'px';
+  btn.style.top = (r.top - p.top + gridViewPage.scrollTop - size / 2) + 'px';
+  gridViewPage.append(btn);
+  btn.hidden = false;
+}
+let picking = null;   // { first: block, last: block | null }
+const gridBlocks = () => [...gridViewPage.querySelectorAll('.mg-block[data-key]')];
+function markRange(cls, a, b) {
+  const all = gridBlocks();
+  let i = all.indexOf(a), j = all.indexOf(b);
+  if (i > j) [i, j] = [j, i];
+  all.forEach((e, k) => e.classList.toggle(cls, i >= 0 && k >= i && k <= j));
+}
+function applySel() {
+  gridClear.hidden = true;
+  if (gridView.hidden) return;
+  const all = gridBlocks();
+  const find = (k) => all.find((e) => e.dataset.key === k);
+  const a = gridSel && find(gridSel[0]), b = gridSel && find(gridSel[1]);
+  if (!a || !b) gridSel = null;
+  markRange('sel', a, b);
+}
+gridClear.addEventListener('click', (e) => { e.stopPropagation(); setLoop(null); });
+function endPick() {
+  picking = null;
+  gridConfirm.hidden = true;
+  for (const e of gridBlocks()) e.classList.remove('pick');
+  applySel();
+}
+function startPick(bar) {   // a double click or a long press: this bar alone, the confirmed range hidden meanwhile
+  for (const x of gridBlocks()) x.classList.remove('pick', 'sel');
+  picking = { first: bar, last: null };
+  bar.classList.add('pick');
+  gridConfirm.hidden = true;
+  gridClear.hidden = true;
+}
+// Long press on a bar (LONG_PRESS_MS without moving more than 10 px) = double click; the click that may follow the
+// release is ignored (longPressed).
+const LONG_PRESS_MS = 500;
+let pressTimer = 0, pressAt = null, longPressed = false;
+gridViewPage.addEventListener('pointerdown', (e) => {
+  const bar = e.target.closest('.mg-block[data-key]');
+  clearTimeout(pressTimer);
+  longPressed = false;
+  if (!bar || e.button > 0) return;
+  pressAt = { x: e.clientX, y: e.clientY };
+  pressTimer = setTimeout(() => { longPressed = true; lastTap = null; startPick(bar); }, LONG_PRESS_MS);
+});
+gridViewPage.addEventListener('pointermove', (e) => {
+  if (pressAt && Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 10) clearTimeout(pressTimer);   // a scroll
+});
+for (const ev of ['pointerup', 'pointercancel']) gridViewPage.addEventListener(ev, () => { clearTimeout(pressTimer); pressAt = null; });
+let lastTap = null;   // the last click on a bar, to tell a double click / double tap (dblclick is unreliable on touch)
+gridViewPage.addEventListener('click', (e) => {
+  if (longPressed) { longPressed = false; return; }   // the release of a long press
+  const bar = e.target.closest('.mg-block[data-key]');
+  const dbl = !!bar && lastTap?.bar === bar && e.timeStamp - lastTap.t < 400;
+  lastTap = dbl ? null : { bar, t: e.timeStamp };
+  gridClear.hidden = true;
+  if (!bar) { if (picking) endPick(); return; }
+  if (dbl) { startPick(bar); return; }
+  if (!picking) {   // a single click selects nothing; on the loop, it shows the × that removes it, at that bar
+    if (bar.classList.contains('sel')) placeAt(gridClear, bar);
+    return;
+  }
+  picking.last = bar;   // the end of the range (a later click moves it)
+  markRange('pick', picking.first, bar);
+  placeAt(gridConfirm, bar);   // ✓ at the corner of the last bar clicked
+});
+gridConfirm.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const sel = [picking.first.dataset.key, picking.last.dataset.key];
+  picking = null;
+  for (const x of gridBlocks()) x.classList.remove('pick');
+  gridConfirm.hidden = true;
+  setLoop(sel);
+});
+function markGridView() {
+  if (gridView.hidden) return;
+  const cur = tuneKey ? gridViewPage.querySelector(`[data-key="${tuneKey}"]`) : null;
+  if (cur === gridViewCur) return;
+  gridViewCur?.classList.remove('on');
+  gridViewCur = cur;
+  if (cur) { cur.classList.add('on'); keepInView(gridViewPage, cur); }
+}
+function openGridView(open) {
+  gridView.hidden = !open;
+  document.querySelector('main.app').inert = open;
+  if (open) { gridViewPage.scrollTop = 0; renderMiniBeats(); renderGridView(); gridPlay.focus(); }
+  else { if (picking) endPick(); exitFullScreen(); tuneLine.focus(); }
+}
+// Full screen (the browser's, of the grid view): the full-screen button becomes a normal-view one. Hidden where the
+// browser does not allow it (iPhone; the home page's iframe needs allow="fullscreen"). Esc, the system's gestures or
+// Back leave it too (fullscreenchange).
+const gridFsBtn = $('gridFullScreen'), gridNormalBtn = $('gridNormal');
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+gridFsBtn.hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+function exitFullScreen() {
+  if (!fsElement()) return;
+  (document.exitFullscreen || document.webkitExitFullscreen).call(document)?.catch?.(() => {});
+}
+function syncFullScreen() {
+  const on = fsElement() === gridView;
+  gridNormalBtn.hidden = !on;
+  gridFsBtn.hidden = on || !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  showGridBar();   // out of full screen it stays; in it, it hides 2 s later
+}
+// In full screen the button bar slides out right 2 s after the last interaction (pointer or key in the view); a small
+// tab on the right edge (#gridBarOpen) slides it back in. Collapsed, the bar is inert; taps on the grid keep working
+// (bar selection) without bringing it back.
+const gridBar = $('gridBar'), gridBarOpen = $('gridBarOpen');
+const BAR_HIDE_MS = 2000;
+let barTimer = 0;
+function collapseGridBar(collapsed) {
+  gridBar.classList.toggle('collapsed', collapsed);
+  gridBar.inert = collapsed;
+  gridBarOpen.classList.toggle('shown', collapsed);
+  gridBarOpen.tabIndex = collapsed ? 0 : -1;
+}
+function showGridBar() {
+  clearTimeout(barTimer);
+  collapseGridBar(false);
+  if (fsElement() === gridView) barTimer = setTimeout(() => collapseGridBar(true), BAR_HIDE_MS);
+}
+for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
+  gridView.addEventListener(ev, () => { if (!gridBar.classList.contains('collapsed')) showGridBar(); }, { passive: true });
+}
+gridBarOpen.addEventListener('click', () => { showGridBar(); gridPlay.focus(); });
+document.addEventListener('fullscreenchange', syncFullScreen);
+document.addEventListener('webkitfullscreenchange', syncFullScreen);
+gridFsBtn.addEventListener('click', () => {
+  const req = gridView.requestFullscreen || gridView.webkitRequestFullscreen;
+  req?.call(gridView)?.catch?.(() => {});
+});
+gridNormalBtn.addEventListener('click', exitFullScreen);
+// The grid above the beats: opens the full-screen grid; empty, the Structure dialog (to write one).
+const openTuneLine = () => (tuneLine.classList.contains('empty') ? openStructDialog() : openGridView(true));
+tuneLine.addEventListener('click', openTuneLine);
+tuneLine.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  e.stopPropagation();   // Space opens it here, it does not start the metronome
+  openTuneLine();
+});
+gridPlay.addEventListener('click', () => toggle());
+// (i): the grid view's help (keys and gestures); a click on its backdrop closes it
+const gridHelpDialog = $('gridHelpDialog');
+$('gridInfo').addEventListener('click', () => gridHelpDialog.showModal());
+gridHelpDialog.addEventListener('click', (e) => { if (e.target === gridHelpDialog) gridHelpDialog.close(); });
+$('gridBack').addEventListener('click', () => openGridView(false));
+document.addEventListener('keydown', (e) => {   // on the document: a click on the page leaves the focus on the body
+  if (e.key !== 'Escape' || gridView.hidden || document.querySelector('dialog[open]') || fsElement()) return;   // a dialog takes its own Esc; in full screen, Esc only leaves it (the browser's)
+  if (picking) endPick();   // Esc first cancels a selection being made
+  else openGridView(false);
+});
+
+// Stopped: the first section of the structure (if any) is shown, no bar highlighted.
+function idleTune() {
+  if (state.playing) return;
+  const bars = playBars();
+  showTune(bars.length ? bars[0] : null, false);
 }
 
 function draw() {
@@ -467,9 +748,12 @@ function countIn(keep) {
 function start() {
   ensureAudio();
   state.playing = true;
+  tuneLine.classList.add('playing');   // the enlarge label fades out
   nextMeasure = 0;
   nextBeat = 0;
   barCounter = 0;
+  measureBar = undefined;
+  loopRestart = false;
   queue = [];
   nextTime = ctx.currentTime + 0.06;
   if (startAtEpoch) {   // first beat at a given time and on a given beat (the player's beat grid), epoch ms comparable
@@ -490,8 +774,7 @@ function start() {
   scheduler();
   worker.postMessage('start');
   rafId = requestAnimationFrame(draw);
-  playBtn.setAttribute('aria-pressed', 'true');
-  playBtn.setAttribute('aria-label', t('stop'));
+  for (const b of [playBtn, gridPlay]) { b.setAttribute('aria-pressed', 'true'); b.setAttribute('aria-label', t('stop')); }
   requestWakeLock();
   report();
   checkBlocked();
@@ -499,6 +782,7 @@ function start() {
 
 function stop() {
   state.playing = false;
+  tuneLine.classList.remove('playing');
   loopEnd = 0;
   // Stopped by the user during a count-in: the shell stops the player too and goes back to its tab.
   if (countInOwned && EMBEDDED) parent.postMessage({ type: 'countin', app: 'metronome', action: 'interrupted' }, '*');
@@ -509,9 +793,8 @@ function stop() {
   cancelAnimationFrame(rafId);
   queue = [];
   setLit(null);
-  showTune(null);
-  playBtn.setAttribute('aria-pressed', 'false');
-  playBtn.setAttribute('aria-label', t('play'));
+  idleTune();
+  for (const b of [playBtn, gridPlay]) { b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', t('play')); }
   wakeLock?.release().catch(() => {});
   wakeLock = null;
   report();
@@ -723,7 +1006,7 @@ document.querySelectorAll('[data-step]').forEach((btn) => {
 
 // Keyboard: Space = play/stop, T = tap, ←/→ = tempo ∓1 (Shift: ∓10), ↑/↓ = beats.
 document.addEventListener('keydown', (e) => {
-  if (seqDialog.open || settingsDialog.open || presetsDialog.open || barHelpDialog.open || tuneHelpDialog.open || saveTuneDialog.open) return;         // dialog handles its own keys
+  if (document.querySelector('dialog[open]')) return;   // a dialog handles its own keys
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
   if (e.target instanceof HTMLInputElement && e.key !== ' ' && e.key.toLowerCase() !== 't') return;
   const big = e.shiftKey ? 10 : 1;
@@ -950,21 +1233,28 @@ settingsForm.addEventListener('change', (e) => {
   ensureAudio();
   if (!state.playing) click(ctx.currentTime + 0.02, false);
 });
-// Tabs: notes (normal + accent beat) / structure. The dialog opens on the one used last, which is also the one that plays.
-const soundTabs = ['constTab', 'soundSeqTab'].map($);
-function showSoundTab(tab) {
-  for (const b of soundTabs) {
-    const on = b === tab;
-    b.setAttribute('aria-selected', on);
-    b.tabIndex = on ? 0 : -1;
-    $(b.getAttribute('aria-controls')).classList.toggle('off', !on);
-  }
-  fileBtns.hidden = tab !== $('soundSeqTab');
-  const soundTab = tab === $('soundSeqTab') ? 'structure' : 'notes';
-  if (soundTab !== state.soundTab) { state.soundTab = soundTab; save(); }   // the active tab decides what the metronome plays
+// Structure dialog (the |A7| button left of the sounds): the tune text, Save / Load / Preview, the syntax help (i).
+const structDialog = $('structDialog');
+function openStructDialog() {
+  soundSeqText.value = state.tune;
+  structDialog.showModal();
 }
-// Save / Load (bottom left, Structure tab only): the tune as a .mmd text file.
-const fileBtns = $('fileBtns');
+// |A7| is a toggle: off → on uses the structure and opens its dialog; on → off ignores it (no grid, no chords, no loop).
+// Turned on or off while playing, the structure starts / stops at the next bar line, from its first bar.
+const structBtn = $('structBtn');
+const syncStructBtn = () => structBtn.setAttribute('aria-pressed', state.structOn);
+structBtn.addEventListener('click', () => {
+  state.structOn = !state.structOn;
+  syncStructBtn();
+  save();
+  loopRestart = state.playing;
+  idleTune();
+  if (state.structOn) openStructDialog();
+});
+syncStructBtn();
+$('gridEdit').addEventListener('click', openStructDialog);   // the same, from the full-screen grid (redrawn as the text changes)
+structDialog.addEventListener('click', (e) => { if (e.target === structDialog) structDialog.close(); });
+// Save / Load (Structure dialog, bottom left): the tune as a .mmd text file.
 const saveTuneDialog = $('saveTuneDialog');
 const saveTuneName = $('saveTuneName');
 $('tuneSave').addEventListener('click', () => {
@@ -974,9 +1264,13 @@ $('tuneSave').addEventListener('click', () => {
 });
 $('saveTuneCancel').addEventListener('click', () => saveTuneDialog.close());
 saveTuneDialog.addEventListener('click', (e) => { if (e.target === saveTuneDialog) saveTuneDialog.close(); });
+// As text: a .mmd download. As a formatted document: the preview's print path (printGrid), the name as the page title
+// (browsers use it as the PDF file name).
 $('saveTuneForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const name = (saveTuneName.value.trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/\.mmd$/i, '') || 'tune') + '.mmd';
+  const base = saveTuneName.value.trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/\.mmd$/i, '') || 'tune';
+  if (e.target.elements.saveAs.value === 'doc') { saveTuneDialog.close(); printGrid(base); return; }
+  const name = base + '.mmd';
   const url = URL.createObjectURL(new Blob([soundSeqText.value], { type: 'text/plain;charset=utf-8' }));
   const link = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.append(link);
@@ -998,25 +1292,39 @@ $('tuneFile').addEventListener('change', async (e) => {
 const tuneHelpDialog = $('tuneHelpDialog');
 tuneHelpDialog.addEventListener('click', (e) => { if (e.target === tuneHelpDialog) tuneHelpDialog.close(); });
 $('tuneHelpClose').addEventListener('click', () => tuneHelpDialog.close());
-soundTabs.forEach((b, i) => {
-  // The (i) in the Sequence tab title, or Enter / Space on the already selected tab, opens the syntax help.
-  b.addEventListener('click', (e) => {
-    const same = b.getAttribute('aria-selected') === 'true';
-    showSoundTab(b);
-    if (b === $('soundSeqTab') && (e.target.closest('.info') || (same && e.detail === 0))) tuneHelpDialog.showModal();
-  });
-  b.addEventListener('keydown', (e) => {
-    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (!d) return;
-    e.preventDefault();
-    const next = soundTabs[(i + d + soundTabs.length) % soundTabs.length];
-    showSoundTab(next);
-    next.focus();
-  });
-});
+$('soundSeqInfo').addEventListener('click', () => tuneHelpDialog.showModal());
 const soundSeqText = $('soundSeqText');
 soundSeqText.value = state.tune;   // restored from the last session
-soundSeqText.addEventListener('input', () => { state.tune = soundSeqText.value; state.tuneBars = Tune.parseTune(state.tune); save(); });
+soundSeqText.addEventListener('input', () => {
+  state.tune = soundSeqText.value;
+  state.tuneBars = Tune.parseTune(state.tune);
+  tuneDoc = Grid.parse(state.tune);
+  gridSel = null;   // the bars' keys may have moved: no loop
+  tuneGroup = null;   // redrawn at the next beat, or now when stopped
+  idleTune();
+  renderGridView();
+  save();
+});
+// Preview (Structure tab): the whole tune drawn as a grid, printable (window.print prints only this page, also in the
+// home page's iframe; the print CSS hides everything but the dialog).
+const gridDialog = $('gridDialog');
+function renderPreview() {
+  const page = $('gridPage');
+  page.textContent = '';
+  page.append(Grid.render(tuneDoc));
+  page.scrollTop = 0;
+}
+// Prints the sheet of #gridDialog, open or not (the print CSS shows only it); the title names the PDF file.
+function printGrid(name) {
+  renderPreview();
+  const title = document.title;
+  document.title = name || tuneDoc.title || title;
+  window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+  window.print();
+}
+$('tunePreview').addEventListener('click', () => { renderPreview(); gridDialog.showModal(); });
+$('gridPrint').addEventListener('click', () => printGrid());
+gridDialog.addEventListener('click', (e) => { if (e.target === gridDialog) gridDialog.close(); });
 const noteSels = {
   normal: [$('normalNote'), $('normalOct')],
   accent: [$('accentNote'), $('accentOct')],
@@ -1033,7 +1341,10 @@ renderNoteNames();
 window.addEventListener('storage', (e) => {
   if (e.key === NOTATION_KEY) renderNoteNames();
   // The player loaded a track with saved metronome settings (tempo, multiplier, measures): take them.
-  if (e.key === STORAGE_KEY && e.newValue) { load(); renderBeats(); syncInputs(); report(); }
+  if (e.key === STORAGE_KEY && e.newValue) {
+    load(); renderBeats(); syncInputs(); report(); syncStructBtn();
+    state.tuneBars = Tune.parseTune(state.tune); tuneDoc = Grid.parse(state.tune); tuneGroup = null; idleTune(); renderGridView();
+  }
 });
 function syncNoteSelects() {
   settingsForm.elements.timbre.value = state.timbre;
@@ -1063,6 +1374,7 @@ function syncMode() {
   modeInst.setAttribute('aria-pressed', state.mode === 'instrument');
   modePerc.setAttribute('aria-pressed', state.mode === 'percussion');
   modeMute.setAttribute('aria-pressed', state.mode === 'mute');
+  idleTune();
 }
 // Tapping Mute again unmutes, back to the previous sound.
 modeMute.addEventListener('click', () => {
@@ -1103,11 +1415,13 @@ modeInst.addEventListener('click', () => {
   save();
   syncNoteSelects();
   syncInputs();
-  soundSeqText.value = state.tune;
-  showSoundTab(state.soundTab === 'structure' ? $('soundSeqTab') : soundTabs[0]);
+  $('noteFields').classList.toggle('struct-on', state.structOn);   // |A7| on: per beat, bass / chord / click instead of a note
+  $('normalPlay').value = state.structPlay.normal;
+  $('accentPlay').value = state.structPlay.accent;
   settingsDialog.showModal();
 });
 settingsDialog.addEventListener('click', (e) => { if (e.target === settingsDialog) settingsDialog.close(); });
+for (const k of ['normal', 'accent']) $(k + 'Play').addEventListener('change', (e) => { state.structPlay[k] = e.target.value; save(); });
 
 syncMode();
 
@@ -1283,7 +1597,7 @@ if (matchMedia('(pointer: coarse)').matches) {
 I18N.onChange(() => {
   renderNoteNames();   // with no notation chosen, the new language's default (../i18n.js)
   renderBeats();
-  playBtn.setAttribute('aria-label', t(state.playing ? 'stop' : 'play'));
+  for (const b of [playBtn, gridPlay]) b.setAttribute('aria-label', t(state.playing ? 'stop' : 'play'));
   if (tapInfo.textContent) tapInfo.textContent = t('tapAgain');
   if (presetsDialog.open) {   // keep the label being typed
     const label = presetName.value;

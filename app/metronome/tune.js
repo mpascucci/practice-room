@@ -10,8 +10,8 @@
 // beats keeps its last chord for the missing ones.
 // Sections "- [A]x2" repeat their bars; a route "- [A]x2 -> [B] -> [CODA]" sets the order of the sections.
 // "!" fills the remaining beats of the measure with silence (every token is then one beat): | D . ! | | Dm ! |
-// Inside a bar, chords (and "-" = muted) split the measure equally; if the bar contains a "." every token is one beat
-// and "." keeps the previous chord:  | D . . . G . . |
+// Inside a bar, chords (and "-" = muted) split the measure equally; if the bar contains a "/" (or ".") every token is one beat
+// and "/" or "." keeps the previous chord:  | D / / / G / / |
 (function (root) {
   const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const pcOf = (letter, acc) => (PC[letter] + (acc === '#' ? 1 : acc === 'b' ? -1 : 0) + 12) % 12;
@@ -68,17 +68,17 @@
     const sections = [{ name: '', count: 1, bars: [] }];
     let route = null;
     const lines = [];
-    for (let l of String(text).split('\n')) {
+    String(text).split('\n').forEach((l, li) => {
       l = l.replace(/\/\/.*$/, '').trim();
-      if (!l || /^(#|Author:|Copyright:|%vspace)/i.test(l)) continue;
+      if (!l || /^(#|Author:|Copyright:|%vspace)/i.test(l)) return;
       if (/^-\s/.test(l)) {
         const items = [...l.matchAll(/\[([^\]]+)\]\s*(?:[x×]\s*(\d+))?/gi)].map((m) => ({ name: m[1].trim(), count: Math.min(+m[2] || 1, 99), given: !!m[2] }));
         if (/->/.test(l) && items.length) route = (route || []).concat(items);
         else if (items.length) { sections.push({ name: items[0].name, count: items[0].count, bars: [] }); lines.push('@S' + (sections.length - 1)); }
-        continue;
+        return;
       }
-      lines.push(l);
-    }
+      lines.push(`@L${li} ${l}`);   // @L: the line's index in the text, for the bars' keys
+    });
     // Permissive: the bar lines at the start / end of a line are optional (a line end closes the bar), a missing
     // repeat start is the beginning of the section, a stray ending without any repeat sign is ignored.
     const src = lines.join(' @N ')   // @N: a line end (closes the bar, and is kept for the display)
@@ -89,7 +89,10 @@
 
     let sec = sections[0];
     let cur = null, pendingStart = false, pendingEnding = 0;
-    const open = () => (cur ??= { slots: [], toks: [], beatMode: false, copy: false, start: pendingStart, end: false, ending: pendingEnding });
+    // key "line:n": the bar's line in the text and the number of bar lines before it in that line, as Grid.parse numbers
+    // the bars it draws (grid.js), so the metronome can highlight the written bar being played.
+    let line = 0, barlines = 0;
+    const open = () => (cur ??= { slots: [], toks: [], beatMode: false, copy: false, start: pendingStart, end: false, ending: pendingEnding, key: `${line}:${barlines}` });
     const lastBar = () => sec.bars.at(-1) ?? sections.slice(0, sections.indexOf(sec)).reverse().map((x) => x.bars.at(-1)).find(Boolean);
     const close = () => {
       if (cur && (cur.slots.length || cur.copy)) {
@@ -100,16 +103,18 @@
       if (cur) { pendingStart = false; pendingEnding = 0; }
       cur = null;
     };
-    for (const tok of src.match(/\|:|:\||\[:|:\]|\|\||\||\[|\]|@N|@S\d+|@[12]|[^\s|[\]:]+/g) || []) {
+    for (const tok of src.match(/\|:|:\||\[:|:\]|\|\||\||\[|\]|@N|@S\d+|@L\d+|@[12]|[^\s|[\]:]+/g) || []) {
+      if (/^[|[\]:]+$/.test(tok)) barlines++;
       if (tok === '|:' || tok === '[:') { close(); pendingStart = true; }
       else if (tok === ':|' || tok === ':]') { if (cur) cur.end = true; else if (sec.bars.length) sec.bars.at(-1).end = true; close(); }
       else if (tok === '|' || tok === '||' || tok === '[' || tok === ']') close();
       else if (tok === '@N') { close(); if (sec.bars.length) sec.bars.at(-1).br = true; }
-      else if (tok[1] === 'S') { close(); pendingStart = false; pendingEnding = 0; sec = sections[+tok.slice(2)]; }
+      else if (tok[0] === '@' && tok[1] === 'L') { line = +tok.slice(2); barlines = 0; }
+      else if (tok[0] === '@' && tok[1] === 'S') { close(); pendingStart = false; pendingEnding = 0; sec = sections[+tok.slice(2)]; }
       else if (tok[0] === '@') { if (cur && (cur.slots.length || cur.copy)) close(); open().ending = +tok[1]; pendingEnding = +tok[1]; }
       else if (tok === '%') { const b = open(); b.copy = true; b.toks.push(tok); }
       else if (tok === '!') { const b = open(); if (b.fillFrom == null) { b.toks.push(tok); b.fillFrom = b.slots.length; b.beatMode = true; if (!b.slots.length) b.slots.push(null); } }   // the rest of the measure is silent
-      else if (tok === '.') { const b = open(); b.toks.push(tok); b.beatMode = true; b.slots.push(b.slots.at(-1) ?? null); }
+      else if (tok === '.' || tok === '/') { const b = open(); b.toks.push(tok); b.beatMode = true; b.slots.push(b.slots.at(-1) ?? null); }
       else if (tok === '-' || /^-\d+-$/.test(tok)) { const b = open(); b.toks.push(tok); b.slots.push(null); }
       else { const c = parseChord(tok); if (c) { const b = open(); b.toks.push(tok); b.slots.push(c); } }
     }
@@ -126,7 +131,7 @@
         if (b.start && jumped !== i) { rs = i; pass = 1; }
         jumped = -1;
         if (b.ending && b.ending !== pass) { i++; continue; }
-        res.push({ beatMode: b.beatMode, slots: b.slots, fillFrom: b.fillFrom, text: b.toks.join(' '), br: !!(b.br || b.end) });   // a line end, or the end of a repeat ":]"
+        res.push({ beatMode: b.beatMode, slots: b.slots, fillFrom: b.fillFrom, key: b.key, text: b.toks.join(' '), br: !!(b.br || b.end) });   // a line end, or the end of a repeat ":]"
         if (b.end && pass === 1) { pass = 2; jumped = rs; i = rs; continue; }
         i++;
       }

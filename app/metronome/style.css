@@ -582,7 +582,7 @@ input[type="range"] {
   justify-content: center;   /* toggle + play button centered as one group */
   align-items: center;
   gap: clamp(12px, 4vw, 24px);
-  width: min(100%, 560px);   /* room for the sound type labels with their icons */
+  width: min(100%, 760px);   /* room for the Structure button and the sound type labels with their icons */
 }
 .mode-toggle {
   display: flex;
@@ -606,7 +606,7 @@ input[type="range"] {
 .mode-ico { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.800; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 @media (max-width: 600px), (max-height: 480px) {
   .mode-toggle .txt { display: none; }
-  .mode-toggle button:not(.mute-btn) { padding: 0 12px; }
+  .mode-toggle button:not(.mute-btn) { padding: 0 10px; }
 }
 .mute-btn { display: grid; place-items: center; }
 .mute-btn svg { width: 18px; height: 18px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
@@ -618,6 +618,10 @@ input[type="range"] {
 .mode-toggle button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .dlg-title { margin: 0; font-weight: 600; font-size: 1.05rem; }
 .note-row { display: flex; gap: 10px; align-items: center; }
+.note-fields { display: flex; flex-direction: column; gap: 10px; }   /* the two beat rows of Sound settings, as one block */
+/* |A7| off: a note per beat; on (.struct-on): what each beat plays of the chord (bass / chord / click) */
+.note-fields .struct-row, .note-fields.struct-on .notes-row, .note-fields.struct-on legend small { display: none; }
+.note-fields.struct-on .struct-row { display: flex; }
 .seq-dialog select {
   height: 44px;
   padding: 0 10px;
@@ -677,27 +681,226 @@ input[type="range"] {
 .seq-dialog textarea.fill-text:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* Sound settings > Sequence: syntax help dialog, opened by the (i) in the tab title */
-.dlg-tabs .info { opacity: .7; margin-left: .2em; }
-.dlg-tabs button[aria-selected="true"] .info:hover { opacity: 1; }
+/* Structure button (left of the sounds, not one of them): |A7|, bar lines and a chord; its label only on large displays
+   (from 900 px: below, the sounds' labels take the room) */
+.icon-btn svg.struct-ico { width: 24px; }
+.struct-ico text { fill: currentColor; stroke: none; font: 700 11px system-ui, sans-serif; }
+.struct-lbl { display: none; }
+.struct-btn[aria-pressed="true"] { color: var(--ink-blue); border-color: var(--ink-blue); background: var(--press); }   /* the structure in use */
+@media (max-width: 400px) { .transport { gap: 8px; } .struct-btn { width: 40px; height: 40px; } }   /* narrow phones: the whole row fits */
+@media (max-width: 349px) {   /* the narrowest phones (320 px) */
+  .transport { gap: 6px; }
+  .transport .play { flex-shrink: 0; }
+  .transport .icon-btn { width: 36px; height: 36px; }
+  .mode-toggle button:not(.mute-btn), .mode-toggle .mute-btn { padding: 0 7px; }
+}
+@media (min-width: 900px) and (min-height: 481px) {
+  .struct-btn { width: auto; padding: 0 14px; grid-auto-flow: column; gap: 8px; font: 600 .85rem system-ui, sans-serif; white-space: nowrap; }
+  .struct-lbl { display: inline; }
+}
+/* Structure dialog: the text fills it; (i) after the title opens the syntax help */
+.struct-dialog textarea.fill-text { min-height: min(18rem, 50dvh); }
+@media (min-width: 601px) and (min-height: 481px) { .struct-dialog { width: min(630px, calc(100vw - 32px)); } }   /* large displays: 50% wider than the other dialogs */
+/* the Instrument button's picture, in the text (Structure dialog) */
+.inline-ico { display: inline-grid; place-items: center; width: 26px; height: 22px; margin-left: .4em; vertical-align: middle; border: 1px solid var(--field-border); border-radius: 6px; background: var(--field); color: var(--text); }
+.inline-ico .mode-ico { width: 15px; height: 15px; }
+.dlg-title .info-btn { padding: 0 .2em; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.dlg-title .info-btn:hover { color: var(--text); }
+.dlg-title .info-btn:focus-visible { outline: 2px solid var(--focus); border-radius: 4px; }
 .tune-help { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: .8rem; color: var(--muted); }
 .tune-help dt { margin: 0; } .tune-help dd { margin: 0; align-self: center; }
 .tune-help code { color: var(--text); font: 600 .8rem ui-monospace, monospace; white-space: nowrap; }
 .tune-help .wide { grid-column: 1 / -1; }
+.grid-help { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 7px 12px; }   /* the grid view's help: gestures left, effects right */
+.grid-help dt { color: var(--text); font-weight: 600; }
+.grid-help kbd { padding: 0 .4em; border: 1px solid var(--field-border); border-radius: 4px; background: var(--field); font: 600 .75rem system-ui, sans-serif; }
 
-/* Sound settings > Structure: Save / Load at the bottom left, next to Done */
+/* Structure dialog: Save / Load / Preview at the bottom left, next to Done */
 .file-btns { display: flex; gap: 8px; margin-right: auto; }
 .file-btns[hidden] { display: none; }
+/* Save / Load / Preview: icon only (the dialog is 420 px wide at most: no room for the labels; they are the title / aria-label) */
+.ico-btn { display: inline-flex; align-items: center; padding: 0 11px; }
+.ico-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* Structure being played: the bars of the current section above the beats, the current one highlighted */
+/* The grid's sheet (above the beats, full screen): paper in the light theme, its negative in the dark one: a deep sheet
+   under the app's own background, warm off-white ink. The colours keep their meaning: amber = the bar being played,
+   blue = repeats and the selection. The preview / print stays paper (.grid-page). */
+:root {
+  --sheet: #161719;
+  --sheet-ink: #ece8df;        /* chords, bar lines: warm off-white, not pure white */
+  --sheet-dim: #8d9096;        /* the bars not being played (above the beats) */
+  --sheet-faint: #4b4f55;      /* the empty sheet's pencil */
+  --sheet-blue: #7fb2ff;       /* ×2, 1/2 */
+  --sheet-shadow: #ffffff1c;   /* the section names' offset shadow, light on dark */
+  --sheet-on: #6a4a0c;         /* the bar being played: a deep amber, the ink stays readable on it */
+  --sheet-sel: #1d3556;        /* the looped selection */
+  --sheet-pick: #2b5fa8;       /* a selection being made */
+  --sheet-label: #ffffff26;    /* "Click the area to enlarge" */
+}
+:root[data-theme="light"] {
+  --sheet: #fff;
+  --sheet-ink: #111;
+  --sheet-dim: #6b6b6b;
+  --sheet-faint: #b5b9bf;
+  --sheet-blue: #1f3fd1;
+  --sheet-shadow: #0003;
+  --sheet-on: #ffe0a0;
+  --sheet-sel: #d3e2fc;
+  --sheet-pick: #a9c7f8;
+  --sheet-label: #00000099;
+}
+
+/* Structure being played: the section being played above the beats, drawn as a grid (grid.js) on a white sheet in both
+   themes (like the preview), the current bar highlighted */
 .tune-line {
-  margin: 0; width: min(100%, 1500px); box-sizing: border-box; padding: 0 clamp(10px, 3vw, 28px);
-  display: flex; justify-content: safe center;
-  position: relative; max-height: 6.6em; overflow: auto; scrollbar-width: none; font: 600 clamp(.95rem, 2.4vw, 1.3rem)/1.3 ui-monospace, monospace; color: var(--muted);
+  margin: 0; width: min(100% - 20px, 1100px); box-sizing: border-box; padding: .2em clamp(8px, 2vw, 18px) calc(.68rem + 14px);   /* the bottom: room for the enlarge label */
+  position: relative; max-height: calc(9.6em + .68rem + 14px); overflow: auto; scrollbar-width: none;   /* two rows with texts above their bars, and the label strip */
+  border-radius: 8px; background: var(--sheet); color: var(--sheet-dim);
+  font-size: clamp(.62rem, 1.7vw, .85rem);
 }
 .tune-line[hidden] { display: none; }
-/* the name in column 1 of the first row, the bars in the other columns (placed by showTune) */
-.tune-block { display: grid; grid-template-columns: auto repeat(var(--cols, 1), 1fr); width: max-content; gap: 4px 0; align-items: center; }
-.tune-name { grid-area: 1 / 1; margin-right: .8em; color: var(--text); white-space: nowrap; }
-.tune-bar { text-align: center; white-space: nowrap; padding: 0 .6em; border-left: 2px solid var(--field-border); }
-.tune-bar.eol { border-right: 2px solid var(--field-border); }
-.tune-bar.on { color: var(--text); background: var(--press); border-radius: 6px; }
+/* the structure on but empty: the white sheet at its full size, a pencil in the middle (a click opens the Structure dialog) */
+.tune-line.empty { height: calc(9.6em + .68rem + 14px); display: grid; place-items: center; cursor: pointer; }
+.tune-empty-ico { width: 2.6em; height: 2.6em; fill: none; stroke: var(--sheet-faint); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tune-line { cursor: zoom-in; }
+/* "Click the area to enlarge": small white text on black transparent, in the bottom padding of the grid, fading out while the metronome plays */
+.enlarge-hint {
+  position: absolute; z-index: 1; bottom: 3px; left: 50%; transform: translateX(-50%); pointer-events: none;
+  padding: .2em .7em; border-radius: 999px; background: var(--sheet-label); color: #fff;
+  white-space: nowrap; font: 500 .68rem/1 system-ui, sans-serif; transition: opacity .5s ease;
+}
+.tune-line.playing .enlarge-hint { opacity: 0; }
+.tune-line:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tune-line .mg { --mg-row: .9em; --mg-blue: var(--sheet-blue); --mg-shadow: var(--sheet-shadow); }
+.tune-line .mg-block.on { color: var(--sheet-ink); }
+.tune-line .mg-block.on .mg-bar { background: var(--sheet-on); border-radius: 4px; }   /* amber like the full-screen grid, where blue is the selection */
+
+/* ---------- Music grid (grid.js): a port of music_grid_markdown's musicgrid.css ---------- */
+.mg { --mg-line: 2px; --mg-thick: 4px; --mg-row: 1.5em; --mg-blue: var(--ink-blue); --mg-shadow: var(--shadow); font-family: Georgia, "Times New Roman", serif; line-height: 1.2; }
+.mg p, .mg h1, .mg h2 { margin: 0; }
+.mg-head { margin-bottom: .4em; text-align: center; }
+.mg-title { font-size: 1.9em; font-weight: 700; }
+.mg-subtitle { font-size: 1.1em; font-weight: 400; }
+.mg-author { text-align: right; padding-right: 1em; }
+.mg-section { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .45em; margin-top: 1em; }
+.mg-name {
+  min-width: 1em; padding: .05em .2em; text-align: center;
+  font: 700 1.2em system-ui, sans-serif; border: 2px solid currentColor; border-radius: 6px; box-shadow: 2px 2px var(--mg-shadow);
+}
+.mg-times { color: var(--mg-blue); font-family: system-ui, sans-serif; }
+.mg-arrow { font-size: 1.2em; }
+.mg-note { font-style: italic; }
+.mg-textline { margin-top: .6em !important; font-style: italic; }
+.mg-row { display: flex; align-items: flex-end; padding-top: var(--mg-row); }
+.mg-block { display: flex; flex-direction: column; flex: 1 1 0; }
+.mg-long { flex-grow: 2; }
+.mg-short { flex-grow: .5; }
+.mg-case { margin-bottom: 3px; padding: .2em 0 0 .5em; font-size: .7em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-ending { margin-right: 5px; border-top: 1px solid; border-left: 1px solid; }
+.mg-bar { position: relative; display: flex; align-items: center; height: 2.5em; }
+.mg-time { display: flex; flex-direction: column; padding: 0 .2em; font: 700 1em/1 system-ui, sans-serif; }
+.mg-staff { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.mg-staff i { border-top: 1px solid; }
+.mg-pause { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; }
+.mg-pause i { flex: 1 1 0; margin: 0 .3em; border-top: .3em solid; }
+.mg-pause b { font-size: 1.5em; }
+.mg-chords { display: flex; flex: 1 1 auto; justify-content: space-around; text-align: center; }
+.mg-chord { flex: 1 1 0; padding: 0 .15em; font-size: 1.5em; white-space: nowrap; }
+.mg-same { font-family: system-ui, sans-serif; }
+.mg-beat { opacity: .5; }
+.mg-break { align-self: center; height: 0; margin: 0 .4em; border-top: .12em solid; }   /* "!": the rest of the bar is silent */
+.mg-rep { margin-top: -.17em; font: 700 1.5em/1 system-ui, sans-serif; }
+.mg-line { align-self: stretch; border-left: var(--mg-line) solid; }
+.mg-double, .mg-start, .mg-end { width: 5px; border-right: var(--mg-line) solid; }
+.mg-start { border-left-width: var(--mg-thick); }
+.mg-end { border-right-width: var(--mg-thick); }
+.mg-vspace { height: 2em; } .mg-vspace-small { height: 1em; } .mg-vspace-big { height: 3em; }
+.mg-foot { margin-top: 1em !important; text-align: center; }
+/* one section (above the beats): its name and pass at the left of its rows */
+.mg-part { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .6em; }
+.mg-part .mg-section { grid-column: 1; margin: 0; padding-top: var(--mg-row); align-self: start; flex-wrap: nowrap; }
+.mg-part .mg-rows { grid-column: 2; }
+
+/* Full-screen grid (a click on the grid above the beats): the whole tune on a white page, a floating play button */
+.grid-view { position: fixed; inset: 0; z-index: 20; background: var(--sheet); color: var(--sheet-ink); }
+.grid-view[hidden] { display: none; }
+.grid-view-page {
+  position: relative; height: 100%; box-sizing: border-box; overflow: auto;
+  padding: max(12px, env(safe-area-inset-top)) clamp(12px, 4vw, 48px) calc(var(--size, 84px) + 40px);   /* room under the last row for the play button */
+}
+.grid-view-page .mg { max-width: 1000px; margin: 0 auto; font-size: clamp(12px, 2.3vw, 20px); --mg-blue: var(--sheet-blue); --mg-shadow: var(--sheet-shadow); }
+.grid-view .mg { user-select: none; -webkit-user-select: none; touch-action: manipulation; }   /* no double-tap zoom: it selects bars */
+.grid-view .mg-block[data-key] { cursor: pointer; }
+/* selected bars: blue (stronger while picking the range); the bar being played: amber, over the selection */
+.grid-view .mg-block.sel .mg-bar { background: var(--sheet-sel); }
+.grid-view .mg-block.pick .mg-bar { background: var(--sheet-pick); }
+.grid-view .mg-block.on .mg-bar { background: var(--sheet-on); border-radius: 4px; }
+/* the ✓ confirming a range: at the corner of its last bar, scrolling with the page */
+.grid-confirm {
+  position: absolute; z-index: 1; width: 34px; height: 34px; padding: 0; display: grid; place-items: center;
+  border: 2px solid #fff; border-radius: 50%; background: var(--play); color: #fff; cursor: pointer; box-shadow: 0 3px 10px #0004;
+}
+.grid-confirm[hidden] { display: none; }
+.grid-confirm.clear { background: var(--stop); }   /* × : stop looping the selection */
+.grid-confirm svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.mini-beats {   /* top right, floating over the grid: a tiny copy of the beats display (renderMiniBeats); a click collapses it */
+  position: absolute; z-index: 1; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));
+  display: block; margin: 0; padding: 6px 7px; border: 0; border-radius: 8px; background: #26292d; box-shadow: 0 3px 10px #0003; cursor: pointer;
+}
+.mini-beats:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.mini-rows { display: flex; flex-direction: column; gap: 4px; }
+.mini-row { display: flex; gap: 4px; }
+/* collapsed: one disk, flashing on every beat in the beat's colour */
+.mini-one { display: none; width: 16px; height: 16px; border-radius: 50%; background: var(--silent); }
+.mini-beats.collapsed { padding: 6px; border-radius: 50%; }
+.mini-beats.collapsed .mini-rows { display: none; }
+.mini-beats.collapsed .mini-one { display: block; }
+.mini-one.flash { animation: mini-flash .35s ease-out; }
+.mini-one.flash[data-state="silent"] { --flash: var(--silent-lit); }
+.mini-one.flash[data-state="normal"] { --flash: var(--normal-lit); }
+.mini-one.flash[data-state="accent"] { --flash: var(--accent-lit); }
+@keyframes mini-flash { from { background: var(--flash); box-shadow: 0 0 10px var(--flash); } to { background: var(--silent); box-shadow: none; } }
+.mini-row i { width: 10px; height: 10px; border-radius: 50%; background: var(--silent); }
+.mini-row i[data-state="normal"] { background: var(--normal); }
+.mini-row i[data-state="accent"] { background: var(--accent); }
+.mini-row i[data-erased] { opacity: .3; }
+.mini-row i.lit { outline: 1.5px solid #fff; outline-offset: 1px; }
+.mini-row i.lit[data-state="silent"] { background: var(--silent-lit); }
+.mini-row i.lit[data-state="normal"] { background: var(--normal-lit); }
+.mini-row i.lit[data-state="accent"] { background: var(--accent-lit); }
+.grid-view-bar {   /* bottom right: edit, back, full screen, play */
+  --bar-right: max(20px, env(safe-area-inset-right));
+  position: absolute; right: var(--bar-right); bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 12px;
+  transition: transform .3s ease;
+}
+/* in full screen, 2 s after the last interaction: the bar slides out right, a small tab on the right edge brings it back */
+.grid-view-bar.collapsed { transform: translateX(calc(100% + var(--bar-right) + 24px)); }
+.grid-bar-open {
+  position: absolute; right: 0; bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--size, 84px) / 2 - 28px);
+  width: 30px; height: 56px; padding: 0; display: grid; place-items: center;
+  border: 1px solid var(--field-border); border-right: 0; border-radius: 10px 0 0 10px;
+  background: var(--field); color: var(--text); box-shadow: 0 4px 12px #0003; cursor: pointer;
+  transform: translateX(100%); transition: transform .3s ease;
+}
+.grid-bar-open.shown { transform: none; }
+.grid-bar-open svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { .grid-view-bar, .grid-bar-open { transition: none; } }
+.grid-view-bar .icon-btn { box-shadow: 0 4px 12px #0003; }
+.grid-view-bar [hidden] { display: none; }   /* .icon-btn's display would show a hidden button (full screen / normal view) */
+
+/* Structure > Preview: the whole tune on a sheet of paper, printable */
+.grid-dialog { width: min(860px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); }
+.grid-dialog form { max-height: calc(100dvh - 18px); box-sizing: border-box; }
+.grid-page { flex: 1 1 auto; min-height: 0; overflow: auto; border-radius: 8px; background: #fff; color: #111; }
+.grid-page .mg { --mg-blue: #1f3fd1; --mg-shadow: #0004; padding: 1em 1.4em 1.4em; font-size: clamp(11px, 2.2vw, 15px); }
+@media print {
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body > :not(#gridDialog) { display: none !important; }
+  #gridDialog { display: block !important; position: static; width: auto; max-height: none; margin: 0; padding: 0; border: 0; box-shadow: none; background: #fff; }
+  #gridDialog::backdrop { display: none; }
+  #gridDialog form { max-height: none; padding: 0; }
+  #gridDialog .dlg-title, #gridDialog .seq-actions { display: none; }
+  .grid-page { overflow: visible; border-radius: 0; }
+  .grid-page .mg { font-size: 15px; padding: 0; }
+}

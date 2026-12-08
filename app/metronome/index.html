@@ -12,8 +12,8 @@
   <main class="app">
     <h1 class="title" data-i18n="metronome">Metronome</h1>
 
-    <!-- Sound settings > Structure: the bars of the section being played, the current one highlighted (showTune in app.js) -->
-    <p class="tune-line" id="tuneLine" hidden aria-hidden="true"></p>
+    <!-- Structure: the section being played, the current one highlighted (showTune in app.js) -->
+    <div class="tune-line" id="tuneLine" hidden role="button" tabindex="0" aria-label="Show the grid full screen" title="Show the grid full screen" data-i18n-attr="aria-label:gridFull title:gridFull"></div>
 
     <div class="stage" id="stage">
       <section class="panel" aria-label="Measure beats" data-i18n-attr="aria-label:measureBeats">
@@ -28,6 +28,7 @@
     </p>
 
     <div class="transport">
+      <button class="icon-btn struct-btn" id="structBtn" type="button" aria-pressed="false" aria-haspopup="dialog" aria-label="Structure" title="Structure: the chords of a tune" data-i18n-attr="aria-label:tabSoundSeq title:structTitle"><svg class="struct-ico" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 4v16M26 4v16"/><text x="14" y="16" text-anchor="middle">A7</text></svg><span class="struct-lbl" data-i18n="tabSoundSeq">Structure</span></button>
       <div class="mode-toggle" role="group" aria-label="Sound type" data-i18n-attr="aria-label:soundType">
         <button type="button" id="modeClick" aria-pressed="true" aria-label="Click" data-i18n-attr="aria-label:click"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21h11L14.500 3h-5z"/><path d="M12 16.500l4.500-8.500"/><path d="M8.500 13h7"/></svg><span class="txt" data-i18n="click">Click</span></button>
         <button type="button" id="modeInst" aria-pressed="false" aria-haspopup="dialog" aria-label="Instrument" title="Instrument (opens settings)" data-i18n-attr="title:instTitle aria-label:instrument"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c2 0 3.500 1.200 4.200 3.200.400 1.300-.900 2-.500 3 3.600 1.200 3.600 7.300-3.700 7.300S4.700 15.400 8.300 14.200c.400-1-.900-1.700-.500-3C8.500 9.200 10 8 12 8z"/><path d="M12 4v13M10.500 17.500h3M12 21.500V23"/><circle cx="12" cy="2.500" r="1.200"/></svg><span class="txt" data-i18n="instrument">Instrument</span></button>
@@ -95,6 +96,27 @@
     <p class="version" id="version" hidden></p>
   </main>
 
+  <!-- Full-screen grid (a click on #tuneLine): the whole tune, the bar being played highlighted; bottom right: (i) (its help),
+       edit (the Structure dialog), back to the metronome (also Esc), full screen (the real one, of this page; normal view while in it) and play -->
+  <div class="grid-view" id="gridView" hidden>
+    <div class="grid-view-page" id="gridViewPage"></div>
+    <button class="mini-beats" id="miniBeats" type="button" aria-expanded="true" aria-label="Show or hide the beats" title="Show or hide the beats" data-i18n-attr="aria-label:miniBeats title:miniBeats"><span class="mini-rows" id="miniRows"></span><i class="mini-one" id="miniOne"></i></button>
+    <button class="grid-confirm" id="gridConfirm" type="button" hidden aria-label="Confirm the selection" title="Confirm the selection" data-i18n-attr="aria-label:confirmSel title:confirmSel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></button>
+    <button class="grid-confirm clear" id="gridClear" type="button" hidden aria-label="Stop looping the selection" title="Stop looping the selection" data-i18n-attr="aria-label:clearSel title:clearSel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+    <button class="grid-bar-open" id="gridBarOpen" type="button" tabindex="-1" aria-label="Show the buttons" title="Show the buttons" data-i18n-attr="aria-label:showButtons title:showButtons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="grid-view-bar" id="gridBar">
+    <button class="icon-btn" id="gridInfo" type="button" aria-haspopup="dialog" aria-label="Grid view: keys and gestures" title="Grid view: keys and gestures" data-i18n-attr="aria-label:gridInfo title:gridInfo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none"/></svg></button>
+    <button class="icon-btn" id="gridEdit" type="button" aria-haspopup="dialog" aria-label="Edit the structure" title="Edit the structure" data-i18n-attr="aria-label:editStruct title:editStruct"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>
+    <button class="icon-btn" id="gridBack" type="button" aria-label="Back to the metronome" title="Back to the metronome" data-i18n-attr="aria-label:gridBack title:gridBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l4 18H5z"/><path d="M12 17 16 7"/><circle cx="14.7" cy="10" r="1.6" fill="currentColor" stroke="none"/></svg></button>
+    <button class="icon-btn" id="gridFullScreen" type="button" aria-label="Full screen" title="Full screen" data-i18n-attr="aria-label:fullScreen title:fullScreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    <button class="icon-btn" id="gridNormal" type="button" hidden aria-label="Normal view" title="Normal view" data-i18n-attr="aria-label:normalView title:normalView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M15 20v-5h5M9 20v-5H4"/></svg></button>
+    <button class="play" id="gridPlay" type="button" aria-pressed="false" aria-label="Play" data-i18n-attr="aria-label:play">
+      <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+      <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+    </button>
+    </div>
+  </div>
+
   <dialog class="seq-dialog" id="seqDialog" aria-labelledby="seqLabel">
     <form method="dialog" id="seqForm">
       <div class="dlg-tabs" role="tablist">
@@ -149,34 +171,29 @@
     <form method="dialog" id="settingsForm">
       <p id="settingsLabel" class="dlg-title" data-i18n="soundSettings">Sound settings</p>
 
-      <div class="dlg-tabs" role="tablist">
-        <button type="button" role="tab" id="constTab" aria-controls="constPanel" aria-selected="true" data-i18n="tabConstant">Notes</button>
-        <button type="button" role="tab" id="soundSeqTab" aria-controls="soundSeqPanel" aria-selected="false" tabindex="-1" aria-haspopup="dialog"><span data-i18n="tabSoundSeq">Structure</span> <span class="info" id="soundSeqInfo" title="Syntax" data-i18n-attr="title:tuneSyntax">ⓘ</span></button>
-      </div>
-      <div class="dlg-panels">
-        <div class="dlg-panel" id="constPanel" role="tabpanel" aria-labelledby="constTab">
-          <fieldset class="seg">
-            <legend data-i18n="normalBeat">Normal beat <small data-i18n="noteHint">note</small></legend>
-            <div class="note-row">
-              <select id="normalNote" aria-label="Normal beat note" data-i18n-attr="aria-label:normalBeatNote"></select>
-              <label class="oct-label" for="normalOct" data-i18n="octave">Octave</label>
-              <select id="normalOct" aria-label="Normal beat octave" data-i18n-attr="aria-label:normalBeatOctave"></select>
-            </div>
-          </fieldset>
-          <fieldset class="seg">
-            <legend data-i18n="accentBeat">Accent beat <small data-i18n="noteHint">note</small></legend>
-            <div class="note-row">
-              <select id="accentNote" aria-label="Accent beat note" data-i18n-attr="aria-label:accentBeatNote"></select>
-              <label class="oct-label" for="accentOct" data-i18n="octave">Octave</label>
-              <select id="accentOct" aria-label="Accent beat octave" data-i18n-attr="aria-label:accentBeatOctave"></select>
-            </div>
-          </fieldset>
-        </div>
-        <div class="dlg-panel off" id="soundSeqPanel" role="tabpanel" aria-labelledby="soundSeqTab">
-          <textarea id="soundSeqText" class="fill-text" aria-label="Structure" data-i18n-attr="aria-label:tabSoundSeq" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="- [A]x2
-[: Dm | A7 :]
-| G | % | Dm |"></textarea>
-        </div>
+      <div class="note-fields" id="noteFields">   <!-- |A7| on (.struct-on): what each beat plays of the structure's chords, instead of a note -->
+        <fieldset class="seg">
+          <legend data-i18n="normalBeat">Normal beat <small data-i18n="noteHint">note</small></legend>
+          <div class="note-row struct-row">
+            <select id="normalPlay" aria-label="Normal beat" data-i18n-attr="aria-label:normalBeat"><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option></select>
+          </div>
+          <div class="note-row notes-row">
+            <select id="normalNote" aria-label="Normal beat note" data-i18n-attr="aria-label:normalBeatNote"></select>
+            <label class="oct-label" for="normalOct" data-i18n="octave">Octave</label>
+            <select id="normalOct" aria-label="Normal beat octave" data-i18n-attr="aria-label:normalBeatOctave"></select>
+          </div>
+        </fieldset>
+        <fieldset class="seg">
+          <legend data-i18n="accentBeat">Accent beat <small data-i18n="noteHint">note</small></legend>
+          <div class="note-row struct-row">
+            <select id="accentPlay" aria-label="Accent beat" data-i18n-attr="aria-label:accentBeat"><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option></select>
+          </div>
+          <div class="note-row notes-row">
+            <select id="accentNote" aria-label="Accent beat note" data-i18n-attr="aria-label:accentBeatNote"></select>
+            <label class="oct-label" for="accentOct" data-i18n="octave">Octave</label>
+            <select id="accentOct" aria-label="Accent beat octave" data-i18n-attr="aria-label:accentBeatOctave"></select>
+          </div>
+        </fieldset>
       </div>
       <fieldset class="seg">
         <legend data-i18n="sound">Sound</legend>
@@ -196,12 +213,39 @@
         </div>
       </fieldset>
       <div class="seq-actions">
-        <span class="file-btns" id="fileBtns" hidden>
-          <button type="button" class="btn" id="tuneSave" data-i18n="save">Save</button>
-          <button type="button" class="btn" id="tuneLoad" data-i18n="loadFile">Load</button>
+        <button type="submit" class="btn primary" data-i18n="done">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Structure (the |A7| button): the tune, in music grid markdown. Shown above the beats whatever the sound; with
+       Instrument its chords replace the two notes of Sound settings. -->
+  <dialog class="seq-dialog struct-dialog" id="structDialog" aria-labelledby="structLabel">
+    <form method="dialog">
+      <p class="dlg-title"><span id="structLabel" data-i18n="tabSoundSeq">Structure</span> <button type="button" class="info-btn" id="soundSeqInfo" aria-haspopup="dialog" aria-label="Syntax" title="Syntax" data-i18n-attr="aria-label:tuneSyntax title:tuneSyntax">ⓘ</button></p>
+      <textarea id="soundSeqText" class="fill-text" aria-label="Structure" data-i18n-attr="aria-label:tabSoundSeq" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+      <p class="help-text" data-i18n="structHint">Write a structure for the metronome cycle.</p>
+      <p class="help-text" data-i18n="structInst">The chords will be played if you select instrument mode<span class="inline-ico" aria-hidden="true"><svg class="mode-ico" viewBox="0 0 24 24"><path d="M12 8c2 0 3.500 1.200 4.200 3.200.400 1.300-.900 2-.500 3 3.600 1.200 3.600 7.300-3.700 7.300S4.700 15.400 8.300 14.200c.400-1-.900-1.700-.500-3C8.500 9.200 10 8 12 8z"/><path d="M12 4v13M10.500 17.500h3M12 21.500V23"/><circle cx="12" cy="2.500" r="1.200"/></svg></span></p>
+      <div class="seq-actions">
+        <span class="file-btns">
+          <button type="button" class="btn ico-btn" id="tuneSave" aria-label="Save" title="Save" data-i18n-attr="aria-label:save title:save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+          <button type="button" class="btn ico-btn" id="tuneLoad" aria-label="Load" title="Load" data-i18n-attr="aria-label:loadFile title:loadFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+          <button type="button" class="btn ico-btn" id="tunePreview" aria-haspopup="dialog" aria-label="Preview" title="Preview" data-i18n-attr="aria-label:preview title:preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
           <input type="file" id="tuneFile" accept=".mmd,.txt,text/plain" hidden>
         </span>
         <button type="submit" class="btn primary" data-i18n="done">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Structure > Preview: the whole tune drawn as a grid (grid.js), printable -->
+  <dialog class="seq-dialog grid-dialog" id="gridDialog" aria-labelledby="gridLabel">
+    <form method="dialog">
+      <p id="gridLabel" class="dlg-title" data-i18n="preview">Preview</p>
+      <div class="grid-page" id="gridPage"></div>
+      <div class="seq-actions">
+        <button type="button" class="btn" id="gridPrint" data-i18n="print">Print</button>
+        <button type="submit" class="btn primary" data-i18n="close">Close</button>
       </div>
     </form>
   </dialog>
@@ -210,6 +254,12 @@
     <form method="dialog" id="saveTuneForm">
       <label id="saveTuneLabel" for="saveTuneName" data-i18n="fileName">File name</label>
       <input id="saveTuneName" type="text" autocomplete="off" spellcheck="false" maxlength="60" placeholder="tune">
+      <fieldset class="seg">
+        <div class="seg-opts stack">
+          <label data-i18n="saveAsText"><input type="radio" name="saveAs" value="text" checked>As text (.mmd)</label>
+          <label data-i18n="saveAsDoc"><input type="radio" name="saveAs" value="doc">As a formatted document (print or PDF)</label>
+        </div>
+      </fieldset>
       <div class="seq-actions">
         <button type="button" class="btn" id="saveTuneCancel" data-i18n="cancel">Cancel</button>
         <button type="submit" class="btn primary" data-i18n="save">Save</button>
@@ -257,17 +307,37 @@
           <dl class="tune-help">
             <dt><code>| Dm | G7 |</code></dt><dd data-i18n="tuneHelpBar">one chord per bar</dd>
             <dt><code>| Dm G7 |</code></dt><dd data-i18n="tuneHelpHalf">two chords: half a bar each</dd>
-            <dt><code>| D . . . G . . |</code></dt><dd data-i18n="tuneHelpBeat">one chord per beat, "." keeps the chord</dd>
+            <dt><code>| D / / / G / / |</code></dt><dd data-i18n="tuneHelpBeat">one chord per beat, "/" or "." keeps the chord</dd>
             <dt><code>| Dm - - - |</code></dt><dd data-i18n="tuneHelpMute">"-" is a muted beat</dd>
             <dt><code>[: A | B :]{2.} C</code></dt><dd data-i18n="tuneHelpRepeat">repeats and endings</dd>
             <dt><code>| D . ! |</code></dt><dd data-i18n="tuneHelpFill">"!" fills the rest of the bar with silence</dd>
             <dt><code>| % |</code></dt><dd data-i18n="tuneHelpPct">"%" repeats the last bar</dd>
             <dt><code>- [A]x2</code></dt><dd data-i18n="tuneHelpSection">section played x2 (label: A, B, …)</dd>
-            <dd class="wide" data-i18n="tuneHelpNote">Accents play the chord root, other beats the rest of the chord (instrument sound). Tempo, titles and {notes} are ignored.</dd>
+            <dd class="wide" data-i18n="tuneHelpNote">Accents play the chord root, other beats the rest of the chord (instrument sound).</dd>
           </dl>
       <p class="help-text"><a href="https://github.com/mpascucci/music_grid_markdown" target="_blank" rel="noopener noreferrer" data-i18n="tuneMore">More about the syntax</a></p>
       <div class="seq-actions">
         <button type="button" class="btn primary" id="tuneHelpClose" data-i18n="gotIt">Got it</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Grid view help: the (i) of the grid view's button bar -->
+  <dialog class="seq-dialog" id="gridHelpDialog" aria-labelledby="gridHelpLabel">
+    <form method="dialog">
+      <p id="gridHelpLabel" class="dlg-title" data-i18n="gvTitle">Grid view</p>
+      <p class="help-text" data-i18n="gvIntro">The whole structure; the bar being played is highlighted in amber.</p>
+      <dl class="tune-help grid-help">
+        <dt data-i18n="gvPick">Double click or long press on a bar</dt><dd data-i18n="gvPickDo">starts a selection</dd>
+        <dt data-i18n="gvEnd">Click on another bar</dt><dd data-i18n="gvEndDo">ends it; ✓ confirms: the selected bars play in a loop</dd>
+        <dt data-i18n="gvLoop">Click on the loop</dt><dd data-i18n="gvLoopDo">× removes it</dd>
+        <dt><kbd>Esc</kbd></dt><dd data-i18n="gvEscDo">cancels a selection, else leaves full screen or the grid view</dd>
+        <dt><kbd data-i18n="gvSpace">Space</kbd></dt><dd data-i18n="gvSpaceDo">play / stop</dd>
+        <dt data-i18n="gvBeats">Beats, top right</dt><dd data-i18n="gvBeatsDo">click: one flashing disk, or all the beats</dd>
+        <dd class="wide" data-i18n="gvButtons">Buttons: edit the structure, back to the metronome, full screen, play. In full screen they hide after 2 s: the tab on the right edge brings them back.</dd>
+      </dl>
+      <div class="seq-actions">
+        <button type="submit" class="btn primary" data-i18n="gotIt">Got it</button>
       </div>
     </form>
   </dialog>
@@ -295,6 +365,7 @@
   <script src="../i18n.js" defer></script>
   <script src="strings.js" defer></script>
   <script src="tune.js" defer></script>
+  <script src="grid.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>

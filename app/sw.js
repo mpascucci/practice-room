@@ -34,6 +34,7 @@ const FILES = [
   'metronome/style.css',
   'metronome/app.js',
   'metronome/tune.js',
+  'metronome/grid.js',
   'metronome/strings.js',
   'metronome/sounds/machine/low.flac',
   'metronome/sounds/machine/high.flac',

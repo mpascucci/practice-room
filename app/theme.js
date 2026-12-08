@@ -1,4 +1,4 @@
-// One Practice Room colour theme, shared by the home page and the three apps.
+// One Practice Room colour theme, shared by the home page and the apps; also: no long press menus (at the end).
 // Loaded synchronously in <head> (not `defer`), before the stylesheet, so the page never flashes the wrong theme.
 //
 // 'practice-room:theme' in localStorage: 'light' | 'dark', written only when the user clicks the footer button
@@ -49,4 +49,18 @@
 
   window.THEME = { get: resolve, set };
   apply();
+})();
+
+// No long press menus, on every page (this file is loaded by all of them): no text selection, no iOS callout (copy /
+// look up / link preview), and the context menu of a touch long press is cancelled (a mouse right-click keeps it).
+// Text fields keep their selection and menu. A page can give a long press its own meaning (the metronome's grid view).
+(() => {
+  const css = document.createElement('style');
+  css.textContent = 'html { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }'
+    + ' input, textarea, select, [contenteditable] { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }';
+  document.head.append(css);
+  const field = (el) => el instanceof Element && el.closest('input, textarea, select, [contenteditable]');
+  let touch = false;   // the last pointer was a finger or a pen
+  document.addEventListener('pointerdown', (e) => { touch = e.pointerType !== 'mouse'; }, { capture: true, passive: true });
+  document.addEventListener('contextmenu', (e) => { if (touch && !field(e.target)) e.preventDefault(); }, { capture: true });
 })();
