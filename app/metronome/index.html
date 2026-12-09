@@ -21,76 +21,88 @@
       </section>
     </div>
 
-    <p class="legend" aria-hidden="true">
-      <span data-i18n="silent"><i class="dot silent"></i>silent</span>
-      <span data-i18n="normal"><i class="dot normal"></i>normal</span>
-      <span data-i18n="accent"><i class="dot accent"></i>accent</span>
-    </p>
+    <button class="drawer-toggle" id="drawerToggle" type="button" aria-expanded="true" aria-controls="drawer" aria-label="Show or hide the controls" title="Show or hide the controls" data-i18n-attr="aria-label:controlsToggle title:controlsToggle">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      <span class="min-bars" id="minBars" aria-hidden="true"><span class="clock-timer" id="clockTimer"></span><i></i><i></i><i></i><i></i><i></i><b></b><i></i><i></i><i></i><i></i><i></i><span class="play-timer" id="playTimer">0:00</span></span>
+    </button>
 
-    <div class="transport">
-      <button class="icon-btn struct-btn" id="structBtn" type="button" aria-pressed="false" aria-haspopup="dialog" aria-label="Structure" title="Structure: the chords of a tune" data-i18n-attr="aria-label:tabSoundSeq title:structTitle"><svg class="struct-ico" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 4v16M26 4v16"/><text x="14" y="16" text-anchor="middle">A7</text></svg><span class="struct-lbl" data-i18n="tabSoundSeq">Structure</span></button>
-      <div class="mode-toggle" role="group" aria-label="Sound type" data-i18n-attr="aria-label:soundType">
-        <button type="button" id="modeClick" aria-pressed="true" aria-label="Click" data-i18n-attr="aria-label:click"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21h11L14.500 3h-5z"/><path d="M12 16.500l4.500-8.500"/><path d="M8.500 13h7"/></svg><span class="txt" data-i18n="click">Click</span></button>
-        <button type="button" id="modeInst" aria-pressed="false" aria-haspopup="dialog" aria-label="Instrument" title="Instrument (click again for its settings)" data-i18n-attr="title:instTitle aria-label:instrument"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c2 0 3.500 1.200 4.200 3.200.400 1.300-.900 2-.500 3 3.600 1.200 3.600 7.300-3.700 7.300S4.700 15.400 8.300 14.200c.400-1-.900-1.700-.500-3C8.500 9.200 10 8 12 8z"/><path d="M12 4v13M10.500 17.500h3M12 21.500V23"/><circle cx="12" cy="2.500" r="1.200"/></svg><span class="txt" data-i18n="instrument">Instrument</span></button>
-        <button type="button" id="modePerc" aria-pressed="false" aria-haspopup="dialog" aria-label="Percussion" title="Percussion (click again for its settings)" data-i18n-attr="title:percTitle aria-label:percussion"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.500" rx="7" ry="2.500"/><path d="M5 6.500v11a7 2.500 0 0 0 14 0v-11"/><path d="M5 9.500l3.500 9.500L12 9l3.500 10L19 9.500"/></svg><span class="txt" data-i18n="percussion">Percussion</span></button>
-        <button type="button" id="modeMute" class="mute-btn" aria-pressed="false" aria-label="Mute: light only" title="Mute: no sound, light only" data-i18n-attr="aria-label:muteLabel title:muteTitle">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+    <!-- while the drawer is collapsed, setDrawer (app.js) moves #play and #tempoRange here -->
+    <div class="mini-bar" id="miniBar" hidden><div class="mini-slider" id="miniSlider"><output class="mini-tempo" id="miniTempo" for="tempoRange"></output></div></div>
+
+    <div class="drawer" id="drawer">
+      <div class="drawer-inner">
+      <p class="legend" aria-hidden="true">
+        <span data-i18n="silent"><i class="dot silent"></i>silent</span>
+        <span data-i18n="normal"><i class="dot normal"></i>normal</span>
+        <span data-i18n="accent"><i class="dot accent"></i>accent</span>
+      </p>
+
+      <div class="transport">
+        <button class="icon-btn struct-btn" id="structBtn" type="button" aria-pressed="false" aria-haspopup="dialog" aria-label="Structure" title="Structure: the chords of a tune" data-i18n-attr="aria-label:tabSoundSeq title:structTitle"><svg class="struct-ico" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 4v16M26 4v16"/><text x="14" y="16" text-anchor="middle">A7</text></svg><span class="struct-lbl" data-i18n="tabSoundSeq">Structure</span></button>
+        <div class="mode-toggle" role="group" aria-label="Sound type" data-i18n-attr="aria-label:soundType">
+          <button type="button" id="modeClick" aria-pressed="true" aria-label="Click" data-i18n-attr="aria-label:click"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21h11L14.500 3h-5z"/><path d="M12 16.500l4.500-8.500"/><path d="M8.500 13h7"/></svg><span class="txt" data-i18n="click">Click</span></button>
+          <button type="button" id="modeInst" aria-pressed="false" aria-haspopup="dialog" aria-label="Instrument" title="Instrument (click again for its settings)" data-i18n-attr="title:instTitle aria-label:instrument"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c2 0 3.500 1.200 4.200 3.200.400 1.300-.900 2-.500 3 3.600 1.200 3.600 7.300-3.700 7.300S4.700 15.400 8.300 14.200c.400-1-.900-1.700-.500-3C8.500 9.200 10 8 12 8z"/><path d="M12 4v13M10.500 17.500h3M12 21.500V23"/><circle cx="12" cy="2.500" r="1.200"/></svg><span class="txt" data-i18n="instrument">Instrument</span></button>
+          <button type="button" id="modePerc" aria-pressed="false" aria-haspopup="dialog" aria-label="Percussion" title="Percussion (click again for its settings)" data-i18n-attr="title:percTitle aria-label:percussion"><svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.500" rx="7" ry="2.500"/><path d="M5 6.500v11a7 2.500 0 0 0 14 0v-11"/><path d="M5 9.500l3.500 9.500L12 9l3.500 10L19 9.500"/></svg><span class="txt" data-i18n="percussion">Percussion</span></button>
+          <button type="button" id="modeMute" class="mute-btn" aria-pressed="false" aria-label="Mute: light only" title="Mute: no sound, light only" data-i18n-attr="aria-label:muteLabel title:muteTitle">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+          </button>
+        </div>
+        <button class="icon-btn" id="presetsBtn" type="button" aria-haspopup="dialog" aria-label="Presets" title="Presets: save or load tempo, beats and sound" data-i18n-attr="aria-label:presets title:presetsTitle">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+        </button>
+        <button class="play" id="play" type="button" aria-pressed="false" aria-label="Play" data-i18n-attr="aria-label:play">
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
         </button>
       </div>
-      <button class="play" id="play" type="button" aria-pressed="false" aria-label="Play" data-i18n-attr="aria-label:play">
-      <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-      <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
-      </button>
-      <button class="icon-btn" id="presetsBtn" type="button" aria-haspopup="dialog" aria-label="Presets" title="Presets: save or load tempo, beats and sound" data-i18n-attr="aria-label:presets title:presetsTitle">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
-      </button>
-    </div>
 
-    <div class="controls">
-      <div class="field">
-        <label for="measureCount" data-i18n="measures">Measures</label>
-        <div class="stepper">
-          <button type="button" data-step="measureCount" data-dir="-1" aria-label="Fewer measures" data-i18n-attr="aria-label:fewerMeasures">−</button>
-          <input id="measureCount" type="number" inputmode="numeric" min="1" max="8" step="1" value="1">
-          <button type="button" data-step="measureCount" data-dir="1" aria-label="More measures" data-i18n-attr="aria-label:moreMeasures">+</button>
+      <div class="controls">
+        <div class="field">
+          <label for="measureCount" data-i18n="measures">Measures</label>
+          <div class="stepper">
+            <button type="button" data-step="measureCount" data-dir="-1" aria-label="Fewer measures" data-i18n-attr="aria-label:fewerMeasures">−</button>
+            <input id="measureCount" type="number" inputmode="numeric" min="1" max="8" step="1" value="1">
+            <button type="button" data-step="measureCount" data-dir="1" aria-label="More measures" data-i18n-attr="aria-label:moreMeasures">+</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="beatCount" data-i18n="beats">Beats</label>
+          <div class="tempo-row">
+            <button class="icon-btn" id="editSeq" type="button" aria-label="Enter a beat sequence" title="Enter a beat sequence" data-i18n-attr="aria-label:enterSeq title:enterSeq">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span class="lbl" data-i18n="customSeq">Custom sequence</span>
+            </button>
+            <div class="stepper">
+              <button type="button" data-step="beatCount" data-dir="-1" aria-label="Fewer beats" data-i18n-attr="aria-label:fewerBeats">−</button>
+              <input id="beatCount" type="number" inputmode="numeric" min="1" max="24" step="1" value="4">
+              <button type="button" data-step="beatCount" data-dir="1" aria-label="More beats" data-i18n-attr="aria-label:moreBeats">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field tempo">
+          <label for="tempo" data-i18n="tempo">Tempo <span class="unit">= <span class="tempo-val" id="tempoEff"></span> BPM</span></label>
+          <div class="tempo-row">
+            <div class="mult">
+              <!-- each note is followed by U+FE0E (invisible): text glyph in the text colour, not a black emoji -->
+              <select id="tempoMult" aria-label="Tempo multiplier" title="Tempo multiplier: clicks per beat (the tempo is multiplied by this value)" data-i18n-attr="aria-label:tempoMult title:tempoMultTitle">
+                <option value="1">♩︎ 1</option><option value="2">♪︎ 2</option><option value="3">♪︎. 3</option><option value="4">♬︎ 4</option>
+              </select>
+              <span aria-hidden="true">×</span>
+            </div>
+            <div class="stepper">
+              <button type="button" data-step="tempo" data-dir="-1" aria-label="Slower" data-i18n-attr="aria-label:slower">−</button>
+              <input id="tempo" type="number" inputmode="numeric" min="5" max="300" step="1" value="120">
+              <button type="button" data-step="tempo" data-dir="1" aria-label="Faster" data-i18n-attr="aria-label:faster">+</button>
+            </div>
+            <button class="tap" id="tap" type="button" aria-label="Tap tempo" data-i18n-attr="aria-label:tapTempo">
+              <span class="tap-label" data-i18n="tap">Tap</span>
+              <span class="tap-info" id="tapInfo" aria-live="polite"></span>
+            </button>
+          </div>
+          <input id="tempoRange" type="range" min="5" max="300" step="5" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
         </div>
       </div>
-
-      <div class="field">
-        <label for="beatCount" data-i18n="beats">Beats</label>
-        <div class="tempo-row">
-          <button class="icon-btn" id="editSeq" type="button" aria-label="Enter a beat sequence" title="Enter a beat sequence" data-i18n-attr="aria-label:enterSeq title:enterSeq">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span class="lbl" data-i18n="customSeq">Custom sequence</span>
-          </button>
-          <div class="stepper">
-            <button type="button" data-step="beatCount" data-dir="-1" aria-label="Fewer beats" data-i18n-attr="aria-label:fewerBeats">−</button>
-            <input id="beatCount" type="number" inputmode="numeric" min="1" max="24" step="1" value="4">
-            <button type="button" data-step="beatCount" data-dir="1" aria-label="More beats" data-i18n-attr="aria-label:moreBeats">+</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="field tempo">
-        <label for="tempo" data-i18n="tempo">Tempo <span class="unit">= <span class="tempo-val" id="tempoEff"></span> BPM</span></label>
-        <div class="tempo-row">
-          <div class="mult">
-            <!-- each note is followed by U+FE0E (invisible): text glyph in the text colour, not a black emoji -->
-            <select id="tempoMult" aria-label="Tempo multiplier" title="Tempo multiplier: clicks per beat (the tempo is multiplied by this value)" data-i18n-attr="aria-label:tempoMult title:tempoMultTitle">
-              <option value="1">♩︎ 1</option><option value="2">♪︎ 2</option><option value="3">♪︎. 3</option><option value="4">♬︎ 4</option>
-            </select>
-            <span aria-hidden="true">×</span>
-          </div>
-          <div class="stepper">
-            <button type="button" data-step="tempo" data-dir="-1" aria-label="Slower" data-i18n-attr="aria-label:slower">−</button>
-            <input id="tempo" type="number" inputmode="numeric" min="5" max="300" step="1" value="120">
-            <button type="button" data-step="tempo" data-dir="1" aria-label="Faster" data-i18n-attr="aria-label:faster">+</button>
-          </div>
-          <button class="tap" id="tap" type="button" aria-label="Tap tempo" data-i18n-attr="aria-label:tapTempo">
-            <span class="tap-label" data-i18n="tap">Tap</span>
-            <span class="tap-info" id="tapInfo" aria-live="polite"></span>
-          </button>
-        </div>
-        <input id="tempoRange" type="range" min="5" max="300" step="1" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
       </div>
     </div>
     <p class="version" id="version" hidden></p>

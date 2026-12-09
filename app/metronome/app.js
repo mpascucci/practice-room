@@ -58,6 +58,7 @@ const tapBtn = $('tap');
 const tapInfo = $('tapInfo');
 const multSelect = $('tempoMult');
 const tempoEff = $('tempoEff');
+const miniTempo = $('miniTempo');
 const denomInput = $('denom');
 
 const defaultMeasure = (n) => Array.from({ length: n }, (_, i) => (i === 0 ? 'accent' : 'normal'));
@@ -66,6 +67,8 @@ const effBpm = () => state.bpm * state.mult;
 // Effective tempo in the label; highlighted (blue) only when the multiplier is not 1.
 function showEff() {
   tempoEff.textContent = effBpm();
+  miniTempo.textContent = effBpm() + ' BPM';
+  miniTempo.classList.toggle('multiplied', state.mult !== 1);
   tempoEff.classList.toggle('multiplied', state.mult !== 1);
   multSelect.classList.toggle('multiplied', state.mult !== 1);
 }
@@ -748,8 +751,52 @@ function countIn(keep) {
   if (EMBEDDED) parent.postMessage({ type: 'countin', app: 'metronome', at }, '*');
 }
 
+// Handle bar while playing: the session's elapsed time at the right of the bars, the time of day at the left.
+const playTimer = $('playTimer');
+let timerId = 0;
+const minBars = $('minBars');
+const minBarEls = [...minBars.querySelectorAll('i')];
+const clockTimer = $('clockTimer');   // current time of day, at the left of the bars
+const CLOCK_KEY = 'metronome:clock24:v1';   // '1' = 24 h, '0' = 12 h; unset: the device's habit
+let clock24 = (() => {
+  try { const v = localStorage.getItem(CLOCK_KEY); if (v === '1' || v === '0') return v === '1'; } catch {}
+  return !new Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().hour12;
+})();
+const showClock = () => { clockTimer.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: !clock24 }); };
+clockTimer.title = '12 h / 24 h';
+clockTimer.addEventListener('click', (e) => {
+  e.stopPropagation();   // it sits in the handle bar: don't collapse the controls
+  clock24 = !clock24;
+  try { localStorage.setItem(CLOCK_KEY, clock24 ? '1' : '0'); } catch {}
+  showClock();
+});
+function startTimer() {
+  const t0 = performance.now();
+  let shown = -1;
+  const tick = () => {
+    const s = Math.floor((performance.now() - t0) / 1000);
+    if (s === shown) return;
+    shown = s;
+    playTimer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;   // elapsed this session
+    showClock();
+    const m = Math.floor(s / 60) % minBarEls.length;   // all ten full: start over
+    minBarEls.forEach((el, i) => { el.classList.toggle('on', i < m); el.classList.toggle('blink', i === m); });
+  };
+  clearInterval(timerId);
+  tick();
+  timerId = setInterval(tick, 250);
+}
+function stopTimer() {
+  clearInterval(timerId);
+  playTimer.textContent = '0:00';   // idle: empty meter, timer at zero (the clock keeps running)
+  minBarEls.forEach((el) => el.classList.remove('on', 'blink'));
+}
+showClock();
+setInterval(showClock, 1000);
+
 function start() {
   ensureAudio();
+  startTimer();
   state.playing = true;
   tuneLine.classList.add('playing');   // the enlarge label fades out
   nextMeasure = 0;
@@ -785,6 +832,7 @@ function start() {
 
 function stop() {
   state.playing = false;
+  stopTimer();
   tuneLine.classList.remove('playing');
   loopEnd = 0;
   // Stopped by the user during a count-in: the shell stops the player too and goes back to its tab.
@@ -1710,6 +1758,29 @@ document.addEventListener('click', async (e) => {
   versionEl.textContent = `One Practice Room ${v} (click to hide)`;
   versionEl.hidden = false;
 });
+
+// ---------- Collapsible controls ----------
+const drawer = $('drawer');
+const drawerToggle = $('drawerToggle');
+const miniBar = $('miniBar');
+const DRAWER_KEY = 'metronome:drawer:v1';
+function setDrawer(open) {
+  drawer.classList.toggle('collapsed', !open);
+  drawer.inert = !open;
+  // collapsed: Play and the tempo slider move to the mini bar (same nodes, so their listeners go along)
+  if (open) {
+    $('presetsBtn').after($('play'));
+    document.querySelector('.field.tempo').append(tempoRange);
+  } else {
+    $('miniSlider').append(tempoRange);
+    miniBar.append($('play'));
+  }
+  miniBar.hidden = open;
+  drawerToggle.setAttribute('aria-expanded', String(open));
+  try { localStorage.setItem(DRAWER_KEY, open ? '1' : '0'); } catch {}
+}
+drawerToggle.addEventListener('click', () => setDrawer(drawer.classList.contains('collapsed')));
+try { if (localStorage.getItem(DRAWER_KEY) === '0') setDrawer(false); } catch {}
 
 // ---------- Init ----------
 renderBeats();

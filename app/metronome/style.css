@@ -259,7 +259,7 @@ body {
   color: var(--muted);
 }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
-.stage[data-single] + .legend span:first-child { display: none; }   /* one beat: no silent state */
+.stage[data-single] ~ .drawer .legend span:first-child { display: none; }   /* one beat: no silent state */
 .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .dot.silent { background: var(--silent); box-shadow: inset 0 0 0 1px #fff3; }
 .dot.normal { background: var(--normal); }
@@ -298,13 +298,62 @@ body {
 .play[aria-pressed="true"] .icon-play { display: none; }
 .play[aria-pressed="true"] .icon-stop { display: block; }
 
+/* ---------- Collapsible controls (slide down) ---------- */
+.drawer-toggle {
+  display: grid; place-items: center;
+  width: 100vw; max-width: 100vw; height: 24px; padding: 0;   /* a bar edge to edge (centred, so it spills evenly out of the padding) */
+  margin: calc(-1 * clamp(12px, 3.5dvh, 32px) / 2) 0;   /* sits in the gap, takes no room */
+  background: rgb(255 255 255 / .1); border: 0; border-bottom: 3px solid var(--field-border); border-radius: 0;
+  color: var(--muted); cursor: pointer;
+}
+.drawer-toggle { position: relative; }
+.clock-timer { cursor: pointer; white-space: nowrap; position: absolute; right: 100%; margin-right: 10px; font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--muted); }
+.play-timer { white-space: nowrap; position: absolute; left: 100%; margin-left: 10px; font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
+/* ten minutes, two groups of five: one bar lights per elapsed minute, the running minute's bar blinks at 1 Hz */
+.min-bars { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 3px; }
+.min-bars[hidden] { display: none; }
+.min-bars i { width: 5px; height: 12px; border-radius: 1px; background: #777; }
+.min-bars b { width: 24px; }   /* the split between the two groups: the arrow sits in it */
+.min-bars i.on { background: var(--normal-lit); }
+.min-bars i.blink { animation: min-blink 1s steps(1, end) infinite; }
+@keyframes min-blink { 0% { background: var(--accent-lit); } 50% { background: #777; } }
+@media (prefers-reduced-motion: reduce) { .min-bars i.blink { animation: none; background: var(--accent-lit); } }
+.drawer-toggle:hover { background: rgb(255 255 255 / .2); }
+.drawer-toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.drawer-toggle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s ease; }
+.drawer-toggle[aria-expanded="false"] svg { transform: rotate(180deg); }
+.mini-bar { display: flex; align-items: center; gap: clamp(12px, 4vw, 24px); width: min(100%, 560px); }
+.mini-bar[hidden] { display: none; }
+.mini-slider { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mini-tempo { font-size: .72rem; line-height: 1; font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; }
+.mini-tempo.multiplied { color: var(--ink-amber); }
+.mini-bar input[type="range"] { width: 100%; }
+.drawer {
+  display: grid;
+  grid-template-rows: 1fr;
+  width: 100%;
+  transition: grid-template-rows .3s ease, opacity .3s ease, visibility .3s;
+}
+.drawer-inner {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, 1.5dvh, 12px);
+  padding: 2px 0;   /* room for focus outlines inside the clip */
+}
+.drawer.collapsed { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+.drawer.collapsed .drawer-inner { padding: 0; }
+@media (prefers-reduced-motion: reduce) { .drawer, .drawer-toggle svg { transition: none; } }
+
 /* ---------- Controls ---------- */
 .controls {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: clamp(12px, 3vw, 40px);
-  row-gap: clamp(10px, 2dvh, 20px);
+  row-gap: clamp(4px, 1dvh, 8px);
   width: min(100%, 720px);
 }
 
@@ -312,9 +361,10 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 3px;
 }
-.field.tempo { flex: 1 1 240px; }
+.field.tempo { flex: 1 1 240px; padding-top: 6px; }
+.field.tempo input[type="range"] { margin: 6px 0 -6px; }   /* a little more room above the slider, less below */
 
 label {
   font-size: .85rem;
