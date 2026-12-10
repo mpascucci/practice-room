@@ -783,7 +783,7 @@ function startTimer() {
     playTimer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;   // elapsed this session
     showClock();
     const m = Math.floor(s / 60) % minBarEls.length;   // all ten full: start over
-    minBarEls.forEach((el, i) => { el.classList.toggle('on', i < m); el.classList.toggle('blink', i === m); });
+    minBarEls.forEach((el, i) => { el.classList.toggle('on', i < m); el.classList.toggle('now', i === m); });
   };
   clearInterval(timerId);
   tick();
@@ -792,7 +792,7 @@ function startTimer() {
 function stopTimer() {
   clearInterval(timerId);
   playTimer.textContent = '0:00';   // idle: empty meter, timer at zero (the clock keeps running)
-  minBarEls.forEach((el) => el.classList.remove('on', 'blink'));
+  minBarEls.forEach((el) => el.classList.remove('on', 'now'));
 }
 showClock();
 setInterval(showClock, 1000);

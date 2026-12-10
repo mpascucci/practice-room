@@ -309,15 +309,14 @@ body {
 .drawer-toggle { position: relative; }
 .clock-timer { cursor: pointer; white-space: nowrap; position: absolute; right: 100%; margin-right: 10px; font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--muted); }
 .play-timer { white-space: nowrap; position: absolute; left: 100%; margin-left: 10px; font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
-/* ten minutes, two groups of five: one bar lights per elapsed minute, the running minute's bar blinks at 1 Hz */
+/* ten minutes, two groups of five: one bar lights per elapsed minute, the running minute's bar fades from the accent colour down to 20% of it over the unlit grey and back, 1 s each way */
 .min-bars { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 3px; }
 .min-bars[hidden] { display: none; }
 .min-bars i { width: 5px; height: 12px; border-radius: 1px; background: #777; }
 .min-bars b { width: 24px; }   /* the split between the two groups: the arrow sits in it */
 .min-bars i.on { background: var(--normal-lit); }
-.min-bars i.blink { animation: min-blink 1s steps(1, end) infinite; }
-@keyframes min-blink { 0% { background: var(--accent-lit); } 50% { background: #777; } }
-@media (prefers-reduced-motion: reduce) { .min-bars i.blink { animation: none; background: var(--accent-lit); } }
+.min-bars i.now { background: var(--accent-lit); animation: min-fade 2s linear infinite; }
+@keyframes min-fade { 0%, 100% { background: var(--accent-lit); } 50% { background: color-mix(in srgb, var(--accent-lit) 20%, #777); } }
 .drawer-toggle:hover { background: rgb(255 255 255 / .2); }
 .drawer-toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .drawer-toggle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s ease; }
