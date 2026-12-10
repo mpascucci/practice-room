@@ -11,47 +11,47 @@ It is completely free and its source code is available (non-commercial license, 
 </p>
 
 <p align="center">
-  <picture>
+  <a href="screenshots/metronome.png"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/metronome.png">
     <img src="screenshots/metronome.png" alt="Metronome" width="150">
-  </picture>
+  </picture></a>
   &nbsp;&nbsp;
-  <picture>
+  <a href="screenshots/drone.png"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/drone.png">
     <img src="screenshots/drone.png" alt="Drone" width="150">
-  </picture>
+  </picture></a>
   &nbsp;&nbsp;
-  <picture>
+  <a href="screenshots/tuner.png"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/tuner.png">
     <img src="screenshots/tuner.png" alt="Tuner" width="150">
-  </picture>
+  </picture></a>
   &nbsp;&nbsp;
-  <picture>
+  <a href="screenshots/player.png"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/player.png">
     <img src="screenshots/player.png" alt="Player" width="150">
-  </picture>
+  </picture></a>
 </p>
 
 <p align="center">
-  <picture>
+  <a href="screenshots/rhythm.png"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/rhythm.png">
     <img src="screenshots/rhythm.png" alt="Rhythm practice: random accent" width="150">
-  </picture>
+  </picture></a>
   &nbsp;&nbsp;
-  <picture>
+  <a href="screenshots/ear-grades.png"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/ear-grades.png">
     <img src="screenshots/ear-grades.png" alt="Ear training: tonal grades" width="150">
-  </picture>
+  </picture></a>
   &nbsp;&nbsp;
-  <picture>
+  <a href="screenshots/ear-chords.png"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/ear-chords.png">
     <img src="screenshots/ear-chords.png" alt="Ear training: chords" width="150">
-  </picture>
+  </picture></a>
   &nbsp;&nbsp;
-  <picture>
+  <a href="screenshots/seyir.png"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/seyir.png">
     <img src="screenshots/seyir.png" alt="Patterns: seyir of maqam Rast" width="150">
-  </picture>
+  </picture></a>
 </p>
 
 
