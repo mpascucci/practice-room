@@ -11,44 +11,44 @@ It is completely free and its source code is available (non-commercial license, 
 </p>
 
 <p align="center">
-  <a href="screenshots/metronome.png"><picture>
+  <a href="screenshots/zoom/metronome.svg"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/metronome.png">
     <img src="screenshots/metronome.png" alt="Metronome" width="150">
   </picture></a>
   &nbsp;&nbsp;
-  <a href="screenshots/drone.png"><picture>
+  <a href="screenshots/zoom/drone.svg"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/drone.png">
     <img src="screenshots/drone.png" alt="Drone" width="150">
   </picture></a>
   &nbsp;&nbsp;
-  <a href="screenshots/tuner.png"><picture>
+  <a href="screenshots/zoom/tuner.svg"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/tuner.png">
     <img src="screenshots/tuner.png" alt="Tuner" width="150">
   </picture></a>
   &nbsp;&nbsp;
-  <a href="screenshots/player.png"><picture>
+  <a href="screenshots/zoom/player.svg"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/player.png">
     <img src="screenshots/player.png" alt="Player" width="150">
   </picture></a>
 </p>
 
 <p align="center">
-  <a href="screenshots/rhythm.png"><picture>
+  <a href="screenshots/zoom/rhythm.svg"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/rhythm.png">
     <img src="screenshots/rhythm.png" alt="Rhythm practice: random accent" width="150">
   </picture></a>
   &nbsp;&nbsp;
-  <a href="screenshots/ear-grades.png"><picture>
+  <a href="screenshots/zoom/ear-grades.svg"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/ear-grades.png">
     <img src="screenshots/ear-grades.png" alt="Ear training: tonal grades" width="150">
   </picture></a>
   &nbsp;&nbsp;
-  <a href="screenshots/ear-chords.png"><picture>
+  <a href="screenshots/zoom/ear-chords.svg"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/ear-chords.png">
     <img src="screenshots/ear-chords.png" alt="Ear training: chords" width="150">
   </picture></a>
   &nbsp;&nbsp;
-  <a href="screenshots/seyir.png"><picture>
+  <a href="screenshots/zoom/seyir.svg"><picture>
     <source media="(prefers-color-scheme: light)" srcset="screenshots/light/seyir.png">
     <img src="screenshots/seyir.png" alt="Patterns: seyir of maqam Rast" width="150">
   </picture></a>
