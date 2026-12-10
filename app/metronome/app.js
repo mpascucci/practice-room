@@ -1415,6 +1415,29 @@ for (const dd of tuneHelpDialog.querySelectorAll('dd[data-ex]')) {
   cell.append(Grid.render(Grid.parse(dd.dataset.ex)));
   dd.before(cell);
 }
+// A tap on an example (its syntax or its drawing) copies the syntax.
+for (const code of tuneHelpDialog.querySelectorAll('.tune-help code')) { code.tabIndex = 0; code.setAttribute('role', 'button'); }
+async function copySyntax(e) {
+  const cell = e.target.closest('.tune-help dt, .tune-help .ex');
+  const code = (cell?.matches('.ex') ? cell.previousElementSibling : cell)?.querySelector('code');
+  if (!code) return;
+  let ok = false;
+  try { await navigator.clipboard.writeText(code.textContent); ok = true; } catch {
+    const area = tuneHelpDialog.appendChild(Object.assign(document.createElement('textarea'), { value: code.textContent }));
+    area.select();
+    try { ok = document.execCommand('copy'); } catch {}
+    area.remove();
+  }
+  if (!ok) return;
+  const toast = $('syntaxToast');
+  toast.classList.add('shown');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => toast.classList.remove('shown'), 2000);
+}
+tuneHelpDialog.addEventListener('click', copySyntax);
+tuneHelpDialog.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('code')) { e.preventDefault(); e.stopPropagation(); copySyntax(e); }
+});
 $('soundSeqInfo').addEventListener('click', () => tuneHelpDialog.showModal());
 const soundSeqText = $('soundSeqText');
 soundSeqText.value = state.tune;   // restored from the last session

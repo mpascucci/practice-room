@@ -777,6 +777,7 @@ input[type="range"] {
 .tune-help dt { margin: 0; } .tune-help dd { margin: 0; align-self: center; }
 .tune-help code { color: var(--text); font: 400 .8rem ui-monospace, monospace; white-space: nowrap; }
 .tune-help .wide { grid-column: 1 / -1; }
+#tuneHelpDialog code, #tuneHelpDialog .ex:not(:empty) { cursor: pointer; }   /* a tap copies the syntax */
 #tuneHelpLabel:focus { outline: none; }   /* focused only so that the dialog opens at the top */
 .tune-help .head { margin-top: 8px; color: var(--ink-blue); font-weight: 700; }
 :root[data-theme="light"] .tune-help .head { color: #000; }
