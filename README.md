@@ -11,13 +11,47 @@ It is completely free and its source code is available (non-commercial license, 
 </p>
 
 <p align="center">
-  <a href="screenshots/metronome.png"><img src="screenshots/metronome.png" alt="Metronome" width="150"></a>
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="screenshots/light/metronome.png">
+    <img src="screenshots/metronome.png" alt="Metronome" width="150">
+  </picture>
   &nbsp;&nbsp;
-  <a href="screenshots/drone.png"><img src="screenshots/drone.png" alt="Drone" width="150"></a>
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="screenshots/light/drone.png">
+    <img src="screenshots/drone.png" alt="Drone" width="150">
+  </picture>
   &nbsp;&nbsp;
-  <a href="screenshots/tuner.png"><img src="screenshots/tuner.png" alt="Tuner" width="150"></a>
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="screenshots/light/tuner.png">
+    <img src="screenshots/tuner.png" alt="Tuner" width="150">
+  </picture>
   &nbsp;&nbsp;
-  <a href="screenshots/player.png"><img src="screenshots/player.png" alt="Player" width="150"></a>
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="screenshots/light/player.png">
+    <img src="screenshots/player.png" alt="Player" width="150">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="screenshots/light/rhythm.png">
+    <img src="screenshots/rhythm.png" alt="Rhythm practice: random accent" width="150">
+  </picture>
+  &nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="screenshots/light/ear-grades.png">
+    <img src="screenshots/ear-grades.png" alt="Ear training: tonal grades" width="150">
+  </picture>
+  &nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="screenshots/light/ear-chords.png">
+    <img src="screenshots/ear-chords.png" alt="Ear training: chords" width="150">
+  </picture>
+  &nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="screenshots/light/seyir.png">
+    <img src="screenshots/seyir.png" alt="Patterns: seyir of maqam Rast" width="150">
+  </picture>
 </p>
 
 
@@ -27,6 +61,7 @@ It is completely free and its source code is available (non-commercial license, 
   - Tap tempo
   - Enter a custom beat sequence (e.g. `2 2 3`)
   - Click/Instrument/Percussion sounds
+  - Play a chord structure
 - **Drone**: a sustained pedal note with
   - Selectable note and octave
   - Instrument presets, and your own saved presets
