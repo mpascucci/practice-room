@@ -244,7 +244,7 @@
           <button type="button" class="btn ico-btn" id="tuneLoad" aria-label="Load" title="Load" data-i18n-attr="aria-label:loadFile title:loadFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
           <button type="button" class="btn ico-btn" id="tunePreview" aria-haspopup="dialog" aria-label="Preview" title="Preview" data-i18n-attr="aria-label:preview title:preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
           <button type="button" class="btn ico-btn" id="tuneCopy" aria-label="Copy the text" title="Copy the text" data-i18n-attr="aria-label:copyText title:copyText"><svg class="ico-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><svg class="ico-done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></button>
-          <input type="file" id="tuneFile" accept=".md,.mmd,.txt,text/plain,text/markdown" hidden>
+          <input type="file" id="tuneFile" accept=".html,.htm,.md,.txt,text/html,text/plain,text/markdown" hidden>
         </span>
         <button type="submit" class="btn primary" data-i18n="done">Done</button>
       </div>
@@ -270,7 +270,7 @@
       <input id="saveTuneName" type="text" autocomplete="off" spellcheck="false" maxlength="60" placeholder="tune">
       <fieldset class="seg">
         <div class="seg-opts stack">
-          <label data-i18n="saveAsText"><input type="radio" name="saveAs" value="text" checked>As text (.md)</label>
+          <label data-i18n="saveAsText"><input type="radio" name="saveAs" value="text" checked>As a file (.html)</label>
           <label data-i18n="saveAsDoc"><input type="radio" name="saveAs" value="doc">As a formatted document (print or PDF)</label>
         </div>
       </fieldset>
@@ -305,13 +305,32 @@
     <form method="dialog" id="presetsForm">
       <p id="presetsLabel" class="dlg-title" data-i18n="presets">Presets <small data-i18n="presetsHint">tempo, beats and sound</small></p>
       <div class="preset-save">
-        <input id="presetName" type="text" maxlength="20" autocomplete="off" aria-label="Preset label" data-i18n-attr="aria-label:presetLabel">
-        <button type="button" class="btn primary" id="presetSave" data-i18n="save">Save</button>
+        <input id="presetName" type="search" maxlength="20" autocomplete="off" placeholder="Search" aria-label="Search presets" data-i18n-attr="placeholder:searchPresets aria-label:searchPresets">
+      </div>
+      <div class="preset-menu" id="presetMenu" role="menu" hidden>
+        <button type="button" role="menuitem" data-act="download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500L12 15l4.500-4.500M5 19h14"/></svg><span data-i18n="presetDownload">Download</span></button>
+        <button type="button" role="menuitem" data-act="share" id="presetMenuShare"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.500"/><circle cx="6" cy="12" r="2.500"/><circle cx="18" cy="19" r="2.500"/><path d="M8.200 10.800l7.600-4.400M8.200 13.200l7.600 4.400"/></svg><span data-i18n="presetShare">Share</span></button>
+        <button type="button" role="menuitem" data-act="delete"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg><span data-i18n="presetDelete">Delete</span></button>
       </div>
       <ul class="preset-list" id="presetList" aria-label="Saved presets" data-i18n-attr="aria-label:savedPresets"></ul>
-      <p class="preset-empty" id="presetEmpty" data-i18n="presetEmpty">No presets yet. Set up the metronome, edit the label if you like and press Save.</p>
+      <p class="preset-empty" id="presetEmpty" data-i18n="presetEmpty">No presets yet. Set up the metronome and press Save current.</p>
       <div class="seq-actions">
+        <button type="button" class="btn" id="presetLoad" data-i18n="loadFile">Load</button>
+        <input type="file" id="presetFile" accept=".html,.htm,text/html" hidden>
+        <button type="button" class="btn primary" id="presetSave" data-i18n="saveCurrent">Save current</button>
         <button type="submit" class="btn" data-i18n="close">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- "Save current": the title of the new preset -->
+  <dialog class="seq-dialog" id="presetTitleDialog" aria-labelledby="presetTitleLabel">
+    <form id="presetTitleForm">
+      <p id="presetTitleLabel" class="dlg-title" data-i18n="presetLabel">Preset label</p>
+      <input id="presetTitle" type="text" maxlength="20" autocomplete="off" aria-labelledby="presetTitleLabel">
+      <div class="seq-actions">
+        <button type="button" class="btn" id="presetTitleCancel" data-i18n="cancel">Cancel</button>
+        <button type="submit" class="btn primary" data-i18n="save">Save</button>
       </div>
     </form>
   </dialog>

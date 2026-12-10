@@ -1305,7 +1305,8 @@ structBtn.addEventListener('click', () => {
 syncStructBtn();
 $('gridEdit').addEventListener('click', openStructDialog);   // the same, from the full-screen grid (redrawn as the text changes)
 structDialog.addEventListener('click', (e) => { if (e.target === structDialog) structDialog.close(); });
-// Save / Load (Structure dialog, bottom left): the tune as a .md text file (any text editor opens it; .mmd and .txt load too).
+// Save / Load (Structure dialog, bottom left): the same .html file as a preset (the structure drawn, the other info, the data in a
+// hidden tag; Load requires the app's generator tag); an old .md / .txt text file still loads.
 const saveTuneDialog = $('saveTuneDialog');
 const saveTuneName = $('saveTuneName');
 $('tuneSave').addEventListener('click', () => {
@@ -1318,7 +1319,7 @@ $('saveTuneCancel').addEventListener('click', () => saveTuneDialog.close());
 saveTuneDialog.addEventListener('click', (e) => { if (e.target === saveTuneDialog) saveTuneDialog.close(); });
 // As text: a .md download. As a formatted document: the preview's print path (printGrid), the name as the page title
 // (browsers use it as the PDF file name).
-const tuneBase = () => saveTuneName.value.trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/\.(md|mmd|txt)$/i, '') || 'tune';
+const tuneBase = () => saveTuneName.value.trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/\.(md|txt|html?)$/i, '') || 'tune';
 // Share (left of Save): the text through the device's share sheet, as a .md file where the browser shares that type,
 // else as plain text (every share target takes text). Hidden without the Web Share API. A formatted document is printed,
 // not a file, so Share is disabled for it.
@@ -1330,7 +1331,7 @@ function syncTuneShare() {
 for (const r of saveTuneForm.elements.saveAs) r.addEventListener('change', syncTuneShare);
 tuneShare.addEventListener('click', async () => {
   const base = tuneBase(), text = soundSeqText.value;
-  const file = new File([text], base + '.md', { type: 'text/plain' });
+  const file = structFile(base);
   try {
     if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: file.name });
     else await navigator.share({ title: base, text });
@@ -1341,15 +1342,17 @@ $('saveTuneForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const base = tuneBase();
   if (e.target.elements.saveAs.value === 'doc') { saveTuneDialog.close(); printGrid(base); return; }
-  const name = base + '.md';
-  const url = URL.createObjectURL(new Blob([soundSeqText.value], { type: 'text/plain;charset=utf-8' }));
-  const link = Object.assign(document.createElement('a'), { href: url, download: name });
+  const file = structFile(base);
+  const url = URL.createObjectURL(file);
+  const link = Object.assign(document.createElement('a'), { href: url, download: file.name });
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   saveTuneDialog.close();
 });
+// The structure as a preset file: the current settings and the structure text, whether or not |A7| is on.
+const structFile = (base) => new File([presetHtml(currentPreset(base.slice(0, MAX_LABEL), true))], `${base}.html`, { type: 'text/html' });
 $('tuneLoad').addEventListener('click', () => $('tuneFile').click());
 // Copy (after Preview): the text to the clipboard; the icon turns into a ✓ for a moment. Fallback for browsers without
 // the Clipboard API (or a refused permission): select the text and execCommand('copy').
@@ -1375,7 +1378,14 @@ $('tuneFile').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  try { soundSeqText.value = await file.text(); } catch { return; }
+  let text;
+  try { text = await file.text(); } catch { return; }
+  if (/<\/?html|<!doctype/i.test(text.slice(0, 500))) {   // an exported file: its structure
+    const raw = readPresetFile(text);
+    if (typeof raw?.tune !== 'string') return;
+    text = raw.tune.slice(0, 20000);
+  }
+  soundSeqText.value = text;
   soundSeqText.dispatchEvent(new Event('input'));
   saveTuneName.value = file.name.replace(/\.[^.]*$/, '');
 });
@@ -1537,37 +1547,39 @@ const presetList = $('presetList');
 const presetEmpty = $('presetEmpty');
 let presets = loadPresets();
 
+// A saved or imported preset, checked and clamped; null when it isn't one.
+function normPreset(p) {
+  if (!p || typeof p.name !== 'string' || !Number.isInteger(p.bpm) || !Array.isArray(p.measures) || !p.measures.length) return null;
+  const n = clamp(p.measures[0]?.length || 4, MIN_BEATS, MAX_BEATS);
+  const q = {
+    name: p.name.slice(0, MAX_LABEL),
+    bpm: clamp(p.bpm, MIN_BPM, MAX_BPM),
+    mult: Number.isInteger(p.mult) ? clamp(p.mult, 1, 4) : 1,
+    measures: p.measures.slice(0, MAX_MEASURES).map((m) =>
+      Array.from({ length: n }, (_, i) => (STATES.includes(m?.[i]) ? m[i] : 'normal'))),
+  };
+  q.lens = normLens(p.lens, q.measures.length, n);
+  if (MODES.includes(p.mode) && PERC_SETS.includes(p.perc) && TIMBRES.includes(p.timbre)
+      && [p.normalMidi, p.accentMidi].every(Number.isInteger) && readLen(p)) {
+    Object.assign(q, {
+      mode: p.mode, perc: p.perc, timbre: p.timbre,
+      normalMidi: clamp(p.normalMidi, MIN_MIDI, MAX_MIDI),
+      accentMidi: clamp(p.accentMidi, MIN_MIDI, MAX_MIDI),
+      noteLen: readLen(p),
+    });
+  }
+  if (typeof p.tune === 'string' && p.tune.trim()) {   // a structure (newer presets)
+    q.tune = p.tune.slice(0, 20000);
+    q.structPlay = { normal: 'chord', accent: 'bass' };
+    for (const k of ['normal', 'accent']) if (STRUCT_PLAYS.includes(p.structPlay?.[k])) q.structPlay[k] = p.structPlay[k];
+  }
+  return q;
+}
 function loadPresets() {
   try {
     const list = JSON.parse(localStorage.getItem(PRESETS_KEY));
     if (!Array.isArray(list)) return [];
-    return list.flatMap((p) => {
-      if (!p || typeof p.name !== 'string' || !Number.isInteger(p.bpm) || !Array.isArray(p.measures) || !p.measures.length) return [];
-      const n = clamp(p.measures[0]?.length || 4, MIN_BEATS, MAX_BEATS);
-      const q = {
-        name: p.name.slice(0, MAX_LABEL),
-        bpm: clamp(p.bpm, MIN_BPM, MAX_BPM),
-        mult: Number.isInteger(p.mult) ? clamp(p.mult, 1, 4) : 1,
-        measures: p.measures.slice(0, MAX_MEASURES).map((m) =>
-          Array.from({ length: n }, (_, i) => (STATES.includes(m?.[i]) ? m[i] : 'normal'))),
-      };
-      q.lens = normLens(p.lens, q.measures.length, n);
-      if (MODES.includes(p.mode) && PERC_SETS.includes(p.perc) && TIMBRES.includes(p.timbre)
-          && [p.normalMidi, p.accentMidi].every(Number.isInteger) && readLen(p)) {
-        Object.assign(q, {
-          mode: p.mode, perc: p.perc, timbre: p.timbre,
-          normalMidi: clamp(p.normalMidi, MIN_MIDI, MAX_MIDI),
-          accentMidi: clamp(p.accentMidi, MIN_MIDI, MAX_MIDI),
-          noteLen: readLen(p),
-        });
-      }
-      if (typeof p.tune === 'string' && p.tune.trim()) {   // a structure (newer presets)
-        q.tune = p.tune.slice(0, 20000);
-        q.structPlay = { normal: 'chord', accent: 'bass' };
-        for (const k of ['normal', 'accent']) if (STRUCT_PLAYS.includes(p.structPlay?.[k])) q.structPlay[k] = p.structPlay[k];
-      }
-      return [q];
-    }).slice(0, MAX_PRESETS);
+    return list.flatMap((p) => { const q = normPreset(p); return q ? [q] : []; }).slice(0, MAX_PRESETS);
   } catch { return []; }
 }
 function storePresets() {
@@ -1594,7 +1606,7 @@ function nextPresetName() {
   return `${base} ${String(k).padStart(2, '0')}`;
 }
 
-// "120 BPM · 4 beats · Darabuka" / "90 × 2 BPM · 7 × 3 beats"
+// "120 BPM · 4 beats" / "90 × 2 BPM · 7 × 3 beats"
 function presetSummary(p) {
   const tempo = p.mult === 1 ? `${p.bpm}` : `${p.bpm} × ${p.mult}`;
   const n = p.measures[0].length;
@@ -1602,8 +1614,7 @@ function presetSummary(p) {
   // the structure: its title, else "Structure"; left out when the preset's name already says it ("Blues…", "Structure 01")
   const title = p.tune != null ? Grid.parse(p.tune).title.trim() || t('tabSoundSeq') : '';
   const tune = title && !p.name.toLowerCase().includes(title.slice(0, MAX_LABEL).toLowerCase()) ? ` · ${title}` : '';
-  const sound = p.mode === 'instrument' ? t('instrument') : soundName(p);   // just "Instrument", not pluck / sustain
-  return `${tempo} BPM · ${barsLabel(n, p.measures.length, custom)}${p.mode ? ` · ${sound}` : ''}${tune}`;
+  return `${tempo} BPM · ${barsLabel(n, p.measures.length, custom)}${tune}`;
 }
 
 // Small row of disks showing the beat states of the first measure.
@@ -1620,6 +1631,7 @@ function presetDots(p) {
 }
 
 function renderPresets() {
+  closePresetMenu();
   presetEmpty.hidden = presets.length > 0;
   presetList.hidden = presets.length === 0;
   presetList.replaceChildren(...presets.map((p, i) => {
@@ -1640,28 +1652,41 @@ function renderPresets() {
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'icon-btn preset-del';
-    del.dataset.del = i;
-    del.setAttribute('aria-label', t('deletePreset', { name: p.name }));
-    del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>';
+    del.dataset.more = i;
+    del.setAttribute('aria-haspopup', 'menu');
+    del.setAttribute('aria-label', t('presetMore', { name: p.name }));
+    del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
     li.append(load, del);
     return li;
   }));
-  presetName.value = nextPresetName();
+  applyPresetFilter();
 }
 
-function savePreset() {
-  const name = presetName.value.trim().slice(0, MAX_LABEL) || nextPresetName();
+// The search field filters the list by name (rows are hidden, not removed: their indexes stay valid).
+function applyPresetFilter() {
+  const q = presetName.value.trim().toLowerCase();
+  [...presetList.children].forEach((li, i) => { li.hidden = !!q && !presets[i].name.toLowerCase().includes(q); });
+}
+presetName.addEventListener('input', applyPresetFilter);
+
+function currentPreset(name, withTune = presetTune()) {
   const p = {
     name, bpm: state.bpm, mult: state.mult, measures: state.measures.map((m) => [...m]), lens: [...state.lens],
     mode: state.mode, perc: state.perc, timbre: state.timbre,
     normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen,
   };
-  if (presetTune()) Object.assign(p, { tune: state.tune, structPlay: { ...state.structPlay } });
+  if (withTune) Object.assign(p, { tune: state.tune, structPlay: { ...state.structPlay } });
+  return p;
+}
+function savePreset(title) {
+  const name = title.trim().slice(0, MAX_LABEL) || nextPresetName();
+  const p = currentPreset(name);
   const at = presets.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
   if (at >= 0) presets[at] = p;                       // same label: overwrite
   else if (presets.length < MAX_PRESETS) presets.push(p);
   else { presetEmpty.textContent = t('tooManyPresets', { max: MAX_PRESETS }); presetEmpty.hidden = false; return; }
   storePresets();
+  presetName.value = '';   // show the whole list, the new preset included
   renderPresets();
 }
 
@@ -1695,15 +1720,154 @@ function applyPreset(p) {
 
 $('presetsBtn').addEventListener('click', () => {
   presetEmpty.textContent = t('presetEmpty');
+  presetName.value = '';
   renderPresets();
   presetsDialog.showModal();
   $('presetSave').focus();   // not the text field: no virtual keyboard on touch devices
 });
-$('presetSave').addEventListener('click', savePreset);
-presetName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); savePreset(); } });
+// Load: a preset file exported from the "…" menu (the hidden #metronome-preset JSON of the .html, which must carry the generator tag).
+$('presetLoad').addEventListener('click', () => $('presetFile').click());
+$('presetFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  let p = null;
+  try { p = normPreset(readPresetFile(await file.text())); } catch {}
+  if (!p) { presetEmpty.textContent = t('presetLoadError'); presetEmpty.hidden = false; return; }
+  const at = presets.findIndex((x) => x.name.toLowerCase() === p.name.toLowerCase());
+  if (at >= 0) presets[at] = p;                       // same label: overwrite
+  else if (presets.length < MAX_PRESETS) presets.push(p);
+  else { presetEmpty.textContent = t('tooManyPresets', { max: MAX_PRESETS }); presetEmpty.hidden = false; return; }
+  storePresets();
+  presetName.value = '';
+  presetEmpty.textContent = t('presetEmpty');
+  renderPresets();
+});
+
+const presetTitleDialog = $('presetTitleDialog');
+const presetTitle = $('presetTitle');
+$('presetSave').addEventListener('click', () => {
+  presetTitle.value = nextPresetName();
+  presetTitleDialog.showModal();
+  presetTitle.select();
+});
+$('presetTitleForm').addEventListener('submit', (e) => { e.preventDefault(); savePreset(presetTitle.value); presetTitleDialog.close(); });
+$('presetTitleCancel').addEventListener('click', () => presetTitleDialog.close());
+presetName.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });   // not the dialog's form: don't close it
+// "…" menu of a preset: delete, share, download (the preset as an .html file).
+const presetMenu = $('presetMenu');
+let menuFor = -1, menuBtn = null;
+// Reads an exported file: the hidden #metronome-preset JSON of an .html that carries the app's generator tag; null otherwise.
+const GENERATOR = 'practice-room/metronome';
+function readPresetFile(text) {
+  try {
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    if (doc.querySelector('meta[name="generator"]')?.content !== GENERATOR) return null;
+    return JSON.parse(doc.getElementById('metronome-preset')?.textContent);
+  } catch { return null; }
+}
+// The file of a preset: an HTML page (the structure drawn if there is one, then the other info), with the data in one hidden
+// <script> tag (inert JSON, the whole preset with its structure text: JSON.parse(document.getElementById('metronome-preset').textContent)).
+const escHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const jsonTag = (id, v) => `<script type="application/json" id="${id}">${JSON.stringify(v).replace(/</g, '\\u003c')}</script>`;
+function mgCss() {   // the music grid's own rules (.mg…), taken from the loaded stylesheets
+  const out = [];
+  for (const sheet of document.styleSheets) {
+    try { for (const r of sheet.cssRules) if (r.selectorText && /^\.mg/.test(r.selectorText)) out.push(r.cssText); } catch {}
+  }
+  return out.join('\n');
+}
+function presetHtml(p) {
+  const tune = p.tune;
+  const n = p.measures[0].length;
+  const tempo = `${p.mult === 1 ? p.bpm : `${p.bpm} × ${p.mult}`} BPM`;
+  const sound = p.mode ? (p.mode === 'instrument' ? t('instrument') : soundName(p)) : '';
+  const lines = [tempo, barsLabel(n, p.measures.length, p.lens.some((l) => l < n)), sound].filter(Boolean);
+  const disks = p.measures.map((m, i) => `<div class="disk-row">${m.slice(0, p.lens[i] ?? m.length).map((st) => `<i class="dot ${st}"></i>`).join('')}</div>`).join('');
+  const structure = tune != null ? Grid.render(Grid.parse(tune)).outerHTML : '';
+  return `<!doctype html>
+<html lang="${escHtml(document.documentElement.lang || 'en')}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="${GENERATOR}">   <!-- marks the file as one of this app's: Load requires it -->
+<title>${escHtml(p.name)}</title>
+<style>
+body { margin: 0; padding: 24px 16px; background: #fff; color: #111; font: 16px/1.4 system-ui, sans-serif; }
+main { max-width: 900px; margin: 0 auto; }
+h1.preset-title { margin: 0 0 16px; font-size: 1.3rem; }
+.disks { flex: 0 0 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.disk-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.open-note { flex: 0 0 100%; margin: 6px 0 0; font-size: .85rem; color: #555; }
+.dot { width: 20px; height: 20px; border-radius: 50%; background: #6aa8ff; }
+.dot.silent { background: #8a8a8a; }
+.dot.accent { background: #ffb020; }
+.preset-info { margin-top: 24px; padding: 12px 16px; border: 1px solid #ccd; border-radius: 10px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
+${mgCss()}
+.mg { --mg-blue: #1f3fd1; --mg-shadow: #0004; font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+<h1 class="preset-title">${escHtml(p.name)}</h1>
+${structure ? `<section class="structure">${structure}</section>` : ''}
+<div class="preset-info">${lines.map((l) => `<span>${escHtml(l)}</span>`).join('')}<div class="disks">${disks}</div><p class="open-note">Open this file with <a href="https://mpascucci.github.io/practice-room/">One Practice Room</a></p></div>
+</main>
+${jsonTag('metronome-preset', p)}
+</body>
+</html>
+`;
+}
+const presetFile = (p) => new File([presetHtml(p)], `${p.name.replace(/[\\/:*?"<>|]+/g, '_') || 'preset'}.html`, { type: 'text/html' });
+function closePresetMenu() {
+  presetMenu.hidden = true;
+  menuBtn?.setAttribute('aria-expanded', 'false');
+  menuBtn = null;
+}
+function openPresetMenu(btn) {
+  if (menuBtn === btn) { closePresetMenu(); return; }
+  closePresetMenu();
+  menuBtn = btn;
+  menuFor = +btn.dataset.more;
+  btn.setAttribute('aria-expanded', 'true');
+  $('presetMenuShare').hidden = !navigator.share;
+  presetMenu.hidden = false;
+  const r = btn.getBoundingClientRect(), mh = presetMenu.offsetHeight, mw = presetMenu.offsetWidth;
+  presetMenu.style.left = `${Math.max(8, Math.min(r.right - mw, innerWidth - mw - 8))}px`;
+  presetMenu.style.top = `${r.bottom + mh + 8 > innerHeight ? Math.max(8, r.top - mh - 4) : r.bottom + 4}px`;
+  presetMenu.querySelector('button:not([hidden])').focus();
+}
+presetMenu.addEventListener('click', async (e) => {
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (!act) return;
+  const p = presets[menuFor];
+  closePresetMenu();
+  if (!p) return;
+  if (act === 'delete') { presets.splice(menuFor, 1); storePresets(); renderPresets(); return; }
+  const file = presetFile(p);
+  if (act === 'share') {
+    try {
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: p.name });
+      else await navigator.share({ title: p.name, text: presetSummary(p) });
+    } catch { /* cancelled */ }
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const link = Object.assign(document.createElement('a'), { href: url, download: file.name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+// out of the menu: closes it (a click on its own button toggles it, see openPresetMenu); so does Esc, without closing the dialog
+presetsDialog.addEventListener('pointerdown', (e) => { if (!presetMenu.hidden && !e.target.closest('#presetMenu, [data-more]')) closePresetMenu(); });
+presetsDialog.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !presetMenu.hidden) { e.preventDefault(); closePresetMenu(); menuBtn?.focus(); } });
+presetsDialog.addEventListener('close', closePresetMenu);
+presetList.addEventListener('scroll', closePresetMenu);
+
 presetList.addEventListener('click', (e) => {
-  const del = e.target.closest('[data-del]');
-  if (del) { presets.splice(+del.dataset.del, 1); storePresets(); renderPresets(); return; }
+  const more = e.target.closest('[data-more]');
+  if (more) { openPresetMenu(more); return; }
   const load = e.target.closest('[data-load]');
   if (load) { applyPreset(presets[+load.dataset.load]); presetsDialog.close(); }
 });
@@ -1727,11 +1891,9 @@ I18N.onChange(() => {
   renderBeats();
   for (const b of [playBtn, gridPlay]) b.setAttribute('aria-label', t(state.playing ? 'stop' : 'play'));
   if (tapInfo.textContent) tapInfo.textContent = t('tapAgain');
-  if (presetsDialog.open) {   // keep the label being typed
-    const label = presetName.value;
+  if (presetsDialog.open) {   // keeps the search being typed
     presetEmpty.textContent = t('presetEmpty');
     renderPresets();
-    presetName.value = label;
   }
   updateSeq();
   report();
