@@ -769,12 +769,32 @@ input[type="range"] {
 .inline-ico { display: inline-grid; place-items: center; width: 26px; height: 22px; margin-left: .4em; vertical-align: middle; border: 1px solid var(--field-border); border-radius: 6px; background: var(--field); color: var(--text); }
 .inline-ico .mode-ico { width: 15px; height: 15px; }
 .dlg-title .info-btn { padding: 0 .2em; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.dlg-title .info-btn small { margin: 0; }
+#soundSeqInfo { float: right; padding-right: 0; }
 .dlg-title .info-btn:hover { color: var(--text); }
 .dlg-title .info-btn:focus-visible { outline: 2px solid var(--focus); border-radius: 4px; }
 .tune-help { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: .8rem; color: var(--muted); }
 .tune-help dt { margin: 0; } .tune-help dd { margin: 0; align-self: center; }
-.tune-help code { color: var(--text); font: 600 .8rem ui-monospace, monospace; white-space: nowrap; }
+.tune-help code { color: var(--text); font: 400 .8rem ui-monospace, monospace; white-space: nowrap; }
 .tune-help .wide { grid-column: 1 / -1; }
+#tuneHelpLabel:focus { outline: none; }   /* focused only so that the dialog opens at the top */
+.tune-help .head { margin-top: 8px; color: var(--ink-blue); font-weight: 700; }
+:root[data-theme="light"] .tune-help .head { color: #000; }
+/* Syntax dialog: small screens show each example drawn instead of its description (if it has one); large screens
+   show both, the drawing in the middle. */
+#tuneHelpDialog { width: fit-content; max-width: calc(100vw - 32px); }
+#tuneHelpDialog .tune-help { grid-template-columns: auto 128px; align-items: center; }
+#tuneHelpDialog code { font-size: .64rem; }
+#tuneHelpDialog dd[data-ex], #tuneHelpDialog .ex:empty { display: none; }
+.ex .mg { --mg-row: 0px; font-size: .6rem; color: var(--ink-amber); --mg-blue: var(--ink-amber); }
+:root[data-theme="light"] .ex .mg { color: var(--ink-blue); --mg-blue: var(--ink-blue); }
+.ex .mg-head { margin: 0; }
+.ex .mg-section { margin: 0; }
+@media (min-width: 900px) {
+  #tuneHelpDialog .tune-help { grid-template-columns: auto 190px auto; gap: 8px 18px; }
+  #tuneHelpDialog dd[data-ex], #tuneHelpDialog .ex:empty { display: block; }
+  #tuneHelpDialog .ex { padding: 0 10px; }
+}
 .grid-help { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 7px 12px; }   /* the grid view's help: gestures left, effects right */
 .grid-help dt { color: var(--text); font-weight: 600; }
 .grid-help kbd { padding: 0 .4em; border: 1px solid var(--field-border); border-radius: 4px; background: var(--field); font: 600 .75rem system-ui, sans-serif; }
@@ -858,8 +878,9 @@ input[type="range"] {
 .mg { --mg-line: 2px; --mg-thick: 4px; --mg-row: 1.5em; --mg-blue: var(--ink-blue); --mg-shadow: var(--shadow); font-family: Georgia, "Times New Roman", serif; line-height: 1.2; }
 .mg p, .mg h1, .mg h2 { margin: 0; }
 .mg-head { margin-bottom: .4em; text-align: center; }
-.mg-title { font-size: 1.9em; font-weight: 700; }
+.mg-title { font-size: 1.9em; font-weight: 700; text-transform: capitalize; }
 .mg-subtitle { font-size: 1.1em; font-weight: 400; }
+.mg-tempo { text-align: left; font-weight: 700; }
 .mg-author { text-align: right; padding-right: 1em; }
 .mg-section { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .45em; margin-top: 1em; }
 .mg-name {

@@ -545,7 +545,10 @@ function playBars() {
   let i = keys.indexOf(gridSel[0]), j = keys.indexOf(gridSel[1]), bars = [];
   if (i >= 0 && j >= 0) {
     if (i > j) [i, j] = [j, i];
-    bars = keys.slice(i, j + 1).map((k) => state.tuneBars.find((b) => b.key === k)).filter(Boolean);
+    bars = keys.slice(i, j + 1).flatMap((k) => {
+      const at = state.tuneBars.findIndex((b) => b.key === k);
+      return at < 0 ? [] : state.tuneBars.slice(at, at + state.tuneBars[at].rest);   // a pause: all its measures
+    });
   }
   loopCache = { sel: gridSel, all: state.tuneBars, bars: bars.length ? bars : state.tuneBars };
   return loopCache.bars;
@@ -1286,7 +1289,18 @@ settingsForm.addEventListener('change', (e) => {
 });
 // Structure dialog (the |A7| button left of the sounds): the tune text, Save / Load / Preview, the syntax help (i).
 const structDialog = $('structDialog');
+// A "Tempo: 120" line of the structure sets the tempo (multiplier 1) when |A7| is turned on, and when the dialog closes
+// with the line changed; not at every play, so the tempo can still be changed to practise.
+function applyTuneTempo() {
+  if (!state.structOn || !tuneDoc.tempo) return;
+  setMult(1);
+  setTempo(tuneDoc.tempo);
+  syncInputs();
+}
+let tempoAtOpen = 0;   // the structure's tempo when its dialog was opened
+structDialog.addEventListener('close', () => { if (tuneDoc.tempo !== tempoAtOpen) applyTuneTempo(); });
 function openStructDialog() {
+  tempoAtOpen = tuneDoc.tempo;
   soundSeqText.value = state.tune;
   structDialog.showModal();
 }
@@ -1300,6 +1314,7 @@ structBtn.addEventListener('click', () => {
   save();
   loopRestart = state.playing;
   idleTune();
+  applyTuneTempo();
   if (state.structOn) openStructDialog();
 });
 syncStructBtn();
@@ -1393,6 +1408,13 @@ $('tuneFile').addEventListener('change', async (e) => {
 const tuneHelpDialog = $('tuneHelpDialog');
 tuneHelpDialog.addEventListener('click', (e) => { if (e.target === tuneHelpDialog) tuneHelpDialog.close(); });
 $('tuneHelpClose').addEventListener('click', () => tuneHelpDialog.close());
+// Large screens: each example drawn, in a column between the syntax and its meaning (style.css).
+for (const dd of tuneHelpDialog.querySelectorAll('dd[data-ex]')) {
+  const cell = document.createElement('dd');
+  cell.className = 'ex';
+  cell.append(Grid.render(Grid.parse(dd.dataset.ex)));
+  dd.before(cell);
+}
 $('soundSeqInfo').addEventListener('click', () => tuneHelpDialog.showModal());
 const soundSeqText = $('soundSeqText');
 soundSeqText.value = state.tune;   // restored from the last session
@@ -1766,7 +1788,7 @@ function readPresetFile(text) {
     return JSON.parse(doc.getElementById('metronome-preset')?.textContent);
   } catch { return null; }
 }
-// The file of a preset: an HTML page (the structure drawn if there is one, then the other info), with the data in one hidden
+// The file of a preset: an HTML page (the title and the structure drawn, then the other info), with the data in one hidden
 // <script> tag (inert JSON, the whole preset with its structure text: JSON.parse(document.getElementById('metronome-preset').textContent)).
 const escHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const jsonTag = (id, v) => `<script type="application/json" id="${id}">${JSON.stringify(v).replace(/</g, '\\u003c')}</script>`;
@@ -1784,7 +1806,9 @@ function presetHtml(p) {
   const sound = p.mode ? (p.mode === 'instrument' ? t('instrument') : soundName(p)) : '';
   const lines = [tempo, barsLabel(n, p.measures.length, p.lens.some((l) => l < n)), sound].filter(Boolean);
   const disks = p.measures.map((m, i) => `<div class="disk-row">${m.slice(0, p.lens[i] ?? m.length).map((st) => `<i class="dot ${st}"></i>`).join('')}</div>`).join('');
-  const structure = tune != null ? Grid.render(Grid.parse(tune)).outerHTML : '';
+  const doc = Grid.parse(tune ?? '');
+  doc.title ||= p.name;   // the structure's own heading, else the preset's name drawn as one
+  const structure = Grid.render(doc).outerHTML;
   return `<!doctype html>
 <html lang="${escHtml(document.documentElement.lang || 'en')}">
 <head>
@@ -1795,7 +1819,6 @@ function presetHtml(p) {
 <style>
 body { margin: 0; padding: 24px 16px; background: #fff; color: #111; font: 16px/1.4 system-ui, sans-serif; }
 main { max-width: 900px; margin: 0 auto; }
-h1.preset-title { margin: 0 0 16px; font-size: 1.3rem; }
 .disks { flex: 0 0 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .disk-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .open-note { flex: 0 0 100%; margin: 6px 0 0; font-size: .85rem; color: #555; }
@@ -1809,8 +1832,7 @@ ${mgCss()}
 </head>
 <body>
 <main>
-<h1 class="preset-title">${escHtml(p.name)}</h1>
-${structure ? `<section class="structure">${structure}</section>` : ''}
+<section class="structure">${structure}</section>
 <div class="preset-info">${lines.map((l) => `<span>${escHtml(l)}</span>`).join('')}<div class="disks">${disks}</div><p class="open-note">Open this file with <a href="https://mpascucci.github.io/practice-room/">One Practice Room</a></p></div>
 </main>
 ${jsonTag('metronome-preset', p)}

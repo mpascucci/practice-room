@@ -234,7 +234,7 @@
        Instrument its chords replace the two notes of Sound settings. -->
   <dialog class="seq-dialog struct-dialog" id="structDialog" aria-labelledby="structLabel">
     <form method="dialog">
-      <p class="dlg-title"><span id="structLabel" data-i18n="tabSoundSeq">Structure</span> <button type="button" class="info-btn" id="soundSeqInfo" aria-haspopup="dialog" aria-label="Syntax" title="Syntax" data-i18n-attr="aria-label:tuneSyntax title:tuneSyntax">ⓘ</button></p>
+      <p class="dlg-title"><span id="structLabel" data-i18n="tabSoundSeq">Structure</span> <button type="button" class="info-btn" id="soundSeqInfo" aria-haspopup="dialog" title="Syntax" data-i18n-attr="title:tuneSyntax"><small data-i18n="tuneHowTo">syntax</small> ⓘ</button></p>
       <textarea id="soundSeqText" class="fill-text" aria-label="Structure" data-i18n-attr="aria-label:tabSoundSeq" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
       <p class="help-text" data-i18n="structHint">Write a structure for the metronome cycle.</p>
       <p class="help-text" data-i18n="structInst">The chords will be played if you select instrument mode<span class="inline-ico" aria-hidden="true"><svg class="mode-ico" viewBox="0 0 24 24"><path d="M12 8c2 0 3.500 1.200 4.200 3.200.400 1.300-.900 2-.500 3 3.600 1.200 3.600 7.300-3.700 7.300S4.700 15.400 8.300 14.200c.400-1-.900-1.700-.500-3C8.500 9.200 10 8 12 8z"/><path d="M12 4v13M10.500 17.500h3M12 21.500V23"/><circle cx="12" cy="2.500" r="1.200"/></svg></span></p>
@@ -337,17 +337,27 @@
 
   <dialog class="seq-dialog" id="tuneHelpDialog" aria-labelledby="tuneHelpLabel">
     <form method="dialog">
-      <p id="tuneHelpLabel" class="dlg-title" data-i18n="tuneSyntax">Syntax</p>
+      <p id="tuneHelpLabel" class="dlg-title" tabindex="-1" autofocus data-i18n="tuneSyntax">Syntax</p>
           <dl class="tune-help">
-            <dt><code>| Dm | G7 |</code></dt><dd data-i18n="tuneHelpBar">one chord per bar</dd>
-            <dt><code>| Dm G7 |</code></dt><dd data-i18n="tuneHelpHalf">two chords: half a bar each</dd>
-            <dt><code>| D / / / G / / |</code></dt><dd data-i18n="tuneHelpBeat">one chord per beat, "/" or "." keeps the chord</dd>
-            <dt><code>| Dm - - - |</code></dt><dd data-i18n="tuneHelpMute">"-" is a muted beat</dd>
-            <dt><code>[: A | B :]{2.} C</code></dt><dd data-i18n="tuneHelpRepeat">repeats and endings</dd>
-            <dt><code>| D . ! |</code></dt><dd data-i18n="tuneHelpFill">"!" fills the rest of the bar with silence</dd>
-            <dt><code>| % |</code></dt><dd data-i18n="tuneHelpPct">"%" repeats the last bar</dd>
-            <dt><code>- [A]x2</code></dt><dd data-i18n="tuneHelpSection">section played x2 (label: A, B, …)</dd>
-            <dd class="wide" data-i18n="tuneHelpNote">Accents play the chord root, other beats the rest of the chord (instrument sound).</dd>
+            <dt><code>| Dm | G7 |</code></dt><dd data-i18n="tuneHelpBar" data-ex="| Dm | G7 |">one chord per bar</dd>
+            <dt><code>| C7(b9) Cdim |</code></dt><dd data-i18n="tuneHelpChords" data-ex="| C7(b9) Cdim |">chords, also with extensions and a bass note</dd>
+            <dt><code>| D / / / G / / |</code></dt><dd data-i18n="tuneHelpBeat" data-ex="| D / / / G / / |">one chord per beat, "/" or "." keeps the chord</dd>
+            <dt><code>| Dm - - - |</code></dt><dd data-i18n="tuneHelpMute" data-ex="| Dm - - - |">"-" is a muted beat</dd>
+            <dt><code>[: A |{1.} B :]{2.} C</code></dt><dd data-i18n="tuneHelpRepeat" data-ex="[: A |{1.} B :]{2.} C">repeats and endings</dd>
+            <dt><code>| D ! |</code></dt><dd data-i18n="tuneHelpFill" data-ex="| D ! |">"!" fills the rest of the bar with silence</dd>
+            <dt><code>| C | % |</code></dt><dd data-i18n="tuneHelpPct" data-ex="| C | % |">"%" repeats the last bar</dd>
+            <dt><code>| C | -4- |</code></dt><dd data-i18n="tuneHelpPause" data-ex="| C | -4- |">pause: 4 silent bars</dd>
+            <dt><code>Tempo: 120</code></dt><dd data-i18n="tuneHelpTempo" data-ex="Tempo: 120">tempo in BPM</dd>
+            <dd class="wide head" data-i18n="tuneHelpGraphic">Graphics only (not played)</dd>
+            <dt><code># Title</code></dt><dd class="ex"></dd><dd data-i18n="tuneHelpTitle">title</dd>
+            <dt><code>## Subtitle</code></dt><dd class="ex"></dd><dd data-i18n="tuneHelpSubtitle">subtitle</dd>
+            <dt><code>Author:</code></dt><dd class="ex"></dd><dd data-i18n="tuneHelpAuthor">author</dd>
+            <dt><code>Copyright:</code></dt><dd class="ex"></dd><dd data-i18n="tuneHelpCopyright">copyright</dd>
+            <dt><code>| {Break!} C |</code></dt><dd data-i18n="tuneHelpText" data-ex="| {Break!} C |">note above a bar</dd>
+            <dt><code>[ C || D ]</code></dt><dd data-i18n="tuneHelpDouble" data-ex="[ C || D ]">double bar lines</dd>
+            <dt><code>3/4 | C |</code></dt><dd data-i18n="tuneHelpTime" data-ex="3/4 | C |">time signature</dd>
+            <dd class="wide head" data-i18n="tuneHelpStructure">Structure</dd>
+            <dt><code>- [A] -&gt; [B]x2</code></dt><dd data-i18n="tuneHelpOrder" data-ex="- [A] -> [B]x2">playing order: only the listed sections are played</dd>
           </dl>
       <p class="help-text"><a href="https://github.com/mpascucci/music_grid_markdown" target="_blank" rel="noopener noreferrer" data-i18n="tuneMore">More about the syntax</a></p>
       <div class="seq-actions">

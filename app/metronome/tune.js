@@ -9,6 +9,7 @@
 // Permissive: missing bar lines at the start or end are added silently; a bar with fewer tokens than the measure has
 // beats keeps its last chord for the missing ones.
 // Sections "- [A]x2" repeat their bars; a route "- [A]x2 -> [B] -> [CODA]" sets the order of the sections.
+// "-4-" is a pause of 4 silent measures; a staff "===" without chords is one silent measure.
 // "!" fills the remaining beats of the measure with silence (every token is then one beat): | D . ! | | Dm ! |
 // Inside a bar, chords (and "-" = muted) split the measure equally; if the bar contains a "/" (or ".") every token is one beat
 // and "/" or "." keeps the previous chord:  | D / / / G / / |
@@ -16,17 +17,23 @@
   const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const pcOf = (letter, acc) => (PC[letter] + (acc === '#' ? 1 : acc === 'b' ? -1 : 0) + 12) % 12;
 
+  const CHORD_MODS = /^\((?:(?:maj|Maj|M|Δ|add|sus|[b#])\d{1,2},?|alt)+\)$/;
+
   // Chord quality -> intervals above the root (semitones).
   function intervals(q) {
-    const m = q.match(/^(maj|M|Δ|min|m|-|dim|°|ø|aug|\+|sus2|sus4|sus)?(\d{0,2})((?:[b#]\d{1,2}|add\d{1,2}|sus[24])*)$/);
+    if (/^7?alt$/.test(q)) return [0, 4, 10, 13, 15, 20];   // altered dominant: no 5th, ♭9 ♯9 ♭13
+    let minMaj = false;   // "mMaj7", "m(maj7)": a minor chord with a major 7th
+    q = q.replace(/^(min|m|-)(?:maj|Maj|M|Δ)/, () => { minMaj = true; return 'm'; });
+    const m = q.match(/^(maj|Maj|M|Δ|min|m|-|dim|°|ø|aug|\+|sus2|sus4|sus)?(\d{0,2})((?:[b#]\d{1,2}|add\d{1,2}|sus[24])*)$/);
     if (!m) return null;
     const [, kind = '', num, mods] = m;
     const minor = ['min', 'm', '-'].includes(kind), dim = kind === 'dim' || kind === '°', half = kind === 'ø';
     let iv = [0, minor || dim || half ? 3 : kind === 'sus2' ? 2 : kind.startsWith('sus') ? 5 : 4,
       dim || half ? 6 : kind === 'aug' || kind === '+' ? 8 : 7];
-    const major7 = ['maj', 'M', 'Δ'].includes(kind);
+    const major7 = minMaj || ['maj', 'Maj', 'M', 'Δ'].includes(kind);
     if (num === '5') iv = [0, 7];
     else if (num === '6') iv.push(9);
+    else if (num === '69') iv.push(9, 14);
     else if (num) {
       const n = +num;
       if (n >= 7) iv.push(dim && n === 7 ? 9 : major7 ? 11 : half ? 10 : 10);
@@ -51,7 +58,7 @@
   // "Dm7", "F#maj7", "Bb/D" -> { root: [midi], rest: [midi...] } or null when the token is not a chord.
   // The root note (or the slash bass) is placed from G♯1 to G2 (MIDI 32–43: G2 the highest); the other tones above C3.
   function parseChord(tok) {
-    const m = tok.match(/^([A-G])([#b]?)([^/]*)(?:\/([A-G])([#b]?))?$/);
+    const m = tok.replace('6/9', '69').replace(/\(([^()]*)\)/, (_, mods) => mods.replace(/,/g, '')).match(/^([A-G])([#b]?)([^/]*)(?:\/([A-G])([#b]?))?$/);
     if (!m) return null;
     const iv = intervals(m[3]);
     if (!iv) return null;
@@ -70,8 +77,8 @@
     const lines = [];
     String(text).split('\n').forEach((l, li) => {
       l = l.replace(/\/\/.*$/, '').trim();
-      if (!l || /^(#|Author:|Copyright:|%vspace)/i.test(l)) return;
-      if (/^-\s/.test(l)) {
+      if (!l || /^(#|Author:|Copyright:|Tempo:|%vspace)/i.test(l)) return;
+      if (/^-(\s|\s*\[)/.test(l)) {
         const items = [...l.matchAll(/\[([^\]]+)\]\s*(?:[x×]\s*(\d+))?/gi)].map((m) => ({ name: m[1].trim(), count: Math.min(+m[2] || 1, 99), given: !!m[2] }));
         if (/->/.test(l) && items.length) route = (route || []).concat(items);
         else if (items.length) { sections.push({ name: items[0].name, count: items[0].count, bars: [] }); lines.push('@S' + (sections.length - 1)); }
@@ -85,7 +92,8 @@
      
       .replace(/\{\s*([12])\.\s*\}/g, ' @$1 ')
       .replace(/\{[^}]*\}/g, ' ')
-      .replace(/\([^)]*\)/g, ' ');
+      // parentheses are comments, except chord modifiers written against their chord: "Cm(maj7)", "C7(b9,#11)"
+      .replace(/\([^)]*\)/g, (p, at, all) => (CHORD_MODS.test(p) && /[^\s|[\]:]/.test(all[at - 1] ?? ' ') ? p : ' '));
 
     let sec = sections[0];
     let cur = null, pendingStart = false, pendingEnding = 0;
@@ -95,6 +103,7 @@
     const open = () => (cur ??= { slots: [], toks: [], beatMode: false, copy: false, start: pendingStart, end: false, ending: pendingEnding, key: `${line}:${barlines}` });
     const lastBar = () => sec.bars.at(-1) ?? sections.slice(0, sections.indexOf(sec)).reverse().map((x) => x.bars.at(-1)).find(Boolean);
     const close = () => {
+      if (cur?.staff && !cur.slots.length && !cur.copy) cur.slots.push(null);
       if (cur && (cur.slots.length || cur.copy)) {
         const prev = lastBar();
         if (cur.copy && !cur.slots.length && prev) cur.slots = prev.slots, cur.beatMode = prev.beatMode, cur.fillFrom = prev.fillFrom;
@@ -115,7 +124,9 @@
       else if (tok === '%') { const b = open(); b.copy = true; b.toks.push(tok); }
       else if (tok === '!') { const b = open(); if (b.fillFrom == null) { b.toks.push(tok); b.fillFrom = b.slots.length; b.beatMode = true; if (!b.slots.length) b.slots.push(null); } }   // the rest of the measure is silent
       else if (tok === '.' || tok === '/') { const b = open(); b.toks.push(tok); b.beatMode = true; b.slots.push(b.slots.at(-1) ?? null); }
-      else if (tok === '-' || /^-\d+-$/.test(tok)) { const b = open(); b.toks.push(tok); b.slots.push(null); }
+      else if (/^-\d+-$/.test(tok)) { const b = open(); b.toks.push(tok); b.slots.push(null); b.rest = Math.min(+tok.slice(1, -1) || 1, 99); }
+      else if (/^==+$/.test(tok)) { const b = open(); b.toks.push(tok); b.staff = true; }
+      else if (tok === '-') { const b = open(); b.toks.push(tok); b.slots.push(null); }
       else { const c = parseChord(tok); if (c) { const b = open(); b.toks.push(tok); b.slots.push(c); } }
     }
     close();
@@ -131,7 +142,8 @@
         if (b.start && jumped !== i) { rs = i; pass = 1; }
         jumped = -1;
         if (b.ending && b.ending !== pass) { i++; continue; }
-        res.push({ beatMode: b.beatMode, slots: b.slots, fillFrom: b.fillFrom, key: b.key, text: b.toks.join(' '), br: !!(b.br || b.end) });   // a line end, or the end of a repeat ":]"
+        const rest = b.slots.length === 1 && !b.slots[0] ? b.rest || 1 : 1;   // a pause "-4-": that many measures
+        for (let k = 1; k <= rest; k++) res.push({ beatMode: b.beatMode, slots: b.slots, fillFrom: b.fillFrom, rest, key: b.key, text: b.toks.join(' '), br: k === rest && !!(b.br || b.end) });   // br: a line end, or the end of a repeat ":]"
         if (b.end && pass === 1) { pass = 2; jumped = rs; i = rs; continue; }
         i++;
       }

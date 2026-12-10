@@ -2,7 +2,7 @@
 // https://github.com/mpascucci/music_grid_markdown (musicmd/__init__.py, musicgrid.css), with the app's own tokens.
 // Used by the metronome for the Structure preview (whole tune, printable) and above the beats while playing (one section).
 //
-//   parse(text) -> doc = { title, subtitle, author, copyright, items, parts, partOf }
+//   parse(text) -> doc = { title, subtitle, tempo, author, copyright, items, parts, partOf }
 //     items: { type: 'section', route, name: [{ name, times } | 'arrow' | { note }], part }
 //            { type: 'row', bars, part } | { type: 'text', text, part } | { type: 'vspace', size, part }
 //     bar:   { key, size, caseText, ending, lead: [mark], chords: [{ text, cls, beats }], pause, staff, tail: [mark] }
@@ -16,7 +16,8 @@
 // (tune.js), so the bar being played can be found in the grid: el.querySelector(`[data-key="${bar.key}"]`).
 // Keep the bar-line tokens in step with tune.js.
 (function (root) {
-  const TOKEN = /\{[^}]*\}|\([^)]*\)|\|:|:\||\[:|:\]|\|\||\||\[|\]|:|[^\s|[\]{}():]+/g;
+  // The first alternative: a chord with its modifiers in parentheses (CHORD_MODS of tune.js); other "(…)" are comments.
+  const TOKEN = /[A-G][#b]?[^\s|[\]{}():]*\((?:(?:maj|Maj|M|Δ|add|sus|[b#])\d{1,2},?|alt)+\)(?:\/[A-G][#b]?)?|\{[^}]*\}|\([^)]*\)|\|:|:\||\[:|:\]|\|\||\||\[|\]|:|[^\s|[\]{}():]+/g;
   const BARLINE = { '|': '', '||': 'double', '[': 'start', ']': 'end', '|:': 'start', '[:': 'start', ':|': 'end', ':]': 'end' };
   const isChord = (tok) => !!(root.Tune && root.Tune.parseChord(tok));
   const KNOWN = /^(?:[-!%/.:]|\d+\/\d+|-\d+-|==+|\.i?[ls]|[{(].*)$/i;
@@ -81,7 +82,7 @@
   }
 
   function parse(text) {
-    const doc = { title: '', subtitle: '', author: '', copyright: '', items: [], parts: [{ section: null, items: [] }], partOf: new Map() };
+    const doc = { title: '', subtitle: '', tempo: 0, author: '', copyright: '', items: [], parts: [{ section: null, items: [] }], partOf: new Map() };
     let part = 0;
     const meter = { beats: 4 };   // the last time signature ("!" fills the rest of the bar: one beat per token before it)
     const add = (item) => { doc.items.push(item); if (item.part != null) doc.parts[item.part].items.push(item); };
@@ -90,10 +91,11 @@
       let m;
       if (!l || /^<.*>$/.test(l)) return;   // raw HTML lines of music_grid_markdown: not drawn
       if ((m = l.match(/^(#{1,3})\s*(.*)$/))) doc[m[1].length === 1 ? 'title' : 'subtitle'] = m[2];
+      else if ((m = l.match(/^tempo:\s*(\d+)\s*(?:bpm)?$/i))) doc.tempo = +m[1];   // "Tempo: 120": also played (app.js)
       else if ((m = l.match(/^author:\s*(.*)$/i))) doc.author = m[1];
       else if ((m = l.match(/^copyright:\s*(.*)$/i))) doc.copyright = m[1];
       else if ((m = l.match(/^%vspace(?:-(big|small))?%$/i))) add({ type: 'vspace', size: (m[1] || '').toLowerCase(), part });
-      else if (/^-\s/.test(l)) {
+      else if (/^-(\s|\s*\[)/.test(l)) {
         const sec = parseSection(l.slice(1), null);
         if (!sec.route && sec.name.some((x) => x.name)) { doc.parts.push({ section: sec, items: [] }); part = doc.parts.length - 1; }
         add(sec);
@@ -166,10 +168,11 @@
 
   function render(doc) {
     const page = el('div', 'mg');
-    if (doc.title || doc.subtitle || doc.author) {
+    if (doc.title || doc.subtitle || doc.tempo || doc.author) {
       const head = page.appendChild(el('div', 'mg-head'));
       if (doc.title) head.append(el('h1', 'mg-title', doc.title));
       if (doc.subtitle) head.append(el('h2', 'mg-subtitle', doc.subtitle));
+      if (doc.tempo) head.append(el('p', 'mg-tempo', `♩ = ${doc.tempo}`));
       if (doc.author) head.append(el('p', 'mg-author', doc.author));
     }
     page.append(...doc.items.map(renderItem));
