@@ -1,8 +1,9 @@
 // One Practice Room colour theme, shared by the home page and the apps; also: no long press menus (at the end).
 // Loaded synchronously in <head> (not `defer`), before the stylesheet, so the page never flashes the wrong theme.
 //
-// 'practice-room:theme' in localStorage: 'light' | 'dark', written only when the user clicks the footer button
-// of the home page; until then the system setting (prefers-color-scheme), followed live.
+// 'practice-room:theme' in localStorage: 'light' | 'dark', written when the user clicks the footer button of the
+// home page, and 'light' at a new user's first visit. Without it (users from before that default, who never
+// clicked the button): the system setting (prefers-color-scheme), followed live.
 // Sets <html data-theme="light|dark">: the stylesheets only key on that attribute. Fires a `themechange` event
 // on window after each change (canvases that cache CSS colours redraw on it).
 (() => {
@@ -12,6 +13,17 @@
   const valid = (v) => (v === 'light' || v === 'dark' ? v : null);
   const stored = () => { try { return valid(localStorage.getItem(KEY)); } catch { return null; } };
   let pinned = stored();   // also the fallback when storage is unavailable (set by the home page's message)
+
+  // New user (nothing saved by the app yet): light. The home page's <head> runs this before anything is saved.
+  const USED_KEYS = ['home:tab', 'home:tourSeen', 'metronome:v2'];
+  if (!pinned) {
+    try {
+      if (USED_KEYS.every((k) => localStorage.getItem(k) === null)) {
+        localStorage.setItem(KEY, 'light');
+        pinned = 'light';
+      }
+    } catch {}
+  }
 
   const resolve = () => pinned || (sys.matches ? 'light' : 'dark');
 
