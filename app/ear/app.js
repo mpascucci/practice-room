@@ -26,7 +26,11 @@ function renderHint() {
   hint.textContent = t(hint.dataset.i18n);
 }
 function showTab(tab) {
-  if (tab.getAttribute('aria-selected') !== 'true') { resetQuestion(); setDrone(false); }
+  if (tab.getAttribute('aria-selected') !== 'true') {
+    resetQuestion();
+    setDrone(false);
+    if (prefsReady) setSelecting(false);   // (before that, Select is not set up yet)
+  }
   for (const other of tabs) {
     other.setAttribute('aria-selected', other === tab);
     other.tabIndex = other === tab ? 0 : -1;
@@ -34,7 +38,7 @@ function showTab(tab) {
   }
   document.getElementById('scaleRow').hidden = tab.id !== 'tab-grades';
   document.getElementById('gradeShow').hidden = tab.id !== 'tab-grades';   // left of Play
-  document.getElementById('selectBtn').hidden = tab.id !== 'tab-intervals';   // Intervals only, left of Play
+  document.getElementById('selectBtn').hidden = !['tab-intervals', 'tab-intervals2', 'tab-maqam'].includes(tab.id);   // left of Play
   droneBtn.hidden = tab.id !== 'tab-grades' && tab.id !== 'tab-maqam';   // Drone: Tonal grades and Modes
   droneCutBtn.hidden = tab.id !== 'tab-grades';   // its cut: with the microphone, Tonal grades only
   micBtn.hidden = tab.id !== 'tab-grades';   // the microphone answers Tonal grades only
@@ -631,17 +635,32 @@ let harmonic = false;   // the Play style toggle of the shown tab: notes one aft
 const harmonicOf = { intervals: false, intervals2: true };   // each tab's own choice; Chords starts on Chord
 let pair = null;   // { first (midi), size (semitones), dir (1 up, -1 down), missed }, null: no question yet
 const randomInt = (n) => Math.floor(Math.random() * n);
-// Intervals, Select: the buttons pressed while it is on (sizes in semitones, 1..12) are outlined in blue; a run (from
-// Play) asks only those, or all of them if none is selected.
-const pickedSizes = new Set();
-let runSizes = [];   // the selection when the run started
+// Select (Intervals, Chords, Modes): the answers pressed while it is on are outlined in blue; a run (from Play) asks only
+// those, or all of them if none is selected. A button that can be selected has data-pick: the interval in semitones, the
+// chord's index in CHORDS, or the Base scale and the mode's index in it. Each exercise keeps its own selection.
+const picked = { intervals: new Set(), intervals2: new Set(), maqam: new Set() };
+let runSizes = [], runChords = [], runModes = [];   // the selection when the run started
 const selectBtn = document.getElementById('selectBtn');
 const selecting = () => selectBtn.getAttribute('aria-pressed') === 'true';
+const answersOf = (ex) => document.querySelector(`#panel-${ex} .answers`);
+// The outlines, after a press or when the buttons are rebuilt (difficulty, Base scale, language).
+function renderSelection() {
+  for (const [ex, set] of Object.entries(picked)) {
+    const buttons = [...answersOf(ex).querySelectorAll('[data-pick]')];
+    for (const b of buttons) b.classList.toggle('sel', set.has(b.dataset.pick));
+    answersOf(ex).classList.toggle('has-sel', buttons.some((b) => set.has(b.dataset.pick)));   // the others turn gray (style.css)
+  }
+}
 function setSelecting(on) {
   selectBtn.setAttribute('aria-pressed', on);
-  document.querySelector('#panel-intervals .answers').classList.toggle('selecting', on);   // the buttons glow (style.css)
+  for (const ex of Object.keys(picked)) answersOf(ex).classList.toggle('selecting', on);   // the buttons glow (style.css)
 }
-selectBtn.addEventListener('click', () => setSelecting(!selecting()));
+function togglePick(ex, b) {
+  const key = b.dataset.pick;
+  picked[ex][picked[ex].has(key) ? 'delete' : 'add'](key);
+  renderSelection();
+}
+selectBtn.addEventListener('click', () => { setSelecting(!selecting()); if (selecting()) clearPick(); });
 function newPair() {
   const size = runSizes.length ? runSizes[randomInt(runSizes.length)] : 1 + randomInt(12), dir = Math.random() < 0.5 ? 1 : -1;
   const low = 48 + +tonicSel.value + randomInt(24 - size + 1);
@@ -657,7 +676,7 @@ function askPair(at) {
 function playInterval() {
   audio();
   silence();
-  if (!pair) { runSizes = [...pickedSizes]; newPair(); }
+  if (!pair) { runSizes = [...picked.intervals].map(Number); newPair(); }
   setLed(null);
   askPair(ctx.currentTime + 0.05);
 }
@@ -693,16 +712,13 @@ function flash(b, state) {
 // Done: the class goes, otherwise the animation would play again whenever its tab is shown (display: none and back
 // restarts CSS animations).
 document.addEventListener('animationend', (e) => { if (e.animationName === 'answer-flash') e.target.classList.remove('flash'); });
-document.querySelectorAll('#panel-intervals .answers .btn').forEach((b, i) => b.addEventListener('click', () => {
-  if (selecting()) {   // Select: the press (un)selects the interval, it does not answer
-    const on = !pickedSizes.has(i + 1);
-    pickedSizes[on ? 'add' : 'delete'](i + 1);
-    b.classList.toggle('sel', on);
-    b.closest('.answers').classList.toggle('has-sel', pickedSizes.size > 0);   // the others turn gray (style.css)
-    return;
-  }
-  flash(b, guessInterval(i + 1));
-}));
+document.querySelectorAll('#panel-intervals .answers .btn').forEach((b, i) => {
+  b.dataset.pick = i + 1;
+  b.addEventListener('click', () => {
+    if (selecting()) { togglePick('intervals', b); return; }   // Select: the press (un)selects, it does not answer
+    flash(b, guessInterval(i + 1));
+  });
+});
 
 // ---------- Chords (tab-intervals2): the exercise ----------
 // One of the chords of the buttons, at random, on a random root: the root in octave 2 (C2..B2) as the bass, and above
@@ -778,7 +794,8 @@ const noBass = () => !bassOn;
 const renderBass = () => bassBtn.setAttribute('aria-pressed', String(bassOn));
 bassBtn.addEventListener('click', () => { bassOn = !bassOn; renderBass(); savePrefs(); });
 function newChord() {
-  const pool = chordPool(), index = pool[randomInt(pool.length)];
+  const all = chordPool(), chosenOnes = all.filter((i) => runChords.includes(i));
+  const pool = chosenOnes.length ? chosenOnes : all, index = pool[randomInt(pool.length)];
   chord = { pc: randomInt(12), index, inv: randomInt(CHORDS[index].length), oct: Math.random(), missed: false };
   if (withExt()) {
     const choices = extCount() === 2 ? CHORD_EXTS2[index] : CHORD_EXTS[index].map((n) => [n]);
@@ -832,7 +849,7 @@ const askChord = (at) => setReady(playChordAt(chord.index, at));
 function playChord() {
   audio();
   silence();
-  if (!chord) newChord();
+  if (!chord) { runChords = [...picked.intervals2].map(Number); newChord(); }
   setLed(null);
   askChord(ctx.currentTime + 0.05);
 }
@@ -900,6 +917,7 @@ function pickAnswer(b) {
 // (data-ext, semitones).
 const chordAnswers = document.getElementById('chordAnswers');
 function onChordButton(b) {
+  if (selecting()) { togglePick('intervals2', b); return; }
   if (withExt()) { pickAnswer(b); return; }
   const i = +b.dataset.chord;
   if (!chord) { previewChord(i); flash(b); }
@@ -949,6 +967,7 @@ function applyDifficulty() {
         b.type = 'button';
         b.className = 'btn';
         b.dataset.chord = i;
+        b.dataset.pick = i;
         b.textContent = CHORD_LABELS[i];
         b.addEventListener('click', () => onChordButton(b));
         kind.append(b);
@@ -957,7 +976,7 @@ function applyDifficulty() {
     }
     return row;
   }));
-  if (!withExt()) return;
+  if (!withExt()) { renderSelection(); return; }
   const row = document.createElement('div');
   row.className = 'row exts';
   for (const [n, label] of EXTENSIONS) {
@@ -966,11 +985,12 @@ function applyDifficulty() {
     b.className = 'btn';
     b.dataset.ext = n;
     b.textContent = label;
-    b.addEventListener('click', () => pickAnswer(b));
+    b.addEventListener('click', () => { if (!selecting()) pickAnswer(b); });   // Select: the chords only
     row.append(b);
   }
   chordAnswers.append(row);
   renderPick();
+  renderSelection();
 }
 difficultySel.addEventListener('change', () => { if (exercise === 'intervals2') resetQuestion(); applyDifficulty(); });   // the current chord may be out of the new set
 applyDifficulty();
@@ -1048,9 +1068,9 @@ const withFifth = ([name, up, down]) => [name, [...up, FIFTH[modesScaleSel.value
 const maqamList = () => (isMaqam() && fifthOn ? modeGroups().flat().map(withFifth) : modeGroups().flat());   // the maqams (or modes), in button order
 let maqam = null;   // { index, missed }, null: no question yet
 function newMaqam() {
+  const pool = runModes.length ? runModes : maqamList().map((_, i) => i);
   let index;
-  const n = maqamList().length;
-  do { index = randomInt(n); } while (n > 1 && index === maqam?.index);   // one mode only: the same again
+  do { index = pool[randomInt(pool.length)]; } while (pool.length > 1 && index === maqam?.index);   // one mode only: the same again
   maqam = { index, missed: false, mel: newMelody(index) };
 }
 // A tetrachord (maqam) or a mode on an octave (western) from time `at`: up and back down, the top note twice
@@ -1135,7 +1155,10 @@ const askMaqam = (at) => { setReady(playMode(maqam.index, at, maqam.mel)); };
 function playMaqam() {
   audio();
   silence();
-  if (!maqam) newMaqam();
+  if (!maqam) {
+    runModes = [...picked.maqam].filter((k) => k.startsWith(`${modesScaleSel.value}:`)).map((k) => +k.split(':')[1]);
+    newMaqam();
+  }
   setLed(null);
   askMaqam(ctx.currentTime + 0.05);
 }
@@ -1174,11 +1197,16 @@ function buildMaqamButtons() {
       b.type = 'button';
       b.className = 'btn';
       b.textContent = name;
-      b.addEventListener('click', () => flash(b, guessMaqam(index)));
+      b.dataset.pick = `${modesScaleSel.value}:${index}`;
+      b.addEventListener('click', () => {
+        if (selecting()) { togglePick('maqam', b); return; }
+        flash(b, guessMaqam(index));
+      });
       return b;
     }));
     return kind;
   }));
+  renderSelection();
 }
 modesScaleSel.addEventListener('change', () => { if (exercise === 'maqam') resetQuestion(); else maqam = null; buildMaqamButtons(); renderHint(); renderFifthBtn(); });
 function renderFifthBtn() {

@@ -210,6 +210,12 @@
 .app[data-exercise="grades"] .transport { flex-wrap: wrap; row-gap: 12px; }
 .app[data-exercise="grades"] .transport .side.start::after { content: ""; flex-basis: 100%; height: 0; }
 .transport .btn { padding: 0 12px; }
+/* Modes, narrow screens: Drone, Fifth, Random and Select, then Play and Replay on a second line */
+@media (max-width: 480px) {
+  .app[data-exercise="maqam"] .transport { flex-wrap: wrap; row-gap: 6px; }
+  .app[data-exercise="maqam"] .transport::before { content: ""; order: 1; flex-basis: 100%; height: 0; }
+  .app[data-exercise="maqam"] .transport .play { order: 2; }
+}
 .root-row { grid-template-columns: minmax(0, 12rem); justify-content: center; }
 #rootRow { grid-template-columns: repeat(3, minmax(0, 12rem)); }   /* Modes: Root note, Base scale and Speed */
 /* a pressed answer (grades, intervals): lit at once, then fades back to normal in .8 s like the LED (flash() in app.js).
@@ -285,23 +291,30 @@
 .transport .grade-show[hidden] { display: none; }
 .transport .grade-show label { padding: 0 12px; height: 44px; }
 
-/* Intervals: Select (left of Play) and the selected intervals, outlined in blue */
+/* Select (Intervals, Chords, Modes; left of Play) and the selected answers, outlined in blue */
 .transport #selectBtn[hidden] { display: none; }
 .transport #selectBtn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
-.answers.intervals .btn.sel { box-shadow: 0 0 0 2px #2b7fff; }
+.answers { --glow: 43, 127, 255; --glow-a: .5; --glow-sel-a: .6; --sel: #2b7fff; --pick-bg: #23456f; }
+:root[data-theme="light"] .answers { --glow: 0, 90, 224; --glow-a: .85; --glow-sel-a: .9; --sel: #005ae0; --pick-bg: #cde2ff; }   /* deeper and denser: it shows on the light page */
+.answers .btn.sel { box-shadow: 0 0 0 2px var(--sel); }
+.answers.selecting [data-pick].sel { background: var(--pick-bg); }   /* while Select is on only */
 
-/* Select on: the interval buttons glow gently and slowly (the selected ones keep their blue outline) */
+/* Select on: the answer buttons glow gently and slowly (the selected ones keep their blue outline) */
 @keyframes select-glow {   /* starts (and ends) at full glow */
-  0%, 100% { box-shadow: 0 0 10px 2px rgba(43, 127, 255, .5); }
-  50% { box-shadow: 0 0 0 0 rgba(43, 127, 255, 0); }
+  0%, 100% { box-shadow: 0 0 10px 2px rgba(var(--glow), var(--glow-a)); }
+  50% { box-shadow: 0 0 0 0 rgba(var(--glow), 0); }
 }
-.answers.intervals.selecting .btn { animation: select-glow 3s ease-in-out infinite; }
-.answers.intervals.selecting .btn.sel { animation-name: select-glow-sel; }
+.answers.selecting [data-pick] { animation: select-glow 3s ease-in-out infinite; }
+.answers.selecting [data-pick].sel { animation-name: select-glow-sel; }
 @keyframes select-glow-sel {
-  0%, 100% { box-shadow: 0 0 0 2px #2b7fff, 0 0 12px 3px rgba(43, 127, 255, .6); }
-  50% { box-shadow: 0 0 0 2px #2b7fff, 0 0 0 0 rgba(43, 127, 255, 0); }
+  0%, 100% { box-shadow: 0 0 0 2px var(--sel), 0 0 12px 3px rgba(var(--glow), var(--glow-sel-a)); }
+  50% { box-shadow: 0 0 0 2px var(--sel), 0 0 0 0 rgba(var(--glow), 0); }
 }
-@media (prefers-reduced-motion: reduce) { .answers.intervals.selecting .btn { animation: none; } }
+/* Reduced motion: no pulse, but the glow stays, steady */
+@media (prefers-reduced-motion: reduce) {
+  .answers.selecting [data-pick] { animation: none; box-shadow: 0 0 10px 2px rgba(var(--glow), var(--glow-a)); }
+  .answers.selecting [data-pick].sel { box-shadow: 0 0 0 2px var(--sel), 0 0 12px 3px rgba(var(--glow), var(--glow-sel-a)); }
+}
 
-/* Some intervals selected: the labels of the others are gray */
-.answers.intervals.has-sel .btn:not(.sel) { color: var(--muted); }
+/* Some answers selected: the labels of the others are gray */
+.answers.has-sel [data-pick]:not(.sel) { color: var(--muted); }

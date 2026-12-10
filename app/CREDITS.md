@@ -13,7 +13,7 @@ I created One Practice Room with the help of Claude Code. Almost all the code wa
 
 ## Contributors
 This application would not be possible without the precious help and feedback of my friends. Special thanks to (in alphabetical order):
-Raphael Bazard, Daniele Belardinelli, Piersante Falconi, Sebastien Llado, Gonçalo Mendoza, Federico Pascucci, Daniele Richiedei, Giacomo Serino, Antonello Sorrentino, Valerio Vantaggio, and many others.
+Raphael Bazard, Daniele Belardinelli, Andrea Crescenzi, Piersante Falconi, Natale La Riccia, Sebastien Llado, Gonçalo Mendoza, Federico Pascucci, Daniele Richiedei, Giacomo Serino, Antonello Sorrentino, Valerio Vantaggio, and many others.
 
 
 ## Special thanks
