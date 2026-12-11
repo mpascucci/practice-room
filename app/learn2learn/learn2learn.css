@@ -8,6 +8,11 @@
 .l2l-picture { flex: none; width: 18px; height: 18px; color: var(--l2l-color, currentColor); }
 .l2l-name { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .l2l-name:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 3px; border-radius: 3px; }
+/* An automatic card (it has an icon), folded: only the icon, the memory bar and its percentage, on one line. The name stays for screen readers and the keyboard. */
+.l2l-card:has(.l2l-picture):has(> .l2l-detail[hidden]) { position: relative; display: flex; align-items: center; gap: 10px; }
+.l2l-card:has(.l2l-picture):has(> .l2l-detail[hidden]) .l2l-row { flex: 1; margin-top: 0; }
+.l2l-card:has(.l2l-picture):has(> .l2l-detail[hidden]) .l2l-time { display: none; }
+.l2l-card:has(.l2l-picture):has(> .l2l-detail[hidden]) .l2l-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .l2l-detail { margin-top: 12px; cursor: default; }
 .l2l-detail[hidden] { display: none; }
 .l2l-cal { display: grid; grid-auto-flow: column; grid-template-rows: repeat(8, 11px); grid-auto-columns: 11px; gap: 2px; }
@@ -23,7 +28,7 @@
 .l2l-bar i { display: block; height: 100%; border-radius: 4px; background: var(--l2l-color, #2462c4); }
 .l2l-percent { min-width: 4ch; text-align: right; }
 .l2l-actions { display: flex; gap: 8px; margin-bottom: 10px; }
-.l2l-delete { margin-left: auto; color: var(--warn, #b3261e) !important; }
+.l2l-delete { color: var(--warn, #b3261e) !important; }
 .l2l-icon { flex: none; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line, #c3c8ce); border-radius: 50%; background: none; color: var(--text, #1b1e22); cursor: pointer; }
 .l2l-icon:hover { border-color: currentColor; }
 .l2l-icon svg { width: 14px; height: 14px; }

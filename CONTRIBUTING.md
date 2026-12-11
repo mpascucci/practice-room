@@ -24,3 +24,4 @@ If you are not comfortable with this, please do not submit code, but feel free t
 
 - Keep the offline behavior working: new files must be listed in `app/sw.js`.
 - Settings stay on the device: no tracking, no analytics, no external requests.
+- `app/musicgrid` is a git submodule. Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an existing clone. Without it the metronome shows no beats and its buttons do nothing.

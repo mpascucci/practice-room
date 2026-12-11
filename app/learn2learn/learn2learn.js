@@ -18,7 +18,7 @@
   const DAY = 864e5;
   const DAY_STARTS = 4;         // o'clock
   const FULL = 10;              // minutes of practice that fill an empty bar, unless set otherwise
-  const MIN_FILL = 10;          // the least they can be set to
+  const MIN_FILL = 5;           // the least they can be set to
   const MAX_FILL = 120;         // the most they can be set to
   const STRENGTH = DAY;         // S of R = e^(-t/S) on the first day of an item; it grows by this on each further day
   const KEPT = 400;             // days of history kept per item
@@ -155,12 +155,12 @@
       if (changed || (t - saved >= SAVE_EVERY && [...sessions.values()].some((s) => s.counted && s.running))) save();
     }
 
-    // The cards, the emptiest bar first.
+    // The cards: the user's own on top, then the emptiest bar first.
     function list() {
       const t = now(), today = dayOf(t);
       return Object.entries(items)
         .map(([id, item]) => ({ id, title: item.title, level: levelAt(item, t), ms: item.day === today ? item.ms : 0, today: item.day === today, total: item.total, days: item.days }))
-        .sort((a, b) => a.level - b.level);
+        .sort((a, b) => (a.title === undefined) - (b.title === undefined) || a.level - b.level);
     }
 
     // The last `count` practice days, oldest first: { date, ms (undefined: not practised), level (undefined: not yet
@@ -236,7 +236,7 @@
   function askFill(text, minutes, done) {
     const dialog = el('dialog', 'l2l-dialog'), form = el('form', ''), label = el('label', ''), input = el('input', '');
     const foot = el('div', 'l2l-foot'), cancel = el('button', 'l2l-btn'), ok = el('button', 'l2l-btn l2l-primary');
-    Object.assign(input, { type: 'range', min: MIN_FILL, max: MAX_FILL, step: 1, value: minutes });
+    Object.assign(input, { type: 'range', min: MIN_FILL, max: MAX_FILL, step: 5, value: minutes });
     const output = el('output', 'l2l-value');
     const show = () => {
       output.textContent = duration(input.value * 60e3);
