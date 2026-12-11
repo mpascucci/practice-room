@@ -21,6 +21,7 @@
     open = value;
     root.classList.toggle('open', open);
     openBtn.setAttribute('aria-expanded', open);
+    trackBtn.setAttribute('aria-pressed', open);   // lit while the panel shows
     scrim.classList.toggle('shown', open && !WIDE.matches);
     for (const e of behind()) e.inert = open && !WIDE.matches;   // the drawer is modal
     if (WIDE.matches && remember) { try { localStorage.setItem(KEY, open ? '1' : ''); } catch {} }
@@ -32,7 +33,7 @@
 
   openBtn.addEventListener('click', () => set(true, true));
   closeBtn.addEventListener('click', () => set(false, true));
-  trackBtn.addEventListener('click', () => set(true, true));
+  trackBtn.addEventListener('click', () => set(!open, !open));   // closing: the focus stays on it
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open && !WIDE.matches && !document.querySelector('dialog[open]')) set(false, true); });
 
   // The guided tour points at the app: the drawer makes way for it.

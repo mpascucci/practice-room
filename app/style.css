@@ -296,20 +296,20 @@ body {
   .copyright .cof-q { display: inline; }   /* over its hidden attribute */
 }
 
-/* "track", left of Install: its word, or only its icon while the Install button takes the room */
-.track-ico { display: none; vertical-align: -.25em; }
-.track-long { display: none; }
-@media not (display-mode: standalone) {
-  .copyright:has(#installBtn:not([hidden])) .track-ico { display: inline; }
-  @media (max-width: 679px) {   /* wider windows have their own label, below */
-    .copyright:has(#installBtn:not([hidden])) .track-label { display: none; }
-  }
+/* The practice tracker's link, left of Install: icon and name; in small windows the icon alone, outlined like Share. */
+.track-ico { vertical-align: -.25em; margin-right: .25em; }
+@media (max-width: 679px) {   /* narrower than this, the name wraps the footer */
+  .copyright #trackBtn { text-decoration: none; border: 1px solid currentColor; padding: 0 .5rem; border-radius: 4px; }
+  .copyright #trackBtn:hover { border-color: var(--text); }
+  .track-ico { margin-right: 0; }
+  .track-long { display: none; }
 }
-@media (min-width: 680px) {   /* medium and large windows: icon and "practice tracker", with or without Install (narrower, it wraps the footer) */
-  .copyright .track-ico { display: inline; margin-right: .25em; }
-  .copyright #trackBtn .track-label { display: none; }
-  .copyright .track-long { display: inline; }
-}
+
+/* lit while the panel is open (a click closes it); the negative margin keeps the others in place */
+.copyright #trackBtn[aria-pressed="true"] { margin: 0 -.35rem; padding: 0 .35rem; border-radius: 4px; text-decoration: none; background: var(--native-bg); color: var(--native-fg); }
+@media (max-width: 679px) { .copyright #trackBtn[aria-pressed="true"] { margin: 0; padding: 0 .5rem; border-color: var(--native-bg); } }
+@media (max-width: 399px) { .copyright #trackBtn[aria-pressed="true"] { padding: 0 .25rem; } }
+@media (max-width: 399px) { .copyright #shareBtn, .copyright #trackBtn { padding: 0 .25rem; } }   /* one line still, with Install */
 
 #installBtn { text-decoration: none; background: var(--muted); color: var(--bar); padding: 0 .5rem; border-radius: 4px; }
 /* On load: slide in from the right, then a quick wiggle, then a pulse ring for ~5s (4 x 1.25s). */
