@@ -1,20 +1,26 @@
 // The guided tours (engine: tour.js). One list per tour; the steps are shown in order.
 //
-// A step: { sel, text, app, place }
+// A step: { sel, text, app, place, button }
 //   sel    CSS selector of the element to point at (the first visible match). A list of selectors is tried in order:
 //          ['#a', '#b'] = #a if shown, else #b.
 //   text   key of the step's text in strings.js (tour… keys, one entry per language).
 //   app    look for `sel` in that app's page (its tab); omit it for the top bar and the footer.
+//   tracker  the target is in the practice tracker panel: the tour opens it (and puts it back afterwards).
+//   button  key of the text of the button of a single-bubble tour (default: "Got it").
 //   place  'above' or 'below' forces the side of the bubble (default: below, above when there is no room).
 // A step whose element is missing or hidden is skipped, so one list works on every screen size.
 //
 // `intro` (one bubble pointing at Help) is shown once, at the first launch. The footer's Help link asks which tour to
 // run: the whole app (`shell`) or the open tab (the tour named like the app).
+// `trackerNews` tells those who had the intro at an earlier launch that the practice tracker is there, once.
 // To change a text: edit it in strings.js. To add a step: add a line here and its text in strings.js (all languages).
 // To remove or reorder steps: edit the lines.
 const TOURS = {
   intro: [
     { sel: '#helpBtn', text: 'tourIntro', place: 'above' },
+  ],
+  trackerNews: [
+    { sel: ['#trackerOpen', '#trackBtn'], text: 'tourTrackerNews', button: 'tourDismiss' },
   ],
   shell: [
     { sel: '.bar', text: 'tourTabs' },
@@ -23,6 +29,12 @@ const TOURS = {
     // exercise mode: never left out (the Metronome tab is hidden while rhythm practice is open: its twin then)
     { sel: ['#tab-metronome', '#tab-rhythm'], text: 'tourTwin' },
     { sel: ['.slot[data-app="metronome"] .twin', '.slot[data-app="rhythm"] .twin'], text: 'tourTwinBtn' },   // large displays only
+    // the practice tracker: its way in (the side rail on large screens, else the footer), then inside it
+    { sel: ['#trackerOpen', '#trackBtn'], text: 'tourTracker' },
+    { sel: '.l2l-scroll', text: 'tourTrackerCards', tracker: true },
+    { sel: '#trackerAdd', text: 'tourTrackerAdd', tracker: true },
+    { sel: '#trackerSettings', text: 'tourTrackerSettings', tracker: true },
+    { sel: '.l2l-overview', text: 'tourTrackerOverview', tracker: true },
     // the footer, left to right (Credits and the GitHub link are hidden on narrow screens, Install in the installed app)
     { sel: '.lang-pick', text: 'tourLang', place: 'above' },
     { sel: '#themeBtn', text: 'tourTheme', place: 'above' },

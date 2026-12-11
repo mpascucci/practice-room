@@ -645,3 +645,61 @@ I18N.add({
   de: { l2lSettingsBtn: 'Einstellungen des Protokolls', l2lSettings: 'Einstellungen', l2lFill: 'Übeminuten, die einen Gedächtnisbalken füllen', l2lSave: 'Speichern', l2lHowLong: 'Wie lange?', l2lHourMore: '1 h oder mehr', l2lDelete: 'Löschen', l2lConfirm: '„{t}“ und den Verlauf löschen?', l2lTotal: 'insgesamt {t}', l2lDone: 'gemacht', l2lAdd: 'Aktivität hinzufügen', l2lDoneToday: 'heute erledigt', l2lNewTitle: 'Neue Aktivität', l2lName: 'Titel', l2lOk: 'Hinzufügen', l2lCancel: 'Abbrechen', l2lRefill: 'Gerade gemacht: {t}', l2lDynamics: 'Dynamik', l2lEmpty: 'Übe etwas eine Minute lang, dann erscheint es hier.', l2lToday: '{t} heute', l2lNotToday: 'heute nicht', l2lLife: 'Gedächtnis', trackLong: 'Übeprotokoll', trackLink: 'Protokoll', tracker: 'Übeprotokoll', trackerEmpty: 'Das Protokoll ist noch nicht verfügbar.' },
   pt: { l2lSettingsBtn: 'Ajustes do registro', l2lSettings: 'Ajustes', l2lFill: 'Minutos de estudo que enchem uma barra de memória', l2lSave: 'Salvar', l2lHowLong: 'Quanto tempo?', l2lHourMore: '1 h ou mais', l2lDelete: 'Excluir', l2lConfirm: 'Excluir “{t}” e o histórico?', l2lTotal: '{t} no total', l2lDone: 'feito', l2lAdd: 'Adicionar uma atividade', l2lDoneToday: 'feito hoje', l2lNewTitle: 'Nova atividade', l2lName: 'Título', l2lOk: 'Adicionar', l2lCancel: 'Cancelar', l2lRefill: 'Feito agora: {t}', l2lDynamics: 'Dinâmica', l2lEmpty: 'Estude algo por um minuto e ele aparece aqui.', l2lToday: '{t} hoje', l2lNotToday: 'hoje não', l2lLife: 'memória', trackLong: 'registro de estudo', trackLink: 'registro', tracker: 'Registro de estudo', trackerEmpty: 'O registro ainda não está disponível.' },
 });
+
+// Guided tour: the practice tracker
+I18N.add({
+  en: {
+    tourTrackerNews: 'New: the practice tracker keeps count of what you practise and what needs a refresh. Open it from here.',
+    tourDismiss: 'Dismiss',
+    tourTracker: 'The practice tracker: what you have been practising, and what needs a refresh.',
+    tourTrackerCards: 'A card appears after one minute of practice. Its memory bar empties as days pass; click a card for its history.',
+    tourTrackerAdd: 'Add an activity of your own, and tell it how long you practised.',
+    tourTrackerSettings: 'How much practice fills a memory bar.',
+    tourTrackerOverview: 'All your activity together, day by day.',
+  },
+  it: {
+    tourTrackerNews: 'Novità: il diario di studio tiene conto di cosa studi e di cosa va rinfrescato. Si apre da qui.',
+    tourDismiss: 'Chiudi',
+    tourTracker: 'Il diario di studio: cosa hai studiato e cosa va rinfrescato.',
+    tourTrackerCards: 'Dopo un minuto di studio compare una scheda. La sua barra della memoria si svuota col passare dei giorni; clicca una scheda per la cronologia.',
+    tourTrackerAdd: 'Aggiungi una tua attività e indica quanto tempo l’hai studiata.',
+    tourTrackerSettings: 'Quanto studio riempie una barra della memoria.',
+    tourTrackerOverview: 'Tutta la tua attività, giorno per giorno.',
+  },
+  fr: {
+    tourTrackerNews: 'Nouveau : le suivi de pratique garde trace de ce que vous travaillez et de ce qui est à rafraîchir. Ouvrez-le ici.',
+    tourDismiss: 'Ignorer',
+    tourTracker: 'Le suivi de pratique : ce que vous avez travaillé et ce qui est à rafraîchir.',
+    tourTrackerCards: 'Une fiche apparaît après une minute de travail. Sa barre de mémoire se vide au fil des jours ; cliquez sur une fiche pour son historique.',
+    tourTrackerAdd: 'Ajoutez une activité à vous et indiquez combien de temps vous l’avez travaillée.',
+    tourTrackerSettings: 'La durée de travail qui remplit une barre de mémoire.',
+    tourTrackerOverview: 'Toute votre activité, jour par jour.',
+  },
+  es: {
+    tourTrackerNews: 'Novedad: el registro de práctica lleva la cuenta de lo que practicas y de lo que conviene repasar. Ábrelo desde aquí.',
+    tourDismiss: 'Descartar',
+    tourTracker: 'El registro de práctica: lo que has practicado y lo que conviene repasar.',
+    tourTrackerCards: 'Tras un minuto de práctica aparece una tarjeta. Su barra de memoria se vacía con los días; pulsa una tarjeta para ver su historial.',
+    tourTrackerAdd: 'Añade una actividad propia e indica cuánto tiempo la has practicado.',
+    tourTrackerSettings: 'Cuánta práctica llena una barra de memoria.',
+    tourTrackerOverview: 'Toda tu actividad, día a día.',
+  },
+  de: {
+    tourTrackerNews: 'Neu: Das Übeprotokoll merkt sich, was du übst und was aufgefrischt werden sollte. Hier öffnest du es.',
+    tourDismiss: 'Verwerfen',
+    tourTracker: 'Das Übeprotokoll: was du geübt hast und was aufgefrischt werden sollte.',
+    tourTrackerCards: 'Nach einer Minute Üben erscheint eine Karte. Ihr Gedächtnisbalken leert sich mit den Tagen; klicke auf eine Karte für den Verlauf.',
+    tourTrackerAdd: 'Füge eine eigene Aktivität hinzu und gib an, wie lange du geübt hast.',
+    tourTrackerSettings: 'Wie viel Üben einen Gedächtnisbalken füllt.',
+    tourTrackerOverview: 'Deine gesamte Aktivität, Tag für Tag.',
+  },
+  pt: {
+    tourTrackerNews: 'Novidade: o registro de estudo acompanha o que você estuda e o que precisa ser revisto. Abra-o aqui.',
+    tourDismiss: 'Dispensar',
+    tourTracker: 'O registro de estudo: o que você estudou e o que precisa ser revisto.',
+    tourTrackerCards: 'Depois de um minuto de estudo aparece um cartão. A barra de memória esvazia com o passar dos dias; clique num cartão para ver o histórico.',
+    tourTrackerAdd: 'Adicione uma atividade sua e indique por quanto tempo a estudou.',
+    tourTrackerSettings: 'Quanto estudo enche uma barra de memória.',
+    tourTrackerOverview: 'Toda a sua atividade, dia a dia.',
+  },
+});

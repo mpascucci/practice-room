@@ -17,15 +17,18 @@
   new ResizeObserver(() => document.documentElement.style.setProperty('--foot', `${footer.offsetHeight}px`)).observe(footer);
   let open = false;
 
-  function set(value, focus = false) {
+  function set(value, focus = false, remember = true) {
     open = value;
     root.classList.toggle('open', open);
     openBtn.setAttribute('aria-expanded', open);
     scrim.classList.toggle('shown', open && !WIDE.matches);
     for (const e of behind()) e.inert = open && !WIDE.matches;   // the drawer is modal
-    if (WIDE.matches) { try { localStorage.setItem(KEY, open ? '1' : ''); } catch {} }
+    if (WIDE.matches && remember) { try { localStorage.setItem(KEY, open ? '1' : ''); } catch {} }
     if (focus) (open ? closeBtn : WIDE.matches ? openBtn : trackBtn).focus({ preventScroll: true });   // the panel is still sliding
   }
+
+  // For the guided tour (tour.js): shows or hides the panel without changing what is remembered.
+  window.Tracker = { get open() { return open; }, show: (value) => set(value, false, false) };
 
   openBtn.addEventListener('click', () => set(true, true));
   closeBtn.addEventListener('click', () => set(false, true));

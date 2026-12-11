@@ -5,7 +5,8 @@
 // (same origin) and offset by the iframe's position.
 // Nothing is forced: the tours run only from the footer's Help link, which asks which one: the whole app (`shell`,
 // the top bar) or the open tab (named like the app). The first
-// launch (old users too, once) shows only the `intro` mini-tour, which points at Help. Seen tours: localStorage
+// launch (old users too, once) shows only the `intro` mini-tour, which points at Help; a later one, once, `trackerNews`
+// (the practice tracker). Seen tours: localStorage
 // 'home:tourSeen' (JSON array of tour ids), written when a tour ends in any way.
 // Dev: ?tour forgets the seen tours at load.
 (() => {
@@ -145,9 +146,18 @@
       await ready(app);
       pane(app).contentDocument.addEventListener('scroll', layout, true);   // a scrolled app page moves the target
     }
-    const steps = list.filter((s) => target(s));
+    // steps in the practice tracker count although it is closed: it is opened when their turn comes
+    const steps = list.filter((s) => (s.tracker ? window.Learn2learn : target(s)));
+    const wasOpen = window.Tracker?.open;
+    const panel = async (open) => {
+      if (!window.Tracker || Tracker.open === open) return;
+      Tracker.show(open);
+      await new Promise((res) => setTimeout(res, 300));   // it slides in
+    };
     for (let i = 0; i < steps.length; i++) {
-      const step = steps[i], el = target(step);
+      const step = steps[i];
+      await panel(step.tracker ? true : wasOpen);
+      const el = target(step);
       if (!el) continue;   // gone since the tour started
       reveal(el);
       current = { step, el };
@@ -159,11 +169,14 @@
         count.textContent = one ? '' : t('tourCount', { n: i + 1, total: steps.length });
         skipBtn.hidden = one;
         skipBtn.textContent = t('tourSkip');
-        nextBtn.textContent = t(one ? 'tourGotIt' : i === steps.length - 1 ? 'tourDone' : 'tourNext');
+        nextBtn.textContent = t(one ? step.button ?? 'tourGotIt' : i === steps.length - 1 ? 'tourDone' : 'tourNext');
       });
       if (await wait() === 'skip') break;
     }
+    current = null;
+    await panel(wasOpen);
     markSeen(id);
+    if (id === 'shell') markSeen('trackerNews');   // it showed the tracker
   }
 
   // Runs the tours in `ids` one after the other (those already seen are left out unless `force`).
@@ -186,7 +199,9 @@
   // ---------- Triggers ----------
   // The footer's Help link: asks for the tour of the whole app (the top bar) or of the open tab.
   document.getElementById('helpBtn').addEventListener('click', () => run(null, { force: true, ask: true }));
-  // First launch: only the mini-tour pointing at Help. The changelog waits for a later load (app.js).
-  window.tourFirstRun = !seen.has('intro');
-  if (window.tourFirstRun) run(['intro']);
+  // First launch: only the mini-tour pointing at Help. A later one, once: the news of the practice tracker. The
+  // changelog waits for a later load than either (app.js).
+  const first = !seen.has('intro') ? 'intro' : !seen.has('trackerNews') ? 'trackerNews' : null;
+  window.tourFirstRun = !!first;
+  if (first) run([first]);
 })();
