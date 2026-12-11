@@ -1,0 +1,4 @@
+[submodule "app/musicgrid"]
+	path = app/musicgrid
+	url = https://github.com/mpascucci/music_grid_markdown.git
+	branch = app-only
