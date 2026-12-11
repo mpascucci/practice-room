@@ -635,3 +635,13 @@ I18N.add({
     tourMetroLink: 'Toque o metrônomo com a faixa. Toque aqui no ritmo para definir o andamento dele.',
   },
 });
+
+// Practice tracker side panel
+I18N.add({
+  en: { tracker: 'Practice tracker', trackerEmpty: 'The tracker is not built yet.' },
+  it: { tracker: 'Diario di studio', trackerEmpty: 'Il diario non è ancora pronto.' },
+  fr: { tracker: 'Suivi de pratique', trackerEmpty: 'Le suivi n’est pas encore disponible.' },
+  es: { tracker: 'Registro de práctica', trackerEmpty: 'El registro aún no está disponible.' },
+  de: { tracker: 'Übeprotokoll', trackerEmpty: 'Das Protokoll ist noch nicht verfügbar.' },
+  pt: { tracker: 'Registro de estudo', trackerEmpty: 'O registro ainda não está disponível.' },
+});

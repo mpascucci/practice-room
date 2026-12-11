@@ -437,3 +437,61 @@ body {
 .tour-count { flex: 1; text-align: center; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tour-next { padding: 0 18px; min-height: 36px; background: var(--focus); border-color: var(--focus); color: var(--native-fg); }
 @media (prefers-reduced-motion: reduce) { .tour-hole { transition: none; } }
+
+/* ---------- Practice tracker side panel (tracker.js) ----------
+   Small windows (default): the panel is a drawer over the app, with a grip on the right edge of the panes.
+   Wide windows: a rail beside the panes that expands into a column. No accent colour: the colours name instruments. */
+.stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+.stage .panes { min-width: 0; }
+.tracker-rail {
+  position: absolute; right: 0; top: 50%; translate: 0 -50%; z-index: 2;
+  width: 14px; height: 96px; padding: 0; display: grid; place-items: center;   /* no wider than the apps' side padding: it covers none of their controls */
+  border: 0; background: none; color: var(--muted); cursor: pointer; touch-action: pan-y;
+}
+.tracker-rail::before { content: ""; position: absolute; inset: 0; border: 1px solid var(--line); border-right: 0; border-radius: 8px 0 0 8px; background: var(--bar); box-shadow: 0 2px 8px var(--shadow); }
+.tracker-rail svg { position: relative; width: 12px; height: 12px; }
+.tracker-rail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tracker-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 9;
+  width: min(86vw, 340px); display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0;
+  background: var(--bar); border-left: 1px solid var(--line);
+  transform: translateX(100%); visibility: hidden; touch-action: pan-y;
+  transition: transform .25s ease, visibility 0s .25s;
+}
+.tracker.open .tracker-panel { transform: none; visibility: visible; transition: transform .25s ease; box-shadow: -12px 0 32px var(--shadow); }
+.tracker.dragging .tracker-panel { visibility: visible; transition: none; }
+.tracker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); }
+.tracker-head h2 { margin: 0; font-size: 1rem; }
+.tracker-close { flex: none; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--hover); color: var(--muted); cursor: pointer; }
+.tracker-close:hover { color: var(--text); background: var(--press); }
+.tracker-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tracker-close svg { width: 18px; height: 18px; }
+.tracker-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px; color: var(--muted); }
+.tracker-body p { margin: 0; }
+.tracker-scrim { position: fixed; inset: 0; z-index: 8; background: rgba(0, 0, 0, .5); opacity: 0; visibility: hidden; transition: opacity .25s, visibility 0s .25s; }
+.tracker-scrim.shown { opacity: 1; visibility: visible; transition: opacity .25s; }
+
+@media (min-width: 900px) and (min-height: 500px) {   /* as in tracker.js */
+  /* the panel is a column beside both the top bar and the app, which narrow to make room; the footer stays full width */
+  .shell { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .stage { display: contents; }
+  .bar { grid-area: 1 / 1; container: bar / inline-size; }
+  @container bar (max-width: 900px) {   /* narrowed by the open panel: icons only, as on phones (the twin buttons stay) */
+    .slot { gap: 4px; padding-left: 8px; }
+    .name .label, .led, .info:not(.warn) { display: none; }
+    .slot.playing .name .ico { color: var(--c); }
+  }
+  .panes { grid-area: 2 / 1; min-width: 0; }
+  .copyright { grid-area: 3 / 1 / 4 / -1; }
+  .tracker { grid-area: 1 / 2 / 3 / 3; width: 44px; display: flex; min-height: 0; border-left: 1px solid var(--edge); background: var(--bar); }
+  .tracker.open { width: 320px; display: grid; grid-template-rows: subgrid; }   /* its header is as tall as the top bar */
+  .tracker-rail { position: static; translate: none; width: 100%; height: auto; padding: 14px 0; align-content: start; }
+  .tracker-rail::before { content: none; }
+  .tracker-rail svg { width: 22px; height: 22px; }
+  .tracker-rail:hover { color: var(--text); background: var(--hover); }
+  .tracker.open .tracker-rail { display: none; }
+  .tracker-panel { position: static; display: none; width: 100%; padding: 0; border: 0; transform: none; }
+  .tracker.open .tracker-panel { display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; min-height: 0; box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) { .tracker-panel, .tracker.open .tracker-panel, .tracker-scrim, .tracker-scrim.shown { transition: none; } }
