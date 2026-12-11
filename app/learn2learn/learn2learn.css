@@ -1,0 +1,48 @@
+/* learn2learn's cards. A host page can set --text, --muted, --line, --tab-active, and --l2l-color and --l2l-bg per card. */
+.l2l-empty { margin: 0; color: var(--muted, #5d646c); }
+.l2l-empty[hidden] { display: none; }
+.l2l-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.l2l-card { padding: 10px 12px; border: 1px solid var(--line, #c3c8ce); border-radius: 10px; background: var(--l2l-bg, var(--tab-active, #fff)); color: var(--text, #1b1e22); }
+.l2l-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.l2l-card { cursor: pointer; }
+.l2l-picture { flex: none; width: 18px; height: 18px; color: var(--l2l-color, currentColor); }
+.l2l-name { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.l2l-name:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 3px; border-radius: 3px; }
+.l2l-detail { margin-top: 12px; cursor: default; }
+.l2l-detail[hidden] { display: none; }
+.l2l-cal { display: grid; grid-auto-flow: column; grid-template-rows: repeat(8, 11px); grid-auto-columns: 11px; gap: 2px; }
+.l2l-weekday { color: var(--muted, #5d646c); font-size: .6rem; line-height: 11px; text-align: center; }
+.l2l-month { justify-self: start; color: var(--muted, #5d646c); font-size: .6rem; line-height: 11px; white-space: nowrap; }
+.l2l-month.l2l-last { justify-self: end; }   /* the last weeks: towards the inside, not past the card */
+.l2l-day { border-radius: 2px; background: color-mix(in srgb, var(--focus, #2462c4) var(--l2l-strength, 0%), var(--line, #c3c8ce)); }
+.l2l-total { margin: 10px 0 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.l2l-time { margin-left: auto; }
+.l2l-time, .l2l-percent { color: var(--muted, #5d646c); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.l2l-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.l2l-bar { flex: 1; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line, #c3c8ce); }
+.l2l-bar i { display: block; height: 100%; border-radius: 4px; background: var(--l2l-color, #2462c4); }
+.l2l-percent { min-width: 4ch; text-align: right; }
+.l2l-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+.l2l-delete { margin-left: auto; color: var(--warn, #b3261e) !important; }
+.l2l-icon { flex: none; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line, #c3c8ce); border-radius: 50%; background: none; color: var(--text, #1b1e22); cursor: pointer; }
+.l2l-icon:hover { border-color: currentColor; }
+.l2l-icon svg { width: 14px; height: 14px; }
+.l2l-refill { width: 26px; height: 26px; margin: -4px 0; }   /* takes no height in the title line */
+.l2l-icon:focus-visible, .l2l-btn:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.l2l-dialog { width: min(92vw, 340px); padding: 18px 20px 16px; border: 1px solid var(--line, #c3c8ce); border-radius: 14px; background: var(--tab-active, #fff); color: var(--text, #1b1e22); }
+.l2l-dialog::backdrop { background: rgba(0, 0, 0, .65); }
+.l2l-title { display: block; margin-bottom: 12px; font-weight: 600; font-size: 1.1rem; }
+.l2l-dialog input { box-sizing: border-box; width: 100%; padding: 9px 11px; border: 1px solid var(--line, #c3c8ce); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+.l2l-field { display: block; margin-bottom: 8px; }
+.l2l-value { display: block; margin-bottom: 6px; text-align: center; font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.l2l-dialog input[type="range"] { padding: 0; border: 0; accent-color: var(--focus, #2462c4); cursor: pointer; }
+.l2l-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.l2l-btn { min-height: 38px; padding: 0 18px; border: 1px solid var(--line, #c3c8ce); border-radius: 9px; background: none; color: inherit; font: 600 .95rem system-ui, sans-serif; cursor: pointer; }
+.l2l-menu { position: fixed; margin: 0; padding: 0; border: 1px solid var(--line, #c3c8ce); border-radius: 12px; background: var(--tab-active, #fff); color: var(--text, #1b1e22); box-shadow: 0 8px 24px var(--shadow, #0003); }
+.l2l-menu::backdrop { background: transparent; }
+.l2l-menu div { display: flex; flex-direction: column; gap: 6px; padding: 10px; min-width: 140px; }
+.l2l-menu-title { padding: 0 2px; font-size: .85rem; font-weight: 600; }
+.l2l-question { margin: 0; overflow-wrap: anywhere; }
+.l2l-danger { border-color: #b23a3a; background: #b23a3a; color: #fff; }
+.l2l-primary { border-color: var(--focus, #2462c4); background: var(--focus, #2462c4); color: var(--native-fg, #fff); }
+.l2l-overview { flex: none; padding: 10px 0 0; border-top: 1px solid var(--line, #c3c8ce); margin-top: 12px; color: var(--text, #1b1e22); }

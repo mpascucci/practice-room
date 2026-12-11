@@ -1239,6 +1239,8 @@ function resetQuestion() {
 // repeats the current question.
 const playBtn = document.querySelector('.transport > .play');
 const questionOn = () => (exercise === 'grades' ? target !== null : exercise === 'intervals' ? !!pair : exercise === 'intervals2' ? !!chord : !!maqam);
+// For the home page's practice tracker (../tracker.js): a round under way, or the dynamics microphone listening.
+function practising() { return { ear: questionOn(), dynamics: Dyn.listening() }; }
 function syncPlay() {
   const on = questionOn();
   playBtn.setAttribute('aria-pressed', String(on));

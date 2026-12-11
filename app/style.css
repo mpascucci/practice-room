@@ -290,12 +290,25 @@ body {
 /* very small screens: no room for Credits in the footer */
 @media (max-width: 349px) { .credits-link { display: none; } }
 
-/* Small screens, only while the Install button is shown: "Buy me a coffee ☕" shrinks to "Coffee? ☕" */
+/* Small screens, in the browser and in the installed app: "Buy me a coffee ☕" shrinks to "Coffee? ☕" */
 @media (max-width: 600px) {
-  @media not (display-mode: standalone) {
-    .copyright:has(#installBtn:not([hidden])) .cof-long { display: none; }
-    .copyright:has(#installBtn:not([hidden])) .cof-q { display: inline; }
+  .cof-long { display: none; }
+  .copyright .cof-q { display: inline; }   /* over its hidden attribute */
+}
+
+/* "track", left of Install: its word, or only its icon while the Install button takes the room */
+.track-ico { display: none; vertical-align: -.25em; }
+.track-long { display: none; }
+@media not (display-mode: standalone) {
+  .copyright:has(#installBtn:not([hidden])) .track-ico { display: inline; }
+  @media (max-width: 679px) {   /* wider windows have their own label, below */
+    .copyright:has(#installBtn:not([hidden])) .track-label { display: none; }
   }
+}
+@media (min-width: 680px) {   /* medium and large windows: icon and "practice tracker", with or without Install (narrower, it wraps the footer) */
+  .copyright .track-ico { display: inline; margin-right: .25em; }
+  .copyright #trackBtn .track-label { display: none; }
+  .copyright .track-long { display: inline; }
 }
 
 #installBtn { text-decoration: none; background: var(--muted); color: var(--bar); padding: 0 .5rem; border-radius: 4px; }
@@ -438,37 +451,41 @@ body {
 .tour-next { padding: 0 18px; min-height: 36px; background: var(--focus); border-color: var(--focus); color: var(--native-fg); }
 @media (prefers-reduced-motion: reduce) { .tour-hole { transition: none; } }
 
+/* the tracker's cards: each on the background of its app's own page (the --bg of the apps' style sheets) */
+:root { --bg-metronome: #242424; --bg-drone: #1c1a17; --bg-player: #161a19; --bg-exercise: #242424; }
+:root[data-theme="light"] { --bg-metronome: #e2eaf5; --bg-drone: #e9e3d8; --bg-player: #e3ebe8; --bg-exercise: #eee5ee; }
+
 /* ---------- Practice tracker side panel (tracker.js) ----------
-   Small windows (default): the panel is a drawer over the app, with a grip on the right edge of the panes.
+   Small windows (default): the panel is a drawer over the app, opened from the footer.
    Wide windows: a rail beside the panes that expands into a column. No accent colour: the colours name instruments. */
 .stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
 .stage .panes { min-width: 0; }
-.tracker-rail {
-  position: absolute; right: 0; top: 50%; translate: 0 -50%; z-index: 2;
-  width: 14px; height: 96px; padding: 0; display: grid; place-items: center;   /* no wider than the apps' side padding: it covers none of their controls */
-  border: 0; background: none; color: var(--muted); cursor: pointer; touch-action: pan-y;
-}
-.tracker-rail::before { content: ""; position: absolute; inset: 0; border: 1px solid var(--line); border-right: 0; border-radius: 8px 0 0 8px; background: var(--bar); box-shadow: 0 2px 8px var(--shadow); }
-.tracker-rail svg { position: relative; width: 12px; height: 12px; }
+.tracker-rail { display: none; }   /* wide windows only */
+.tracker-rail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tracker-rail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tracker-panel {
-  position: fixed; top: 0; right: 0; bottom: 0; z-index: 9;
-  width: min(86vw, 340px); display: flex; flex-direction: column;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0;
-  background: var(--bar); border-left: 1px solid var(--line);
-  transform: translateX(100%); visibility: hidden; touch-action: pan-y;
+  position: fixed; top: 0; right: 0; bottom: var(--foot, 0px); z-index: 9;
+  width: 100%; display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);   /* the footer has the bottom inset */
+  background: var(--bar);
+  transform: translateX(100%); visibility: hidden;
   transition: transform .25s ease, visibility 0s .25s;
 }
 .tracker.open .tracker-panel { transform: none; visibility: visible; transition: transform .25s ease; box-shadow: -12px 0 32px var(--shadow); }
-.tracker.dragging .tracker-panel { visibility: visible; transition: none; }
 .tracker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); }
 .tracker-head h2 { margin: 0; font-size: 1rem; }
-.tracker-close { flex: none; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--hover); color: var(--muted); cursor: pointer; }
-.tracker-close:hover { color: var(--text); background: var(--press); }
-.tracker-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.tracker-close svg { width: 18px; height: 18px; }
+.tracker-settings { margin-left: auto; }
+.tracker-settings, .tracker-add, .tracker-close { flex: none; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--hover); color: var(--muted); cursor: pointer; }
+.tracker-settings:hover, .tracker-add:hover, .tracker-close:hover { color: var(--text); background: var(--press); }
+.tracker-settings:focus-visible, .tracker-add:focus-visible, .tracker-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tracker-settings svg, .tracker-add svg, .tracker-close svg { width: 18px; height: 18px; }
 .tracker-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px; color: var(--muted); }
 .tracker-body p { margin: 0; }
+/* with the tracker: the cards scroll, the overview stays at the bottom */
+.tracker-body:has(.l2l-scroll) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.tracker-body .l2l-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px; }
+.tracker-body .l2l-overview { margin: 0; padding: 10px 16px; }
+.copyright { position: relative; z-index: 10; }   /* above the scrim: the footer stays usable with the drawer open */
 .tracker-scrim { position: fixed; inset: 0; z-index: 8; background: rgba(0, 0, 0, .5); opacity: 0; visibility: hidden; transition: opacity .25s, visibility 0s .25s; }
 .tracker-scrim.shown { opacity: 1; visibility: visible; transition: opacity .25s; }
 
@@ -484,14 +501,17 @@ body {
   }
   .panes { grid-area: 2 / 1; min-width: 0; }
   .copyright { grid-area: 3 / 1 / 4 / -1; }
-  .tracker { grid-area: 1 / 2 / 3 / 3; width: 44px; display: flex; min-height: 0; border-left: 1px solid var(--edge); background: var(--bar); }
-  .tracker.open { width: 320px; display: grid; grid-template-rows: subgrid; }   /* its header is as tall as the top bar */
-  .tracker-rail { position: static; translate: none; width: 100%; height: auto; padding: 14px 0; align-content: start; }
-  .tracker-rail::before { content: none; }
+  /* The column holds the rail and, under it, the panel at its full width: widening it slides the panel in from the right. */
+  .tracker { grid-area: 1 / 2 / 3 / 3; width: 44px; display: grid; grid-template-columns: 100%; grid-template-rows: subgrid; min-height: 0; overflow: clip; border-left: 1px solid var(--edge); background: var(--bar); }
+  .tracker.open { width: 320px; }
+  .tracker.ready { transition: width .25s ease; }
+  .tracker-rail { grid-area: 1 / 1 / -1 / -1; display: grid; justify-items: center; align-content: center; gap: 10px; width: 100%; padding: 14px 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
   .tracker-rail svg { width: 22px; height: 22px; }
+  .tracker-rail-label { writing-mode: vertical-rl; rotate: 180deg; font: 600 .85rem/1 system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap; }
   .tracker-rail:hover { color: var(--text); background: var(--hover); }
-  .tracker.open .tracker-rail { display: none; }
-  .tracker-panel { position: static; display: none; width: 100%; padding: 0; border: 0; transform: none; }
-  .tracker.open .tracker-panel { display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; min-height: 0; box-shadow: none; }
+  .tracker.open .tracker-rail { visibility: hidden; }
+  .tracker-panel { position: static; grid-area: 1 / 1 / -1 / -1; display: grid; grid-template-rows: subgrid; width: 319px; min-height: 0; padding: 0; transform: none; }   /* its header is as tall as the top bar */
+  .tracker.open .tracker-panel { box-shadow: none; }
+  .tracker-head { touch-action: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .tracker-panel, .tracker.open .tracker-panel, .tracker-scrim, .tracker-scrim.shown { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tracker.ready, .tracker-panel, .tracker.open .tracker-panel, .tracker-scrim, .tracker-scrim.shown { transition: none; } }

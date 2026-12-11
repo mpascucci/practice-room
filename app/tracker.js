@@ -1,16 +1,20 @@
-// Practice tracker side panel (design placeholder: the tracker itself is not built yet).
-// Wide windows: a rail beside the panes that expands into a column; open / closed is remembered.
-// Small ones: a drawer over the app, pulled from a grip on the right edge (or tapped), always closed at load.
-// The panes are iframes, whose touches never reach this page: the swipe has to start on the grip.
+// Practice tracker side panel. The tracker itself is learn2learn/ (self-contained, so that it can move to a repo of its own): here the panel, and
+// telling it what is being practised.
+// It slides in from the right. Wide windows: a rail that widens into a column, pushing the app; open / closed is remembered.
+// Small ones: a drawer over the app (the footer stays), opened by the footer's "track" item,
+// always closed at load.
 (function () {
   const KEY = 'home:tracker';
   const WIDE = matchMedia('(min-width: 900px) and (min-height: 500px)');   // as in style.css
   const root = document.getElementById('tracker');
-  const openBtn = document.getElementById('trackerOpen');
+  const openBtn = document.getElementById('trackerOpen');   // the rail (wide windows)
+  const trackBtn = document.getElementById('trackBtn');   // in the footer
   const closeBtn = document.getElementById('trackerClose');
-  const panel = document.getElementById('trackerPanel');
   const scrim = document.getElementById('trackerScrim');
-  const behind = () => document.querySelectorAll('.bar, .panes, .copyright');
+  const behind = () => document.querySelectorAll('.bar, .panes');
+  const footer = document.querySelector('.copyright');
+  // The drawer ends where the footer starts, whatever its height (language, wrapping, safe area).
+  new ResizeObserver(() => document.documentElement.style.setProperty('--foot', `${footer.offsetHeight}px`)).observe(footer);
   let open = false;
 
   function set(value, focus = false) {
@@ -20,57 +24,67 @@
     scrim.classList.toggle('shown', open && !WIDE.matches);
     for (const e of behind()) e.inert = open && !WIDE.matches;   // the drawer is modal
     if (WIDE.matches) { try { localStorage.setItem(KEY, open ? '1' : ''); } catch {} }
-    if (focus) (open ? closeBtn : openBtn).focus();
+    if (focus) (open ? closeBtn : WIDE.matches ? openBtn : trackBtn).focus({ preventScroll: true });   // the panel is still sliding
   }
 
   openBtn.addEventListener('click', () => set(true, true));
   closeBtn.addEventListener('click', () => set(false, true));
-  scrim.addEventListener('click', () => set(false, true));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open && !WIDE.matches) set(false, true); });
+  trackBtn.addEventListener('click', () => set(true, true));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open && !WIDE.matches && !document.querySelector('dialog[open]')) set(false, true); });
 
-  // ---------- Swipe (small windows): the drawer follows the finger from the grip, or back from itself ----------
-  const FLICK = 0.4;   // px per ms: a quick swipe settles in its direction, however short
-  let drag = null, dragged = false;
-  function start(e) {
-    dragged = false;
-    if (WIDE.matches || !e.isPrimary || e.button !== 0 || e.target.closest('#trackerClose')) return;
-    drag = { id: e.pointerId, el: e.currentTarget, x: e.clientX, y: e.clientY, at: e.timeStamp, base: open ? 0 : panel.offsetWidth, shift: null };
-  }
-  function move(e) {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x;
-    if (drag.shift === null) {
-      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - drag.y)) return;   // not (yet) a horizontal swipe
-      drag.el.setPointerCapture(drag.id);
-      root.classList.add('dragging');
-    }
-    drag.shift = Math.min(panel.offsetWidth, Math.max(0, drag.base + dx));
-    panel.style.transform = `translateX(${drag.shift}px)`;
-  }
-  function end(e) {
-    if (!drag || e.pointerId !== drag.id) return;
-    const { shift, x, at } = drag;
-    drag = null;
-    if (shift === null) return;
-    dragged = true;   // the click that may follow is the swipe's, not a tap
-    root.classList.remove('dragging');
-    panel.style.transform = '';
-    const speed = (e.clientX - x) / Math.max(1, e.timeStamp - at);
-    set(e.type === 'pointercancel' ? open : Math.abs(speed) > FLICK ? speed < 0 : shift < panel.offsetWidth / 2);
-  }
-  for (const el of [openBtn, panel]) {
-    el.addEventListener('pointerdown', start);
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-  }
-  root.addEventListener('click', (e) => { if (dragged) { dragged = false; e.stopPropagation(); } }, true);
+  // The guided tour points at the app: the drawer makes way for it.
+  document.getElementById('helpBtn').addEventListener('click', () => { if (!WIDE.matches) set(false); });
 
   function layout() {
     let saved = false;
     if (WIDE.matches) { try { saved = localStorage.getItem(KEY) === '1'; } catch {} }
     set(saved);
   }
+  // ---------- What is being practised, told to learn2learn once a second ----------
+  if (window.Learn2learn) {
+    const pane = (app) => document.querySelector(`iframe[data-app="${app}"]`);
+    const PLAYED = ['metronome', 'drone', 'player', 'rhythm'];   // practised from play to stop (their status messages)
+    const playing = {};
+    function tick() {
+      const ids = PLAYED.filter((app) => playing[app]);
+      // The exercises without a transport count only while on screen.
+      const seen = (app) => document.visibilityState === 'visible' && pane(app).classList.contains('active');
+      if (seen('ear')) {
+        let ear = null;   // a round under way, or the dynamics microphone listening (ear/app.js)
+        try { ear = pane('ear').contentWindow.practising?.(); } catch {}
+        if (ear?.ear) ids.push('ear');
+        if (ear?.dynamics) ids.push('dynamics');
+      }
+      if (seen('patterns')) ids.push('patterns');
+      Learn2learn.setActive(ids);
+    }
+    addEventListener('message', (e) => {
+      const d = e.data;
+      if (d?.type !== 'status' || !PLAYED.includes(d.app) || e.source !== pane(d.app).contentWindow) return;
+      playing[d.app] = d.playing;
+      tick();
+    });
+    document.addEventListener('visibilitychange', tick);
+    setInterval(tick, 1000);
+
+    const COLORS = { metronome: '--metronome', drone: '--drone', player: '--player' };
+    Learn2learn.mount(document.querySelector('.tracker-body'), {
+      label: (id) => t(id === 'dynamics' ? 'l2lDynamics' : id),
+      text: (key, params) => t({ empty: 'l2lEmpty', today: 'l2lToday', notToday: 'l2lNotToday', life: 'l2lLife', doneToday: 'l2lDoneToday', newTitle: 'l2lNewTitle', name: 'l2lName', add: 'l2lOk', cancel: 'l2lCancel', refill: 'l2lRefill', howLong: 'l2lHowLong', hourMore: 'l2lHourMore', settings: 'l2lSettings', fillLabel: 'l2lFill', save: 'l2lSave', total: 'l2lTotal', done: 'l2lDone', delete: 'l2lDelete', confirm: 'l2lConfirm' }[key], params),
+      locale: () => I18N.lang,
+      color: (id) => `var(${COLORS[id] ?? '--rhythm'})`,
+      background: (id) => `var(--bg-${id in COLORS ? id : 'exercise'})`,
+      icon: (id) => {   // the one of its tab (dynamics is a part of ear training)
+        const svg = document.querySelector(`.slot[data-app="${id === 'dynamics' ? 'ear' : id}"] .ico`)?.cloneNode(true);
+        svg?.classList.remove('ico');
+        return svg ?? null;
+      },
+    });
+    document.getElementById('trackerAdd').addEventListener('click', Learn2learn.askNew);
+    document.getElementById('trackerSettings').addEventListener('click', Learn2learn.askSettings);
+  }
+
   WIDE.addEventListener('change', layout);
   layout();
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('ready')));   // no slide at load
 })();

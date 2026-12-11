@@ -151,6 +151,7 @@ const Dyn = (() => {
 
   return {
     setMic,
+    listening: () => !!mic,
     toggleMic: () => setMic(micBtn.getAttribute('aria-pressed') !== 'true'),
     // Saved in ear:v1 as `dynamics`: [pp, ff], or nothing for the default.
     saved: () => (dyn.pp === DYN_DEFAULT.pp && dyn.ff === DYN_DEFAULT.ff ? undefined : [dyn.pp, dyn.ff]),
