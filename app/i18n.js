@@ -17,7 +17,7 @@
 // drone's tuner ('practice-room:notation' in localStorage, I18N.NOTATION_KEY), else the language's default
 // (NOTATION_DEFAULT: letters in English and German, solfège in the others), so it follows a language switch.
 (() => {
-  const LANGS = ['en', 'it', 'fr', 'es', 'de', 'pt'];
+  const LANGS = ['en', 'it', 'fr', 'es', 'de', 'pt', 'tr'];
   const KEY = 'practice-room:lang';
   const dict = Object.fromEntries(LANGS.map((l) => [l, {}]));
   const handlers = [];
@@ -84,7 +84,7 @@
   });
 
   const NOTATION_KEY = 'practice-room:notation', NOTATIONS = ['both', 'solfege', 'letters'];
-  const NOTATION_DEFAULT = { en: 'letters', de: 'letters', it: 'solfege', fr: 'solfege', es: 'solfege', pt: 'solfege' };
+  const NOTATION_DEFAULT = { en: 'letters', de: 'letters', it: 'solfege', fr: 'solfege', es: 'solfege', pt: 'solfege', tr: 'solfege' };
   function notation() {
     let v = null;
     try { v = localStorage.getItem(NOTATION_KEY); } catch {}

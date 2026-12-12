@@ -161,4 +161,13 @@ I18N.add({
     lydian2: 'Lídio ♯\uFE0E2',
     superlocrian: 'Superlócrio',
   },
+  tr: {
+    diminished: 'Eksik', chromatic: 'Kromatik', tonic: 'Eksen ses', baseScale: 'Temel dizi', mode: 'Mod',
+    notes: 'Notalar', notesN: { one: '1 nota', other: '{n} nota' }, major: 'Majör',
+    harmonicMinor: 'Armonik minör', pentatonic: 'Pentatonik', pentaMajor: 'Majör', pentaMinor: 'Minör',
+    ionian: 'İyonyen', dorian: 'Doryen', phrygian: 'Frigyen', lydian: 'Lidyen', mixolydian: 'Miksolidyen',
+    aeolian: 'Eolyen', locrian: 'Lokriyen', locrian6: 'Lokriyen ♮\uFE0E6', ionian5: 'İyonyen ♯\uFE0E5',
+    dorian4: 'Doryen ♯\uFE0E4', phrygianDominant: 'Frigyen dominant', lydian2: 'Lidyen ♯\uFE0E2',
+    superlocrian: 'Süperlokriyen',
+  },
 });
