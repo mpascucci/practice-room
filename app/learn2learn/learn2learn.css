@@ -3,15 +3,15 @@
 .l2l-empty[hidden] { display: none; }
 .l2l-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .l2l-card { padding: 10px 12px; border: 1px solid var(--line, #c3c8ce); border-radius: 10px; background: var(--l2l-bg, var(--tab-active, #fff)); color: var(--text, #1b1e22); }
-.l2l-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.l2l-head { display: flex; align-items: center; column-gap: 8px; }
 .l2l-card { cursor: pointer; }
+.l2l-head .l2l-name + .l2l-icon { margin-left: auto; }   /* the buttons at the right end of the title line */
 .l2l-picture { flex: none; width: 18px; height: 18px; color: var(--l2l-color, currentColor); }
-.l2l-name { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.l2l-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .l2l-name:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 3px; border-radius: 3px; }
 /* An automatic card (it has an icon), folded: only the icon, the memory bar and its percentage, on one line. The name stays for screen readers and the keyboard. */
 .l2l-card:has(.l2l-picture):has(> .l2l-detail[hidden]) { position: relative; display: flex; align-items: center; gap: 10px; }
 .l2l-card:has(.l2l-picture):has(> .l2l-detail[hidden]) .l2l-row { flex: 1; margin-top: 0; }
-.l2l-card:has(.l2l-picture):has(> .l2l-detail[hidden]) .l2l-time { display: none; }
 .l2l-card:has(.l2l-picture):has(> .l2l-detail[hidden]) .l2l-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .l2l-detail { margin-top: 12px; cursor: default; }
 .l2l-detail[hidden] { display: none; }
@@ -20,19 +20,24 @@
 .l2l-month { justify-self: start; color: var(--muted, #5d646c); font-size: .6rem; line-height: 11px; white-space: nowrap; }
 .l2l-month.l2l-last { justify-self: end; }   /* the last weeks: towards the inside, not past the card */
 .l2l-day { border-radius: 2px; background: color-mix(in srgb, var(--focus, #2462c4) var(--l2l-strength, 0%), var(--line, #c3c8ce)); }
+.l2l-legend { float: right; display: inline-flex; align-items: center; gap: 6px; }
+.l2l-legend i { width: 11px; height: 11px; }
 .l2l-total { margin: 10px 0 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
-.l2l-time { margin-left: auto; }
+.l2l-time { flex: none; margin-left: auto; }
 .l2l-time, .l2l-percent { color: var(--muted, #5d646c); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .l2l-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .l2l-bar { flex: 1; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line, #c3c8ce); }
 .l2l-bar i { display: block; height: 100%; border-radius: 4px; background: var(--l2l-color, #2462c4); }
+.l2l-card:has(.l2l-timer[data-on="true"]) .l2l-bar { background: color-mix(in srgb, #f5c400 25%, var(--line, #c3c8ce)); }   /* being timed */
 .l2l-percent { min-width: 4ch; text-align: right; }
-.l2l-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+.l2l-actions { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .l2l-delete { color: var(--warn, #b3261e) !important; }
-.l2l-icon { flex: none; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line, #c3c8ce); border-radius: 50%; background: none; color: var(--text, #1b1e22); cursor: pointer; }
+.l2l-icon { flex: none; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 2px solid var(--muted, #5d646c); border-radius: 50%; background: none; color: var(--text, #1b1e22); cursor: pointer; }
 .l2l-icon:hover { border-color: currentColor; }
 .l2l-icon svg { width: 14px; height: 14px; }
 .l2l-refill { width: 26px; height: 26px; margin: -4px 0; }   /* takes no height in the title line */
+.l2l-timer { border-color: currentColor; color: var(--ok, #1d8742); }
+.l2l-timer[data-on="true"] { color: var(--warn, #b3261e); }
 .l2l-icon:focus-visible, .l2l-btn:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .l2l-dialog { width: min(92vw, 340px); padding: 18px 20px 16px; border: 1px solid var(--line, #c3c8ce); border-radius: 14px; background: var(--tab-active, #fff); color: var(--text, #1b1e22); }
 .l2l-dialog::backdrop { background: rgba(0, 0, 0, .65); }

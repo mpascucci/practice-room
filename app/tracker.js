@@ -74,7 +74,7 @@
     const COLORS = { metronome: '--metronome', drone: '--drone', player: '--player' };
     Learn2learn.mount(document.querySelector('.tracker-body'), {
       label: (id) => t(id === 'dynamics' ? 'l2lDynamics' : id),
-      text: (key, params) => t({ empty: 'l2lEmpty', today: 'l2lToday', notToday: 'l2lNotToday', life: 'l2lLife', doneToday: 'l2lDoneToday', newTitle: 'l2lNewTitle', name: 'l2lName', add: 'l2lOk', cancel: 'l2lCancel', refill: 'l2lRefill', howLong: 'l2lHowLong', hourMore: 'l2lHourMore', settings: 'l2lSettings', fillLabel: 'l2lFill', save: 'l2lSave', total: 'l2lTotal', done: 'l2lDone', delete: 'l2lDelete', confirm: 'l2lConfirm' }[key], params),
+      text: (key, params) => t({ empty: 'l2lEmpty', today: 'l2lToday', notToday: 'l2lNotToday', life: 'l2lLife', doneToday: 'l2lDoneToday', newTitle: 'l2lNewTitle', name: 'l2lName', add: 'l2lOk', cancel: 'l2lCancel', refill: 'l2lRefill', howLong: 'l2lHowLong', hourMore: 'l2lHourMore', settings: 'l2lSettings', fillLabel: 'l2lFill', fillLabelOne: 'l2lFillOne', save: 'l2lSave', total: 'l2lTotal', max: 'l2lMax', rename: 'l2lRename', done: 'l2lDone', delete: 'l2lDelete', confirm: 'l2lConfirm', start: 'l2lStart', stop: 'l2lStop' }[key], params),
       locale: () => I18N.lang,
       color: (id) => `var(${COLORS[id] ?? '--rhythm'})`,
       background: (id) => `var(--bg-${id in COLORS ? id : 'exercise'})`,

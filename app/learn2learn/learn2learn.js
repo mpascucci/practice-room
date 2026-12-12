@@ -1,12 +1,14 @@
 // learn2learn: a practice tracker. The host says what is being practised (setActive, about once a second); each item
 // practised for a minute or more gets a card with today's time and a "life bar" that empties along the forgetting
 // curve (https://en.wikipedia.org/wiki/Forgetting_curve) and refills with practice (by default 10 minutes fill it). Activities can also be added by
-// hand: the button beside the title of their card
-// asks how long they were practised. A click on a card unfolds its delete button, the calendar of its last weeks (as many as fit) and its total.
+// hand: on their card, beside the title, one button starts and stops timing them and a "+"
+// asks how long they were practised. In the unfolded card, an hourglass sets how much practice fills their own bar. A click on a card unfolds its delete button, the calendar of its last weeks (as many as fit) and its total.
 //   Learn2learn.setActive(['piano', 'scales'])             what is being practised now
+//   Learn2learn.timing()                                   true while an activity is timed with its start button
 //   Learn2learn.mount(element, { label, text, color, background, icon, locale })   draws the cards (all optional)
 //   Learn2learn.askNew()                                   asks a title and adds that activity (after mount)
-//   Learn2learn.askSettings()                              asks the minutes of practice that fill a bar (after mount)
+//   Learn2learn.askSettings()                              asks the minutes of practice that fill a bar (after mount);
+//                                                          an activity entered by hand can have its own
 // In node: require('./learn2learn.js').create({ now, storage }) for a core with its own clock and storage.
 (function (root) {
   const KEY = 'learn2learn:items';
@@ -14,6 +16,7 @@
   const MIN_SESSION = 60e3;     // a session counts once it lasts this long (then all of it)
   const RESUME = 60e3;          // started again this soon after a stop: the same session
   const MAX_GAP = 90e3;         // longer without a call (device asleep, page frozen): that time is not practice
+  const MAX_TIMED_GAP = 36e5;   // the same for an activity timed with its start button: the screen may well be off
   const SAVE_EVERY = 30e3;
   const DAY = 864e5;
   const DAY_STARTS = 4;         // o'clock
@@ -37,6 +40,8 @@
                       //         log: practice day -> ms, marks: [level, at, days] as left by the last practice of each day }
     const sessions = new Map();   // id -> { ms, running, stopped (when), counted }
     let last = now(), saved = last;
+    let given = [];   // the ids of the host's last call
+    const timed = new Map();   // the activities started by hand, until they are stopped: id -> ms counted since the start
     let fill = FULL;   // minutes, set by the user
     const validFill = (m) => Number.isFinite(m) && m >= MIN_FILL && m <= MAX_FILL;
 
@@ -103,20 +108,36 @@
       save();
     }
 
+    // A new title for an activity entered by hand.
+    function rename(id, title) {
+      const name = String(title).trim();
+      if (!name || items[id]?.title === undefined) return;
+      items[id].title = name;
+      save();
+    }
+
     // The card and its history are gone; practised again, the item starts anew.
     function remove(id) {
       delete items[id];
       sessions.delete(id);
+      timed.delete(id);
       save();
     }
 
     // How many minutes of practice add 100% to a bar. The bars as they are stay; it applies from now on.
-    function setFill(minutes) {
+    // With an id, for that item only; set to the general value, it follows that one again.
+    function setFill(minutes, id) {
       if (!validFill(minutes)) return;
-      fill = minutes;
-      try { storage?.setItem(SETTINGS, JSON.stringify({ fill })); } catch {}
+      if (id === undefined) {
+        fill = minutes;
+        try { storage?.setItem(SETTINGS, JSON.stringify({ fill })); } catch {}
+      } else if (items[id]) {
+        if (minutes === fill) delete items[id].fill;
+        else items[id].fill = minutes;
+        save();
+      }
     }
-    const getFill = () => fill;
+    const getFill = (id) => items[id]?.fill ?? fill;
 
     function add(id, ms, t) {
       const item = items[id] ??= { level: 0, at: t, day: '', ms: 0, days: 0, total: 0, log: {}, marks: [] };
@@ -125,18 +146,21 @@
       item.ms += ms;
       item.total += ms;
       item.log[item.day] += ms;
-      item.level = Math.min(1, level + ms / (fill * 60e3));
+      item.level = Math.min(1, level + ms / (getFill(id) * 60e3));
       item.at = t;
       mark(item);
     }
 
     // The ids practised now: the time since the last call goes to those that were practised then.
-    function setActive(ids) {
+    function setActive(hostIds) {
       const t = now(), gap = t - last;
       last = t;
+      given = hostIds;
+      const ids = [...given, ...timed.keys()];
+      for (const [id, ms] of timed) if (gap > 0 && gap <= MAX_TIMED_GAP) timed.set(id, ms + gap);
       let changed = false;
       for (const [id, s] of sessions) {
-        if (!s.running || gap <= 0 || gap > MAX_GAP) continue;
+        if (!s.running || gap <= 0 || gap > (timed.has(id) ? MAX_TIMED_GAP : MAX_GAP)) continue;
         s.ms += gap;
         if (s.counted) add(id, gap, t);
         else if (s.ms >= MIN_SESSION) { s.counted = changed = true; add(id, s.ms, t); }
@@ -154,6 +178,20 @@
       }
       if (changed || (t - saved >= SAVE_EVERY && [...sessions.values()].some((s) => s.counted && s.running))) save();
     }
+
+    // Start or stop timing an activity entered by hand. It counts as the others: from a minute on.
+    function toggle(id) {
+      setActive(given);   // the time up to now, while it is still as it was
+      if (!timed.delete(id) && items[id]) timed.set(id, 0);
+      setActive(given);
+    }
+    const isTimed = (id) => timed.has(id);
+    const timing = () => timed.size > 0;
+    // How long it has been timed, up to now; undefined: it is not.
+    const elapsed = (id) => {
+      const ms = timed.get(id), gap = now() - last;
+      return ms === undefined ? undefined : ms + (gap > 0 && gap <= MAX_TIMED_GAP ? gap : 0);
+    };
 
     // The cards: the user's own on top, then the emptiest bar first.
     function list() {
@@ -185,7 +223,7 @@
     }
 
     load();
-    return { setActive, addManual, record, setFill, getFill, remove, list, history, save, load };
+    return { setActive, rename, toggle, isTimed, timing, elapsed, addManual, record, setFill, getFill, remove, list, history, save, load };
   }
 
   if (typeof module !== 'undefined') { module.exports = { create, dayOf }; return; }
@@ -198,27 +236,33 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) core.save(); });
   root.addEventListener('storage', (e) => { if (e.key === KEY || e.key === SETTINGS) core.load(); });
 
-  const TEXT = { empty: 'Practise something for one minute and it shows up here.', today: '{t} today', notToday: 'not today', doneToday: 'done today', life: 'memory',
-    newTitle: 'New activity', name: 'Title', add: 'Add', cancel: 'Cancel', refill: 'Done now: {t}', howLong: 'How long?', hourMore: '1 h or more', settings: 'Settings', fillLabel: 'Minutes of practice that fill a memory bar', save: 'Save', total: '{t} in total', done: 'done', delete: 'Delete', confirm: 'Delete “{t}” and its history?' };
+  const TEXT = { empty: 'Practise something for one minute and it shows up here.', today: '{t} today', notToday: 'not today', doneToday: 'done today', life: 'memory', max: 'max: {t}', rename: 'Rename', start: 'Start: {t}', stop: 'Stop: {t}',
+    newTitle: 'New activity', name: 'Title', add: 'Add', cancel: 'Cancel', refill: 'Done now: {t}', howLong: 'How long?', hourMore: '1 h or more', settings: 'Settings', fillLabel: 'Minutes of practice that fill a memory bar', fillLabelOne: 'Minutes of practice that fill the memory bar of this activity', save: 'Save', total: '{t} in total', done: 'done', delete: 'Delete', confirm: 'Delete “{t}” and its history?' };
   const duration = (ms) => {
     const min = Math.floor(ms / 60e3);
     if (min < 60) return `${min} min`;
     return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
   };
+  // A running timer: ss, mm:ss or hh:mm:ss.
+  const clock = (ms) => {
+    const s = Math.floor(ms / 1000);
+    return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].filter((n, i) => i === 2 || s >= 60 ** (2 - i)).map((n) => String(n).padStart(2, '0')).join(':');
+  };
   const el = (tag, cls) => Object.assign(document.createElement(tag), { className: cls });
 
   let ask = () => {}, settings = () => {};   // set by mount (they need the texts)
   // The dialog asking the title of a new activity; made at each use, so that it is in the current language.
-  function askTitle(text, done) {
+  function askTitle(text, heading, value, confirm, done) {
     const dialog = el('dialog', 'l2l-dialog'), form = el('form', ''), label = el('label', ''), input = el('input', '');
     const foot = el('div', 'l2l-foot'), cancel = el('button', 'l2l-btn'), ok = el('button', 'l2l-btn l2l-primary');
     form.method = 'dialog';
     Object.assign(input, { type: 'text', required: true, maxLength: 80, autocomplete: 'off' });
-    label.append(Object.assign(el('span', 'l2l-title'), { textContent: text('newTitle') }), input);
+    label.append(Object.assign(el('span', 'l2l-title'), { textContent: heading }), input);
+    input.value = value;
     input.setAttribute('aria-label', text('name'));
     input.placeholder = text('name');
     Object.assign(cancel, { type: 'button', textContent: text('cancel') });
-    Object.assign(ok, { type: 'submit', textContent: text('add') });
+    Object.assign(ok, { type: 'submit', textContent: confirm });
     cancel.addEventListener('click', () => dialog.close());
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -232,8 +276,9 @@
     dialog.append(form);
     document.body.append(dialog);
     dialog.showModal();
+    input.select();
   }
-  function askFill(text, minutes, done) {
+  function askFill(text, title, about, minutes, done) {
     const dialog = el('dialog', 'l2l-dialog'), form = el('form', ''), label = el('label', ''), input = el('input', '');
     const foot = el('div', 'l2l-foot'), cancel = el('button', 'l2l-btn'), ok = el('button', 'l2l-btn l2l-primary');
     Object.assign(input, { type: 'range', min: MIN_FILL, max: MAX_FILL, step: 5, value: minutes });
@@ -244,7 +289,7 @@
     };
     input.addEventListener('input', show);
     show();
-    label.append(Object.assign(el('span', 'l2l-title'), { textContent: text('settings') }), Object.assign(el('span', 'l2l-field'), { textContent: text('fillLabel') }), output, input);
+    label.append(Object.assign(el('span', 'l2l-title'), { textContent: title }), Object.assign(el('span', 'l2l-field'), { textContent: about }), output, input);
     Object.assign(cancel, { type: 'button', textContent: text('cancel') });
     Object.assign(ok, { type: 'submit', textContent: text('save') });
     cancel.addEventListener('click', () => dialog.close());
@@ -293,8 +338,12 @@
     document.body.append(dialog);
     dialog.showModal();
   }
+  const SETTINGS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3v3c0 3 5 4.5 5 6s-5 3-5 6v3M17 3v3c0 3-5 4.5-5 6s5 3 5 6v3"/></svg>';
+  const RENAME_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const DELETE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const REFILL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3.500V8h-4.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const START_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
+  const STOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>';
+  const REFILL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   function mount(box, { label = (id) => id, text = (key, p) => TEXT[key].replace('{t}', () => p?.t), color = () => '', background = () => '', icon = () => null, locale = () => 'en' } = {}) {
     const empty = el('p', 'l2l-empty'), ul = el('ul', 'l2l-list'), cards = new Map();
@@ -315,7 +364,7 @@
       bar.setAttribute('aria-valuemin', 0);
       bar.setAttribute('aria-valuemax', 100);
       bar.append(fill);
-      head.append(name, time);
+      head.append(name);
       const picture = manual ? null : icon(id);   // an element drawn before the title
       if (picture) {
         picture.classList.add('l2l-picture');
@@ -326,14 +375,32 @@
       remove.addEventListener('click', () => askDelete(text, name.textContent, () => { core.remove(id); draw(); }));
       actions.append(remove);
       li.append(head, row, detail);
-      let button = null;
+      let button = null, timer = null, gear = null, edit = null;
       if (manual) {
         button = Object.assign(el('button', 'l2l-icon l2l-refill'), { type: 'button', innerHTML: REFILL_ICON });
         button.addEventListener('click', (e) => {
           e.stopPropagation();
           askTime(button, text, (minutes) => { core.record(id, minutes); draw(); });
         });
-        name.after(button);   // beside the title: the folded cards are all as tall
+        timer = Object.assign(el('button', 'l2l-icon l2l-refill l2l-timer'), { type: 'button' });
+        timer.addEventListener('click', (e) => {
+          e.stopPropagation();
+          core.toggle(id);
+          draw();
+        });
+        gear = Object.assign(el('button', 'l2l-icon'), { type: 'button', innerHTML: SETTINGS_ICON });
+        gear.addEventListener('click', (e) => {
+          e.stopPropagation();
+          askFill(text, name.textContent, text('fillLabelOne'), core.getFill(id), (minutes) => core.setFill(minutes, id));
+        });
+        name.after(button, timer);   // beside the title: the folded cards are all as tall
+        actions.append(gear);   // in the unfolded card, after the trash
+        edit = Object.assign(el('button', 'l2l-icon'), { type: 'button', innerHTML: RENAME_ICON });
+        edit.addEventListener('click', (e) => {
+          e.stopPropagation();
+          askTitle(text, text('rename'), name.textContent, text('save'), (title) => { core.rename(id, title); draw(); });
+        });
+        remove.after(edit);   // between the trash and the hourglass
       }
       li.addEventListener('click', (e) => {
         if (detail.contains(e.target)) return;   // looking at the calendar does not fold it
@@ -341,11 +408,13 @@
         name.setAttribute('aria-expanded', String(!detail.hidden));
         draw();
       });
-      return { li, name, time, bar, fill, percent, button, remove, detail, box: detail, body, drawn: '' };
+      actions.append(time);   // today's practice, or the running timer: at the right end of the row
+      return { li, name, time, bar, fill, percent, button, timer, gear, edit, remove, detail, box: detail, body, drawn: '' };
     }
     const write = (node, value) => { if (node.textContent !== value) node.textContent = value; };
     // The calendar of the last weeks, as many as the card is wide, a column per week and a row per weekday (Monday
-    // first); each day is as blue as the memory bar was full: grey when empty.
+    // first); each day is as blue as its practice came close to the minutes that fill a bar (the item's own, else the
+    // general ones): grey when not practised. All items together: to the longest day shown, told by a legend.
     // Into target.body, as wide as target.box; id null: everything together.
     function calendar(target, id, total) {
       // whole weeks up to this one, after the column of the weekday letters
@@ -353,7 +422,11 @@
       const today = new Date(Date.now() - DAY_STARTS * 36e5), count = Math.min(KEPT, (weeks - 1) * 7 + ((today.getDay() + 6) % 7) + 1);
       const history = core.history(id, count), lang = locale();
       const percent = (level) => Math.round((level ?? 0) * 100);
-      const key = `${lang}|${total}|${history.map((d) => `${d.ms}:${percent(d.level)}`).join()}|${history[0].date.getDate()}`;
+      const max = id === null ? Math.max(0, ...history.map((d) => d.ms ?? 0)) : 0;
+      const goal = id === null ? max : core.getFill(id) * 60e3;
+      // 0 ms: done, in histories from before the time was asked
+      const strength = (ms) => (ms === undefined ? 0 : percent(ms ? Math.min(1, ms / goal) : 1));
+      const key = `${lang}|${total}|${history.map((d) => `${d.ms}:${percent(d.level)}:${strength(d.ms)}`).join()}|${history[0].date.getDate()}`;
       if (target.drawn === key) return;
       target.drawn = key;
       const day = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }), week = new Intl.DateTimeFormat(lang, { weekday: 'narrow' });
@@ -363,7 +436,7 @@
       const cells = Array.from({ length: (history[0].date.getDay() + 6) % 7 }, () => el('span', ''));
       for (const { date, ms, level } of history) {
         const cell = el('span', 'l2l-day');
-        cell.style.setProperty('--l2l-strength', `${percent(level)}%`);
+        cell.style.setProperty('--l2l-strength', `${strength(ms)}%`);
         const about = [ms !== undefined && (ms ? duration(ms) : text('done')), level !== undefined && `${percent(level)}%`].filter(Boolean).join(', ');
         cell.title = `${day.format(date)}${about && `: ${about}`}`;
         cell.setAttribute('role', 'img');
@@ -384,6 +457,12 @@
       });
       const sum = el('p', 'l2l-total');
       sum.textContent = text('total', { t: duration(total) });
+      if (max) {   // what the bluest square stands for
+        const legend = Object.assign(el('span', 'l2l-legend'), { textContent: text('max', { t: duration(max) }) }), square = el('i', 'l2l-day');
+        square.style.setProperty('--l2l-strength', '100%');
+        legend.append(square);
+        sum.append(legend);
+      }
       (target.body ?? target.box).replaceChildren(grid, sum);
     }
     function draw() {
@@ -397,9 +476,20 @@
         const c = cards.get(id), pct = Math.round(level * 100);
         const name = manual ? title : label(id);
         write(c.name, name);
+        c.name.title = name;   // whole, when the line cuts it
         c.remove.title = c.remove.ariaLabel = `${text('delete')}: ${name}`;
-        write(c.time, ms ? text('today', { t: duration(ms) }) : text(today ? 'doneToday' : 'notToday'));
+        write(c.time, core.isTimed(id) ? clock(core.elapsed(id)) : ms ? text('today', { t: duration(ms) }) : text(today ? 'doneToday' : 'notToday'));
         if (c.button) c.button.title = c.button.ariaLabel = text('refill', { t: name });
+        if (c.timer) {
+          const on = core.isTimed(id);
+          if (c.timer.dataset.on !== String(on)) {
+            c.timer.dataset.on = on;
+            c.timer.innerHTML = on ? STOP_ICON : START_ICON;
+          }
+          c.timer.title = c.timer.ariaLabel = text(on ? 'stop' : 'start', { t: name });
+        }
+        if (c.edit) c.edit.title = c.edit.ariaLabel = `${text('rename')}: ${name}`;
+        if (c.gear) c.gear.title = c.gear.ariaLabel = `${text('settings')}: ${name}`;
         write(c.percent, `${pct}%`);
         c.li.style.setProperty('--l2l-color', manual ? '' : color(id));
         c.li.style.setProperty('--l2l-bg', manual ? '' : background(id));
@@ -411,11 +501,13 @@
       });
       calendar(all, null, list.reduce((sum, item) => sum + item.total, 0));
     }
-    ask = () => askTitle(text, (title) => { core.addManual(title); draw(); });
-    settings = () => askFill(text, core.getFill(), core.setFill);
+    ask = () => askTitle(text, text('newTitle'), '', text('add'), (title) => { core.addManual(title); draw(); });
+    settings = () => askFill(text, text('settings'), text('fillLabel'), core.getFill(), core.setFill);
     draw();
     setInterval(() => { if (!document.hidden) draw(); }, 1000);
+    // the running timers, more often: at once a second they would skip seconds
+    setInterval(() => { for (const [id, c] of cards) if (core.isTimed(id)) write(c.time, clock(core.elapsed(id))); }, 200);
   }
 
-  root.Learn2learn = { setActive: core.setActive, mount, askNew: () => ask(), askSettings: () => settings() };
+  root.Learn2learn = { setActive: core.setActive, timing: core.timing, mount, askNew: () => ask(), askSettings: () => settings() };
 })(typeof window !== 'undefined' ? window : globalThis);
