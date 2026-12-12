@@ -1074,7 +1074,7 @@ tempoRange.addEventListener('input', () => {
 
 // Stepper buttons, with press-and-hold auto-repeat.
 const stepActions = {
-  tempo: (d) => setTempo(state.bpm + d),
+  tempo: (d) => setTempo(state.bpm + 5 * d),
   beatCount: (d) => setBeatCount(beatCount() + d),
   measureCount: (d) => setMeasureCount(state.measures.length + d),
   denom: (d) => stepLen(d),
@@ -1339,13 +1339,14 @@ function openStructDialog() {
   soundSeqText.value = state.tune;
   structDialog.showModal();
 }
-// |A7| is a toggle: off → on uses the structure and opens its dialog; on → off ignores it (no grid, no chords, no loop).
+// |A7| is a toggle: off → on uses the structure, selects the Instrument sound (it plays the chords) and opens its dialog; on → off ignores it (no grid, no chords, no loop).
 // Turned on or off while playing, the structure starts / stops at the next bar line, from its first bar.
 const structBtn = $('structBtn');
 const syncStructBtn = () => structBtn.setAttribute('aria-pressed', state.structOn);
 structBtn.addEventListener('click', () => {
   state.structOn = !state.structOn;
   syncStructBtn();
+  if (state.structOn) { state.mode = 'instrument'; syncMode(); }
   save();
   loopRestart = state.playing;
   idleTune();

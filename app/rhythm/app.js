@@ -441,7 +441,7 @@ for (const u of Object.values(UI)) {
 
 // Stepper buttons, with press-and-hold auto-repeat.
 const stepActions = {
-  tempo: (d) => setTempo(settings().bpm + d),
+  tempo: (d) => setTempo(settings().bpm + 5 * d),
   total: (d) => setTotal(state.total + d),
   active: (d) => setActive(state.active + d),
 };
