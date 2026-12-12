@@ -38,7 +38,7 @@
   function create({ now = Date.now, storage = null } = {}) {
     let items = {};   // id -> { level (0..1) at time at, at, day, ms (practised that day), days (days practised), total (ms),
                       //         log: practice day -> ms, marks: [level, at, days] as left by the last practice of each day }
-    const sessions = new Map();   // id -> { ms, running, stopped (when), counted }
+    const sessions = new Map();   // id -> { ms, running, stopped (when), counted, spans (when its ms were, until counted) }
     let last = now(), saved = last;
     let given = [];   // the ids of the host's last call
     const timed = new Map();   // the activities started by hand, until they are stopped: id -> ms counted since the start
@@ -139,13 +139,34 @@
     }
     const getFill = (id) => items[id]?.fill ?? fill;
 
-    function add(id, ms, t) {
+    // Activities practised at the same time: each has its whole time, all of them together count it once. For that an
+    // item keeps when it was practised (item.spans: practice day -> [[from, to], …]; none for a time entered by hand,
+    // or saved before), and what the items have in common is taken off the sum of their times.
+    const overlap = (day) => {
+      let sum = 0, end = 0;
+      for (const [from, to] of Object.values(items).flatMap((item) => item.spans?.[day] ?? []).sort((a, b) => a[0] - b[0])) {
+        sum += Math.max(0, Math.min(to, end) - from);
+        end = Math.max(end, to);
+      }
+      return sum;
+    };
+    const total = () => {
+      const days = new Set(Object.values(items).flatMap((item) => Object.keys(item.spans ?? {})));
+      return Object.values(items).reduce((sum, item) => sum + item.total, 0) - [...days].reduce((sum, day) => sum + overlap(day), 0);
+    };
+
+    function add(id, ms, t, spans = []) {
       const item = items[id] ??= { level: 0, at: t, day: '', ms: 0, days: 0, total: 0, log: {}, marks: [] };
       const level = item.days ? levelAt(item, t) : 0;   // decayed with the strength it had until now
       newDay(item, t);
       item.ms += ms;
       item.total += ms;
       item.log[item.day] += ms;
+      for (const [from, to] of spans) {
+        const kept = ((item.spans ??= {})[item.day] ??= []), prev = kept.at(-1);
+        if (prev && from <= prev[1]) prev[1] = Math.max(prev[1], to);
+        else kept.push([from, to]);
+      }
       item.level = Math.min(1, level + ms / (getFill(id) * 60e3));
       item.at = t;
       mark(item);
@@ -162,13 +183,16 @@
       for (const [id, s] of sessions) {
         if (!s.running || gap <= 0 || gap > (timed.has(id) ? MAX_TIMED_GAP : MAX_GAP)) continue;
         s.ms += gap;
-        if (s.counted) add(id, gap, t);
-        else if (s.ms >= MIN_SESSION) { s.counted = changed = true; add(id, s.ms, t); }
+        if (s.counted) add(id, gap, t, [[t - gap, t]]);
+        else {
+          s.spans.push([t - gap, t]);
+          if (s.ms >= MIN_SESSION) { s.counted = changed = true; add(id, s.ms, t, s.spans); s.spans = []; }
+        }
       }
       for (const id of ids) {
         let s = sessions.get(id);
         if (s && !s.running && t - s.stopped > RESUME) s = null;
-        if (!s) sessions.set(id, s = { ms: 0, counted: false });
+        if (!s) sessions.set(id, s = { ms: 0, counted: false, spans: [] });
         s.running = true;
       }
       for (const [id, s] of sessions) {
@@ -203,7 +227,7 @@
 
     // The last `count` practice days, oldest first: { date, ms (undefined: not practised), level (undefined: not yet
     // started) }. The level is the one reached on a day practised, else what was left at its end (today: now).
-    // Without an id, all items together: their time added, their levels averaged.
+    // Without an id, all items together: their time added (once when at the same time), their levels averaged.
     function history(id, count = 30) {
       const end = new Date(now());
       end.setHours(end.getHours() - DAY_STARTS);
@@ -218,12 +242,12 @@
           return m && (dayOf(m[1]) === day ? m[0] : levelAt({ level: m[0], at: m[1], days: m[2] }, until));
         }).filter((level) => level !== undefined);
         const sum = (list) => list.reduce((a, b) => a + b, 0);
-        return { date, ms: found.length ? sum(found) : undefined, level: levels.length ? sum(levels) / levels.length : undefined };
+        return { date, ms: found.length ? sum(found) - (id ? 0 : overlap(day)) : undefined, level: levels.length ? sum(levels) / levels.length : undefined };
       });
     }
 
     load();
-    return { setActive, rename, toggle, isTimed, timing, elapsed, addManual, record, setFill, getFill, remove, list, history, save, load };
+    return { setActive, rename, toggle, isTimed, timing, elapsed, addManual, record, setFill, getFill, remove, list, history, total, save, load };
   }
 
   if (typeof module !== 'undefined') { module.exports = { create, dayOf }; return; }
@@ -499,7 +523,7 @@
         if (!c.detail.hidden) calendar(c, id, total);
         if (ul.children[i] !== c.li) ul.insertBefore(c.li, ul.children[i] ?? null);
       });
-      calendar(all, null, list.reduce((sum, item) => sum + item.total, 0));
+      calendar(all, null, core.total());
     }
     ask = () => askTitle(text, text('newTitle'), '', text('add'), (title) => { core.addManual(title); draw(); });
     settings = () => askFill(text, text('settings'), text('fillLabel'), core.getFill(), core.setFill);
