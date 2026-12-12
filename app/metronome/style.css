@@ -897,10 +897,13 @@ input[type="range"] {
 .grid-confirm[hidden] { display: none; }
 .grid-confirm.clear { background: var(--stop); }   /* × : stop looping the selection */
 .grid-confirm svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.mini-beats {   /* top right, floating over the grid: a tiny copy of the beats display (renderMiniBeats); a click collapses it */
-  position: absolute; z-index: 1; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));
+.mini-beats {   /* bottom left, floating over the grid: a tiny copy of the beats display (renderMiniBeats); a click collapses it, a drag moves it */
+  position: absolute; z-index: 1; bottom: max(20px, env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left));
   display: block; margin: 0; padding: 6px 7px; border: 0; border-radius: 8px; background: #26292d; box-shadow: 0 3px 10px #0003; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
 }
+.mini-beats.dragging { cursor: grabbing; }
+@media (max-width: 600px) { .mini-beats { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 72px); } }   /* above the buttons, which reach the left edge */
 .mini-beats:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .mini-rows { display: flex; flex-direction: column; gap: 4px; }
 .mini-row { display: flex; gap: 4px; }

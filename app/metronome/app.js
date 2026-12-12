@@ -211,11 +211,46 @@ function renderBeats() {
   renderMiniBeats();
 }
 
-// Tiny beat display, floating at the top right of the full-screen grid: one row of dots per measure, the states' colours,
+// Tiny beat display, floating at the bottom left of the full-screen grid: one row of dots per measure, the states' colours,
 // erased beats dimmed, the beat being played lit (setLit). A click collapses it to one disk that flashes on every beat in
-// that beat's colour; another click opens it again (in memory only).
+// that beat's colour; another click opens it again. Dragging moves it around the grid view (both in memory only).
 const miniBeats = $('miniBeats'), miniRows = $('miniRows'), miniOne = $('miniOne');
-miniBeats.addEventListener('click', () => {
+// Moving it: miniPos is where the user put it, as distances from the bottom left corner (so that collapsing keeps that
+// corner); what is applied is clamped into the view, again whenever its size or the view's changes.
+const MINI_DRAG_PX = 6;   // less than this is still a click
+let miniPos = null, miniDrag = null, miniMoved = false;
+function placeMiniBeats() {
+  const view = $('gridView');
+  if (!miniPos || view.hidden) return;
+  const clamp = (v, max) => Math.min(Math.max(v, 0), Math.max(max, 0));
+  miniBeats.style.left = `${clamp(miniPos.left, view.clientWidth - miniBeats.offsetWidth)}px`;
+  miniBeats.style.bottom = `${clamp(miniPos.bottom, view.clientHeight - miniBeats.offsetHeight)}px`;
+}
+const miniResize = new ResizeObserver(placeMiniBeats);
+miniResize.observe(miniBeats);
+miniResize.observe($('gridView'));
+miniBeats.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !e.isPrimary) return;
+  miniMoved = false;
+  miniDrag = { x: e.clientX, y: e.clientY, left: miniBeats.offsetLeft, bottom: $('gridView').clientHeight - miniBeats.offsetTop - miniBeats.offsetHeight };
+  miniBeats.setPointerCapture(e.pointerId);
+});
+miniBeats.addEventListener('pointermove', (e) => {
+  if (!miniDrag || !e.isPrimary) return;
+  const dx = e.clientX - miniDrag.x, dy = e.clientY - miniDrag.y;
+  if (!miniMoved && Math.hypot(dx, dy) < MINI_DRAG_PX) return;
+  miniMoved = true;
+  miniBeats.classList.add('dragging');
+  miniPos = { left: miniDrag.left + dx, bottom: miniDrag.bottom - dy };
+  placeMiniBeats();
+});
+for (const ev of ['pointerup', 'pointercancel']) miniBeats.addEventListener(ev, () => {
+  if (miniMoved) miniPos = { left: parseFloat(miniBeats.style.left), bottom: parseFloat(miniBeats.style.bottom) };   // where it is, not past the edge
+  miniDrag = null;
+  miniBeats.classList.remove('dragging');
+});
+miniBeats.addEventListener('click', (e) => {
+  if (miniMoved && e.detail) return;   // the end of a drag (detail 0: the keyboard)
   const collapsed = miniBeats.classList.toggle('collapsed');
   miniBeats.setAttribute('aria-expanded', !collapsed);
 });

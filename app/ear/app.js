@@ -1027,17 +1027,17 @@ const MAQAMS = {
   ],
 };
 // Base scale (Modes tab): the base scales of Tonal grades (MODES in ../scales/scales.js), then, after a line, the
-// maqam systems (a "Maqam" group: Arabic, Turkish; Arabic by default). Rebuilt with the language, keeping the choice.
+// maqam systems (a "Maqam" group: Arabic, Turkish). Major by default. Rebuilt with the language, keeping the choice.
 const modesScaleSel = document.getElementById('modesScale');
 const MODES_NOT_OFFERED = ['diminished', 'chromatic'];   // base scales left out of Modes' list (chromatic: one mode, nothing to guess)
 function renderModesScales() {
-  const v = modesScaleSel.value || 'arabic';   // (a saved scale no longer offered: back to Arabic, below)
+  const v = modesScaleSel.value || 'major';   // (a saved scale no longer offered: back to major, below)
   const maqams = document.createElement('optgroup');
   maqams.label = 'Maqam';
   maqams.append(...Object.keys(MAQAMS).map((key) => new Option(t(key), key)));
   modesScaleSel.replaceChildren(...Object.keys(MODES).filter((key) => !MODES_NOT_OFFERED.includes(key)).map((key) => new Option(t(key), key)), document.createElement('hr'), maqams);
   modesScaleSel.value = v;
-  if (!modesScaleSel.value) modesScaleSel.value = 'arabic';
+  if (!modesScaleSel.value) modesScaleSel.value = 'major';
 }
 renderModesScales();
 I18N.onChange(renderModesScales);

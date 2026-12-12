@@ -454,6 +454,9 @@ body {
 /* the tracker's cards: each on the background of its app's own page (the --bg of the apps' style sheets) */
 :root { --bg-metronome: #242424; --bg-drone: #1c1a17; --bg-player: #161a19; --bg-exercise: #242424; }
 :root[data-theme="light"] { --bg-metronome: #e2eaf5; --bg-drone: #e9e3d8; --bg-player: #e3ebe8; --bg-exercise: #eee5ee; }
+/* the tracker's panel: slate, its own colour, under the cards of all the apps */
+:root { --bg-tracker: #1b222b; }
+:root[data-theme="light"] { --bg-tracker: #f6f7f9; }
 
 /* ---------- Practice tracker side panel (tracker.js) ----------
    Small windows (default): the panel is a drawer over the app, opened from the footer.
@@ -467,13 +470,14 @@ body {
   position: fixed; top: 0; right: 0; bottom: var(--foot, 0px); z-index: 9;
   width: 100%; display: flex; flex-direction: column;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);   /* the footer has the bottom inset */
-  background: var(--bar);
+  background: var(--bg-tracker);
   transform: translateX(100%); visibility: hidden;
   transition: transform .25s ease, visibility 0s .25s;
 }
 .tracker.open .tracker-panel { transform: none; visibility: visible; transition: transform .25s ease; box-shadow: -12px 0 32px var(--shadow); }
 .tracker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); }
-.tracker-head h2 { margin: 0; font-size: 1rem; }
+.tracker-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
+.tracker-head h2 svg { flex: none; width: 1.2em; height: 1.2em; }
 .tracker-settings { margin-left: auto; }
 .tracker-settings, .tracker-add, .tracker-close { flex: none; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--hover); color: var(--muted); cursor: pointer; }
 .tracker-settings:hover, .tracker-add:hover, .tracker-close:hover { color: var(--text); background: var(--press); }
