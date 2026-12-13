@@ -769,6 +769,8 @@ input[type="range"] {
 .inline-ico .mode-ico { width: 15px; height: 15px; }
 .dlg-title .info-btn { padding: 0 .2em; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .dlg-title .info-btn small { margin: 0; }
+.dlg-title .editor-link { float: right; margin-right: 1em; color: var(--muted); font-weight: 400; font-size: .8rem; line-height: 1.9; }   /* left of (i), which is floated too */
+.dlg-title .editor-link:hover { color: var(--text); }
 #soundSeqInfo { float: right; padding-right: 0; }
 .dlg-title .info-btn:hover { color: var(--text); }
 .dlg-title .info-btn:focus-visible { outline: 2px solid var(--focus); border-radius: 4px; }

@@ -148,7 +148,7 @@ function load() {
     if (TIMBRES.includes(s.timbre)) state.timbre = s.timbre;
     state.noteLen = readLen(s) ?? state.noteLen;
     if (typeof s.tune === 'string') state.tune = s.tune;
-    state.structOn = typeof s.structOn === 'boolean' ? s.structOn : !!state.tune.trim();   // older saves: on if they have a tune
+    state.structOn = s.structOn === true;   // off unless the user turned it on, also for saves older than the toggle
     for (const k of ['normal', 'accent']) if (['bass', 'chord', 'click', 'perc'].includes(s.structPlay?.[k])) state.structPlay[k] = s.structPlay[k];
     for (const k of ['text', 'total', 'accents']) if (typeof s.seq?.[k] === 'string') state.seq[k] = s.seq[k];
     for (const k of ['down', 'up']) if (STATES.includes(s.seq?.[k])) state.seq[k] = s.seq[k];
@@ -1334,6 +1334,12 @@ function applyTuneTempo() {
 }
 let tempoAtOpen = 0;   // the structure's tempo when its dialog was opened
 structDialog.addEventListener('close', () => { if (tuneDoc.tempo !== tempoAtOpen) applyTuneTempo(); });
+// The online editor opens with the text being edited (in the #fragment: not sent to the server).
+const editorLink = structDialog.querySelector('.editor-link');
+const editorUrl = editorLink.href;
+for (const type of ['click', 'auxclick', 'contextmenu']) editorLink.addEventListener(type, () => {
+  editorLink.href = `${editorUrl}#text=${encodeURIComponent(soundSeqText.value)}`;
+});
 function openStructDialog() {
   tempoAtOpen = tuneDoc.tempo;
   soundSeqText.value = state.tune;
