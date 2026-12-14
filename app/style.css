@@ -475,11 +475,15 @@ body {
   transition: transform .25s ease, visibility 0s .25s;
 }
 .tracker.open .tracker-panel { transform: none; visibility: visible; transition: transform .25s ease; box-shadow: -12px 0 32px var(--shadow); }
-.tracker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); }
-.tracker-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
-.tracker-head h2 svg { flex: none; width: 1.2em; height: 1.2em; }
+.tracker-head { display: flex; align-items: center; justify-content: space-between; gap: 2px; padding: 10px 8px 10px 14px; border-bottom: 1px solid var(--line); }
+.tracker-title { display: flex; align-items: center; gap: 8px; }
+.tracker-title > svg { flex: none; width: 2rem; height: 2rem; }
+.tracker-head h2 { margin: 0; font-size: 1rem; }
+.tracker-sub { display: block; width: fit-content; font-size: .8rem; color: var(--muted); }
+.tracker-sub:hover { color: var(--text); }
+.tracker-sub:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .tracker-settings { margin-left: auto; }
-.tracker-settings, .tracker-add, .tracker-close { flex: none; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--hover); color: var(--muted); cursor: pointer; }
+.tracker-settings, .tracker-add, .tracker-close { flex: none; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--hover); color: var(--muted); cursor: pointer; }
 .tracker-settings:hover, .tracker-add:hover, .tracker-close:hover { color: var(--text); background: var(--press); }
 .tracker-settings:focus-visible, .tracker-add:focus-visible, .tracker-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .tracker-settings svg, .tracker-add svg, .tracker-close svg { width: 18px; height: 18px; }
