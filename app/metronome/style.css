@@ -963,3 +963,13 @@ input[type="range"] {
   .grid-page { overflow: visible; border-radius: 0; }
   .grid-page .mg { font-size: 15px; padding: 0; }
 }
+
+/* One-time bubble above Instrument / Percussion (soundHint in app.js); --ax: the arrow's x in the bubble */
+.sound-hint {
+  position: fixed; z-index: 20; max-width: min(260px, calc(100vw - 16px)); padding: 8px 12px; border-radius: 10px;
+  background: var(--text); color: var(--bg); box-shadow: 0 6px 20px var(--shadow); font-size: .85rem; line-height: 1.35;
+}
+.sound-hint::after {
+  content: ""; position: absolute; top: 100%; left: calc(var(--ax) - 7px);
+  border: 7px solid transparent; border-bottom: 0; border-top-color: var(--text);
+}

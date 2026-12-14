@@ -1572,6 +1572,33 @@ modeMute.addEventListener('click', () => {
   if (ctx && state.mode === 'percussion') loadPerc();   // no-op if the set is already loaded
 });
 modeClick.addEventListener('click', () => { state.mode = 'click'; syncMode(); save(); });
+// Once ever, on the click that first selects Instrument or Percussion: a bubble above the button says that a second
+// click changes the sound. The next press or key, or a few seconds, closes it.
+const SOUND_HINT_KEY = 'metronome:soundHint:v1';
+let soundHinted = false;
+try { soundHinted = localStorage.getItem(SOUND_HINT_KEY) === '1'; } catch {}
+function soundHint(btn, again) {
+  if (soundHinted) return;
+  soundHinted = true;
+  try { localStorage.setItem(SOUND_HINT_KEY, '1'); } catch {}
+  if (again) return;   // already selected: this click opens the settings, nothing to explain
+  const bubble = Object.assign(document.createElement('div'), { className: 'sound-hint', textContent: t('soundHint') });
+  bubble.setAttribute('role', 'status');
+  document.body.append(bubble);
+  const r = btn.getBoundingClientRect(), mid = r.left + r.width / 2;
+  const left = Math.max(8, Math.min(mid - bubble.offsetWidth / 2, document.documentElement.clientWidth - bubble.offsetWidth - 8));
+  bubble.style.left = `${left}px`;
+  bubble.style.top = `${r.top - bubble.offsetHeight - 10}px`;
+  bubble.style.setProperty('--ax', `${mid - left}px`);
+  const events = ['pointerdown', 'keydown', 'resize'];
+  const close = () => {
+    clearTimeout(timer);
+    for (const e of events) removeEventListener(e, close, true);
+    bubble.remove();
+  };
+  const timer = setTimeout(close, 6000);
+  for (const e of events) addEventListener(e, close, true);
+}
 // Instrument and Percussion: the first click selects the sound; a click on the one already selected opens its settings.
 modePerc.addEventListener('click', () => {
   const again = state.mode === 'percussion';
@@ -1579,6 +1606,7 @@ modePerc.addEventListener('click', () => {
   syncMode();
   save();
   ensureAudio();   // user gesture: creates the context and loads the samples
+  soundHint(modePerc, again);
   if (!again) return;
   percForm.elements.perc.value = state.perc;
   percDialog.showModal();
@@ -1603,6 +1631,7 @@ modeInst.addEventListener('click', () => {   // the first click selects it, a se
   state.mode = 'instrument';
   syncMode();
   save();
+  soundHint(modeInst, again);
   if (!again) return;
   syncNoteSelects();
   syncInputs();
@@ -1893,6 +1922,7 @@ main { max-width: 900px; margin: 0 auto; }
 .preset-info { margin-top: 24px; padding: 12px 16px; border: 1px solid #ccd; border-radius: 10px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
 ${mgCss()}
 .mg { --mg-blue: #1f3fd1; --mg-shadow: #0004; font-size: 15px; }
+@media print { .preset-info { display: none; } }   /* on paper: the structure only */
 </style>
 </head>
 <body>
