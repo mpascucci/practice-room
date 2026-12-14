@@ -237,8 +237,13 @@
     <form method="dialog">
       <p class="dlg-title"><span id="structLabel" data-i18n="tabSoundSeq">Structure</span> <button type="button" class="info-btn" id="soundSeqInfo" aria-haspopup="dialog" title="Syntax" data-i18n-attr="title:tuneSyntax"><small data-i18n="tuneHowTo">syntax</small> ⓘ</button> <a class="editor-link" href="https://mpascucci.github.io/music_grid_markdown/" target="_blank" rel="noopener noreferrer" data-i18n="tuneEditor">online editor</a></p>
       <textarea id="soundSeqText" class="fill-text" aria-label="Structure" data-i18n-attr="aria-label:tabSoundSeq" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
-      <p class="help-text" data-i18n="structHint">Write a structure for the metronome cycle.</p>
-      <p class="help-text" data-i18n="structInst">The chords will be played if you select instrument mode<span class="inline-ico" aria-hidden="true"><svg class="mode-ico" viewBox="0 0 24 24"><path d="M12 8c2 0 3.500 1.200 4.200 3.200.400 1.300-.900 2-.500 3 3.600 1.200 3.600 7.300-3.700 7.300S4.700 15.400 8.300 14.200c.400-1-.900-1.700-.500-3C8.500 9.200 10 8 12 8z"/><path d="M12 4v13M10.500 17.500h3M12 21.500V23"/><circle cx="12" cy="2.500" r="1.200"/></svg></span></p>
+      <p class="help-text"><span data-i18n="structHint">Write a structure for the metronome cycle.</span> <span data-i18n="structInst">The chords will be played if you select instrument mode<span class="inline-ico" aria-hidden="true"><svg class="mode-ico" viewBox="0 0 24 24"><path d="M12 8c2 0 3.500 1.200 4.200 3.200.400 1.300-.900 2-.500 3 3.600 1.200 3.600 7.300-3.700 7.300S4.700 15.400 8.300 14.200c.400-1-.900-1.700-.500-3C8.500 9.200 10 8 12 8z"/><path d="M12 4v13M10.500 17.500h3M12 21.500V23"/><circle cx="12" cy="2.500" r="1.200"/></svg></span></span></p>
+      <div class="transpose-row">
+        <button type="button" class="btn" id="trOn" aria-pressed="false" aria-label="Transpose" data-i18n-attr="aria-label:trToggle"><span class="full" data-i18n="trToggle">Transpose</span><span class="abbr" aria-hidden="true" data-i18n="trShort">Trans.</span></button>
+        <label><span data-i18n="trBy">by</span> <select id="trBy"><option value="1">II&nbsp;m</option><option value="2">II</option><option value="3">III&nbsp;m</option><option value="4">III</option><option value="5">IV</option><option value="6">Vb</option><option value="7">V</option><option value="8">VI&nbsp;m</option><option value="9">VI</option><option value="10">VII&nbsp;m</option><option value="11">VII</option></select></label>
+        <button type="button" class="btn" id="trDir"></button>
+        <label><span data-i18n="trEvery">every</span> <input type="number" id="trEvery" min="1" max="99" inputmode="numeric"> <span id="trCycles"></span></label>
+      </div>
       <div class="seq-actions">
         <span class="file-btns">
           <button type="button" class="btn ico-btn" id="tuneSave" aria-label="Save" title="Save" data-i18n-attr="aria-label:save title:save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>

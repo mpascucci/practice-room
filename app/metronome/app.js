@@ -96,6 +96,7 @@ const state = {
   tune: DEFAULT_TUNE,   // tune structure, music grid markdown (Structure dialog): shown above the beats; with Instrument its chords replace the notes
   structOn: false,   // the |A7| toggle: the structure is used (grid shown, even empty; chords; loop); off, it is ignored
   structPlay: { normal: 'chord', accent: 'bass' },   // Instrument with a structure: what each beat plays ('bass' | 'chord' | 'click' | 'perc')
+  transpose: { on: false, by: 5, dir: 1, every: 1 },   // Structure dialog: the chords move `by` semitones up (1) or down (-1) every `every` metronome cycles
   seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal' },   // beat sequence dialog: its controls, as last confirmed
 };
 const MODES = ['click', 'instrument', 'percussion', 'mute'];   // 'mute': no sound, light only
@@ -122,6 +123,9 @@ let nextMeasure = 0;     // measure index of the next beat to schedule
 let nextBeat = 0;
 let barCounter = 0;      // measures played since start: picks the bar of the tune (playBars())
 let loopRestart = false; // a new loop: barCounter back to 0 at the next bar line
+let trShift = 0;         // semitones (0-11) the structure is transposed by now
+let trCycles = 0;        // metronome cycles (passes of all the measures) since the last transposition
+let measureShift = 0;    // trShift of the measure being scheduled, chosen with measureBar
 let measureBar;          // the tune's bar of the measure being scheduled, chosen on its first beat (undefined: to choose)        // beat index of the next beat to schedule
 let queue = [];          // scheduled beats awaiting display: {m, i, t}
 let litEl = null;
@@ -150,12 +154,19 @@ function load() {
     if (typeof s.tune === 'string') state.tune = s.tune;
     state.structOn = s.structOn === true;   // off unless the user turned it on, also for saves older than the toggle
     for (const k of ['normal', 'accent']) if (['bass', 'chord', 'click', 'perc'].includes(s.structPlay?.[k])) state.structPlay[k] = s.structPlay[k];
+    const tr = s.transpose;
+    if (tr) {
+      state.transpose.on = tr.on === true;
+      if (Number.isInteger(tr.by)) state.transpose.by = clamp(tr.by, 1, 11);
+      if (tr.dir === -1 || tr.dir === 1) state.transpose.dir = tr.dir;
+      if (Number.isInteger(tr.every)) state.transpose.every = clamp(tr.every, 1, 99);
+    }
     for (const k of ['text', 'total', 'accents']) if (typeof s.seq?.[k] === 'string') state.seq[k] = s.seq[k];
     for (const k of ['down', 'up']) if (STATES.includes(s.seq?.[k])) state.seq[k] = s.seq[k];
   } catch { /* storage unavailable — use defaults */ }
 }
 function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, seq: state.seq })); } catch {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, transpose: state.transpose, seq: state.seq })); } catch {}
   report();
 }
 
@@ -454,6 +465,25 @@ function instrumentNote(time, dur, midi, peak) {
   osc.stop(time + dur + 0.02);
 }
 
+// The midi notes of a structure's slot, transposed by `shift` semitones: the bass stays in its G♯1-G2 range (32-43),
+// the other tones move by the shortest way (at most a tritone).
+function transposeNotes(slot, play, shift) {
+  if (play === 'bass') return slot.root.map((m) => 32 + (m - 32 + shift) % 12);
+  return slot.rest.map((m) => m + (shift > 6 ? shift - 12 : shift));
+}
+
+// The chord names of a drawn grid, transposed (the written name is kept on the element, restored at 0).
+const TR_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const TR_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+function transposeGrid(box, shift) {
+  for (const el of box.querySelectorAll('.mg-chord:not(.mg-same, .mg-beat, .mg-break)')) {
+    const src = (el.dataset.src ??= el.textContent);
+    const text = shift ? src.replace(/(^|\/)([A-G])([♭♯]?)/g, (m, sep, l, acc) =>
+      sep + TR_NAMES[(TR_PC[l] + (acc === '♯' ? 1 : acc === '♭' ? 11 : 0) + shift) % 12]) : src;
+    if (el.textContent !== text) el.textContent = text;
+  }
+}
+
 function scheduler() {
   const horizon = ctx.currentTime + LOOKAHEAD;
   while (nextTime < horizon) {
@@ -464,7 +494,9 @@ function scheduler() {
 
     const s = state.measures[nextMeasure][nextBeat];
     if (nextBeat === 0 || measureBar === undefined) {   // a bar line: the tune's bar for this measure (a new loop starts here)
-      if (loopRestart) { barCounter = 0; loopRestart = false; }
+      if (loopRestart) { barCounter = 0; trShift = 0; trCycles = 0; loopRestart = false; }
+      if (!state.transpose.on) { trShift = 0; trCycles = 0; }
+      measureShift = trShift;
       const bars = playBars();
       measureBar = bars.length ? bars[barCounter % bars.length] : null;
     }
@@ -479,11 +511,11 @@ function scheduler() {
         const play = state.structPlay[s === 'accent' ? 'accent' : 'normal'];   // Sound settings: bass / chord / click / percussion
         if (!slot) muted = true;
         else if (play === 'click' || play === 'perc') hit = play;
-        else notes = play === 'bass' ? slot.root : slot.rest;
+        else notes = transposeNotes(slot, play, measureShift);
       }
       // the click, or the percussion set chosen in the Percussion dialog (accent = its low sound, normal = its high one)
       if (!muted) hit === 'click' ? sineClick(nextTime, s === 'accent') : hit === 'perc' ? percHit(nextTime, s === 'accent') : click(nextTime, s === 'accent', undefined, notes);
-      queue.push({ m: nextMeasure, i: nextBeat, t: nextTime, bar: tuneBar });
+      queue.push({ m: nextMeasure, i: nextBeat, t: nextTime, bar: tuneBar, shift: measureShift });
     }
 
     nextTime += 60 / effBpm();
@@ -491,6 +523,10 @@ function scheduler() {
       nextBeat = 0;
       nextMeasure = (nextMeasure + 1) % state.measures.length;
       barCounter++;
+      if (nextMeasure === 0 && state.transpose.on && ++trCycles >= state.transpose.every) {   // a metronome cycle ended
+        trShift = (trShift + state.transpose.by * state.transpose.dir + 12) % 12;
+        trCycles = 0;
+      }
     }
   }
 }
@@ -506,7 +542,9 @@ function keepInView(box, el) {
   else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
 }
 let tuneKey = null;   // the key of the bar highlighted (null: none)
-function showTune(bar, highlight = true) {
+let tuneShift = 0;    // semitones the grids are shown transposed by
+function showTune(bar, highlight = true, shift = 0) {
+  tuneShift = shift;
   tuneKey = bar && highlight ? bar.key : null;
   markGridView();
   if (!bar) {
@@ -530,6 +568,7 @@ function showTune(bar, highlight = true) {
     tuneLine.hidden = part == null;
   }
   tuneLine.append(enlargeHint);   // kept over a redrawn grid
+  transposeGrid(tuneLine, shift);
   const cur = highlight ? tuneLine.querySelector(`[data-key="${bar.key}"]`) : null;
   if (!cur) tuneLine.scrollTop = 0;
   if (cur === tuneCur) return;
@@ -675,6 +714,7 @@ gridConfirm.addEventListener('click', (e) => {
   setLoop(sel);
 });
 function markGridView() {
+  transposeGrid(gridViewPage, tuneShift);
   if (gridView.hidden) return;
   const cur = tuneKey ? gridViewPage.querySelector(`[data-key="${tuneKey}"]`) : null;
   if (cur === gridViewCur) return;
@@ -765,7 +805,7 @@ function draw() {
   const now = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
   let due = null;
   while (queue.length && queue[0].t <= now) due = queue.shift();
-  if (due) { setLit(diskAt(due.m, due.i)); showTune(due.bar); }
+  if (due) { setLit(diskAt(due.m, due.i)); showTune(due.bar, true, due.shift); }
   rafId = requestAnimationFrame(draw);
 }
 
@@ -840,6 +880,8 @@ function start() {
   nextMeasure = 0;
   nextBeat = 0;
   barCounter = 0;
+  trShift = 0;
+  trCycles = 0;
   measureBar = undefined;
   loopRestart = false;
   queue = [];
@@ -1362,6 +1404,36 @@ structBtn.addEventListener('click', () => {
 syncStructBtn();
 $('gridEdit').addEventListener('click', openStructDialog);   // the same, from the full-screen grid (redrawn as the text changes)
 structDialog.addEventListener('click', (e) => { if (e.target === structDialog) structDialog.close(); });
+// Transpose controls (Structure dialog): on / off, interval, up / down, every N metronome cycles. A change while
+// playing takes effect at the next bar line; off goes back to the written key.
+const trOn = $('trOn'), trBy = $('trBy'), trDir = $('trDir'), trEvery = $('trEvery');
+function syncTranspose() {
+  const { on, by, dir, every } = state.transpose;
+  trOn.setAttribute('aria-pressed', String(on));
+  trBy.disabled = trDir.disabled = trEvery.disabled = !on;
+  trBy.value = by;
+  trBy.setAttribute('aria-label', t('trInterval'));
+  trDir.textContent = dir > 0 ? '↑' : '↓';
+  trDir.title = t(dir > 0 ? 'trUp' : 'trDown');
+  trDir.setAttribute('aria-label', trDir.title);
+  if (document.activeElement !== trEvery) trEvery.value = every;
+  $('trCycles').textContent = t('trCycles', { n: every });
+}
+function setTranspose(change) {
+  Object.assign(state.transpose, change);
+  syncTranspose();
+  save();
+}
+trOn.addEventListener('click', () => setTranspose({ on: !state.transpose.on }));
+trBy.addEventListener('change', () => setTranspose({ by: +trBy.value }));
+trDir.addEventListener('click', () => setTranspose({ dir: -state.transpose.dir }));
+trEvery.addEventListener('input', () => {
+  const v = trEvery.valueAsNumber;
+  if (Number.isInteger(v) && v >= 1 && v <= 99) setTranspose({ every: v });
+});
+trEvery.addEventListener('change', () => { trEvery.value = state.transpose.every; });
+syncTranspose();
+
 // Save / Load (Structure dialog, bottom left): the same .html file as a preset (the structure drawn, the other info, the data in a
 // hidden tag; Load requires the app's generator tag); an old .md / .txt text file still loads.
 const saveTuneDialog = $('saveTuneDialog');
@@ -1530,7 +1602,7 @@ window.addEventListener('storage', (e) => {
   if (e.key === NOTATION_KEY) renderNoteNames();
   // The player loaded a track with saved metronome settings (tempo, multiplier, measures): take them.
   if (e.key === STORAGE_KEY && e.newValue) {
-    load(); renderBeats(); syncInputs(); report(); syncStructBtn();
+    load(); renderBeats(); syncInputs(); report(); syncStructBtn(); syncTranspose();
     state.tuneBars = Tune.parseTune(state.tune); tuneDoc = Grid.parse(state.tune); tuneGroup = null; idleTune(); renderGridView();
   }
 });
@@ -2004,6 +2076,7 @@ if (matchMedia('(pointer: coarse)').matches) {
 // ---------- Language ----------
 // Static text is switched by i18n.js; re-render what is built here.
 I18N.onChange(() => {
+  syncTranspose();
   renderNoteNames();   // with no notation chosen, the new language's default (../i18n.js)
   renderBeats();
   for (const b of [playBtn, gridPlay]) b.setAttribute('aria-label', t(state.playing ? 'stop' : 'play'));
