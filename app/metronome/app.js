@@ -1184,8 +1184,18 @@ window.addEventListener('message', (e) => {
   }
   else if (a === 'stop' && state.playing) stop();
   else if (a === 'ping') report();
-  else if (a === 'snapshot') {   // Playlists: the settings, for a song (the preset format, with the structure when |A7| is on)
-    parent.postMessage({ type: 'snapshot', app: 'metronome', id: e.data.id, data: { ...currentPreset('', presetTune()), transpose: state.transpose } }, '*');
+  else if (a === 'snapshot') {   // Playlists: the settings, for a song (the preset format, with the structure whenever |A7| is on, even empty)
+    parent.postMessage({ type: 'snapshot', app: 'metronome', id: e.data.id, data: { ...currentPreset('', state.structOn), transpose: state.transpose } }, '*');
+  }
+  else if (a === 'importPreset' && typeof e.data.payload === 'string') {   // a link made by an exported preset: added to the list, which is shown
+    let p = null;
+    try {
+      const b = atob(e.data.payload.slice(1).replace(/-/g, '+').replace(/_/g, '/'));
+      p = e.data.payload[0] === 'j' ? normPreset(JSON.parse(new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0))))) : null;
+    } catch {}
+    renderPresets();
+    if (!presetsDialog.open) presetsDialog.showModal();
+    addImportedPreset(p);
   }
   else if (a === 'apply') parent.postMessage({ type: 'applied', app: 'metronome', id: e.data.id, status: applySong(e.data.data) ? 'ok' : 'error' }, '*');
   else if (a === 'countin') countIn(e.data.keep === true);
@@ -1949,16 +1959,21 @@ $('presetFile').addEventListener('change', async (e) => {
   if (!file) return;
   let p = null;
   try { p = normPreset(readPresetFile(await file.text())); } catch {}
-  if (!p) { presetEmpty.textContent = t('presetLoadError'); presetEmpty.hidden = false; return; }
+  addImportedPreset(p);
+});
+// Adds an imported preset (a file, or a link: #preset= in the shell, see presetLink) to the list: the same label is overwritten.
+function addImportedPreset(p) {
+  if (!p) { presetEmpty.textContent = t('presetLoadError'); presetEmpty.hidden = false; return false; }
   const at = presets.findIndex((x) => x.name.toLowerCase() === p.name.toLowerCase());
   if (at >= 0) presets[at] = p;                       // same label: overwrite
   else if (presets.length < MAX_PRESETS) presets.push(p);
-  else { presetEmpty.textContent = t('tooManyPresets', { max: MAX_PRESETS }); presetEmpty.hidden = false; return; }
+  else { presetEmpty.textContent = t('tooManyPresets', { max: MAX_PRESETS }); presetEmpty.hidden = false; return false; }
   storePresets();
   presetName.value = '';
   presetEmpty.textContent = t('presetEmpty');
   renderPresets();
-});
+  return true;
+}
 
 const presetTitleDialog = $('presetTitleDialog');
 const presetTitle = $('presetTitle');
@@ -1993,6 +2008,15 @@ function mgCss() {   // the music grid's own rules (.mg…), taken from the load
   }
   return out.join('\n');
 }
+// The link in an exported file: it opens the app and adds the preset to the list (the shell passes #preset=… on to the metronome).
+// 'j' + the preset's JSON as base64url (no compression: the file is made synchronously). The fragment is never sent to a server.
+const APP_URL = 'https://mpascucci.github.io/practice-room/app/';
+const presetLink = (p) => {
+  const bytes = new TextEncoder().encode(JSON.stringify(p));
+  let b = '';
+  for (let i = 0; i < bytes.length; i += 8192) b += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return `${APP_URL}#preset=j${btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+};
 function presetHtml(p) {
   const tune = p.tune;
   const n = p.measures[0].length;
@@ -2028,7 +2052,7 @@ ${mgCss()}
 <body>
 <main>
 <section class="structure">${structure}</section>
-<div class="preset-info">${lines.map((l) => `<span>${escHtml(l)}</span>`).join('')}<div class="disks">${disks}</div><p class="open-note">Open this file with <a href="https://mpascucci.github.io/practice-room/">One Practice Room</a></p></div>
+<div class="preset-info">${lines.map((l) => `<span>${escHtml(l)}</span>`).join('')}<div class="disks">${disks}</div><p class="open-note">Open this file with <a href="${presetLink(p)}">One Practice Room</a></p></div>
 </main>
 ${jsonTag('metronome-preset', p)}
 </body>

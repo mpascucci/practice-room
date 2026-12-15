@@ -30,7 +30,7 @@
     for (const [k, el] of Object.entries(bodies)) el.hidden = k !== v;
     root.setAttribute('aria-labelledby', v === 'tracker' ? 'trackerTitle' : 'playlistTitle');
     labelTwin();
-    if (v === 'playlists') window.Playlist?.render();   // its calendars fit the width it has now
+    if (v === 'playlists') { window.Playlist?.render(); window.Playlist?.remind(); }   // its calendars fit the width it has now
     else window.Playlist?.stopPreview();
     syncFoot();
   }
@@ -221,9 +221,29 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     return d.name;
   });
+  // The player's open recording, saved as 'audio' or 'prf' (downloaded from here, where the click was): resolves with the
+  // file's name (with its extension), or '' when the player has no track.
+  const saveTake = (format) => request('player', { action: 'takeSave', format }, 'takeSave', 10000).then((d) => {
+    if (!d.blob) return '';
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(d.blob), download: d.name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    return d.name;
+  });
   // A file for a song's player: its .1pr or its audio. Called in the click (a file picker needs it); null if cancelled.
   function pickFile() {
     const input = Object.assign(document.createElement('input'), { type: 'file', accept: PICK_ACCEPT });
+    return new Promise((resolve) => {
+      input.addEventListener('change', () => resolve(input.files[0] || null), { once: true });
+      input.addEventListener('cancel', () => resolve(null), { once: true });
+      input.click();
+    });
+  }
+  // Any audio file (or .1pr) for a song's player copy, which keeps only its name. Called in the click; null if cancelled.
+  function pickAny() {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: IOS ? '' : 'audio/*,video/mp4,video/quicktime,.1pr,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm,.mp4,.m4v,.mov' });
     return new Promise((resolve) => {
       input.addEventListener('change', () => resolve(input.files[0] || null), { once: true });
       input.addEventListener('cancel', () => resolve(null), { once: true });
@@ -257,21 +277,33 @@
   if (window.Playlist) {
     const KEYS = { empty: 'playlistsEmpty', noMatch: 'playlistsNoMatch', search: 'playlistsSearch', newTitle: 'playlistsNew', name: 'playlistsName', add: 'l2lOk', cancel: 'l2lCancel',
       songs: 'playlistsSongs', songAdd: 'playlistsSongAdd', songNew: 'playlistsSongNew', songTitle: 'playlistsSongTitle', songEmpty: 'playlistsSongEmpty',
-      copied: 'playlistsCopied', copyFailed: 'playlistsCopyFailed', copy_metronome: 'playlistsCopyMetronome', copy_drone: 'playlistsCopyDrone', copy_player: 'playlistsCopyPlayer',
+      copied: 'playlistsCopied', copyFailed: 'playlistsCopyFailed', copy_metronome: 'playlistsCopyMetronome', copy_drone: 'playlistsCopyDrone', copy_player: 'playlistsCopyPlayer', structure: 'playlistsStructure',
       metronome: 'metronome', drone: 'drone', player: 'player', life: 'l2lLife',
       playlists: 'playlists', rename: 'l2lRename', delete: 'l2lDelete', save: 'l2lSave', newPlaylist: 'playlistsAdd', confirmDelete: 'playlistsConfirmDelete', confirmSong: 'l2lConfirm', daysDone: 'playlistsDaysDone',
-      play: 'playlistsPlay', stop: 'playlistsStop', export: 'playlistsExport', exportShort: 'playlistsExportShort', exported: 'playlistsExported',
+      play: 'playlistsPlay', stop: 'playlistsStop', export: 'playlistsExport', exportShort: 'playlistsExportShort', exported: 'playlistsExported', imported: 'playlistsImported', importHint: 'playlistsImportHint', backupHint: 'playlistsBackupHint', importAsk: 'playlistsImportAsk', importOk: 'playlistsImportOk', importFailed: 'playlistsImportFailed',
       tick: 'playlistsTick', doneShare: 'playlistsDoneShare', color: 'playlistsColor', colorN: 'playlistsColorN',
       load: 'playlistsLoad', loadTitle: 'playlistsLoadTitle', loaded: 'playlistsLoaded', loadFailed: 'playlistsLoadFailed',
       openFile: 'playlistsOpenFile', otherFile: 'playlistsOtherFile',
-      prf: 'playlistsPrf', prfHint: 'playlistsPrfHint', prfGone: 'playlistsPrfGone', prfTitle: 'playlistsPrfTitle', prfName: 'playlistsPrfName', noAudio: 'playlistsNoAudio', notLoaded: 'playlistsNotLoaded', later: 'playlistsLater',
+      prf: 'playlistsPrf', prfHint: 'playlistsPrfHint', prfGone: 'playlistsPrfGone', prfTitle: 'playlistsPrfTitle', prfName: 'playlistsPrfName', noAudio: 'playlistsNoAudio', notLoaded: 'playlistsNotLoaded', later: 'playlistsLater', takeTitle: 'playlistsTakeTitle', takeHint: 'playlistsTakeHint', takeAudio: 'playlistsTakeAudio', noFile: 'playlistsNoFile', editFile: 'playlistsEditFile',
       needFileTitle: 'playlistsNeedFileTitle', needFileText: 'playlistsNeedFileText', dontShow: 'playlistsDontShow', close: 'playlistsClose' };
     Playlist.mount(bodies.playlists, {
       tasks: window.Learn2learn?.tasks,   // a playlist is an area of tasks of the tracker, its songs tasks
       text: (key, params) => t(KEYS[key], params), icon: appIcon, color: (app) => `var(--${app})`,
-      capture, apply, savePrf, pickFile, playerKey: () => playerKey, playerAudio,
+      capture, apply, savePrf, saveTake, pickFile, pickAny, playerKey: () => playerKey, playerAudio,
     });
+    // A link made by an exported playlist (#import=…): the panel opens on Playlists and asks to import; the fragment is dropped.
+    const fromLink = () => {
+      const m = /^#import=([zj][\w-]+)$/.exec(location.hash);
+      if (!m) return;
+      history.replaceState(null, '', location.pathname + location.search);
+      setView('playlists');
+      set(true, false, false);
+      Playlist.importLink(m[1]);
+    };
+    fromLink();
+    addEventListener('hashchange', fromLink);
     document.getElementById('playlistAdd').addEventListener('click', Playlist.askNew);
+    document.getElementById('playlistImport').addEventListener('click', Playlist.importFile);
     document.getElementById('playlistManage').addEventListener('click', Playlist.manage);
   }
   I18N.onChange(() => { labelTwin(); window.Playlist?.render(); });

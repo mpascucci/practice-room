@@ -222,8 +222,23 @@ renderLang();
 let initial = location.hash.slice(1);
 if (!APPS.includes(initial)) { try { initial = localStorage.getItem(TAB_KEY); } catch {} }
 select(APPS.includes(initial) ? initial : 'metronome');
+// A link made by an exported metronome preset (#preset=…): the metronome opens and adds it; the fragment is dropped.
+// Sent when the metronome has loaded (at once if it already has).
+let pendingPreset = null, metroLoaded = false;
+pane('metronome').addEventListener('load', () => { metroLoaded = true; if (pendingPreset) { sendPreset(); } });
+function sendPreset() { pane('metronome').contentWindow?.postMessage({ type: 'cmd', action: 'importPreset', payload: pendingPreset }, '*'); pendingPreset = null; }
+function fromPresetLink() {
+  const m = /^#preset=(j[\w-]+)$/.exec(location.hash);
+  if (!m) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  pendingPreset = m[1];
+  select('metronome');
+  if (metroLoaded) sendPreset();
+  return true;
+}
 // The URL typed or followed while the page is already open.
-window.addEventListener('hashchange', () => { const a = location.hash.slice(1); if (APPS.includes(a)) select(a); });
+window.addEventListener('hashchange', () => { if (fromPresetLink()) return; const a = location.hash.slice(1); if (APPS.includes(a)) select(a); });
+fromPresetLink();   // the page was opened by such a link
 
 // ---------- Credits dialog ----------
 // Shows CREDITS.md (cached by the service worker, so it works offline). A tiny Markdown subset is rendered

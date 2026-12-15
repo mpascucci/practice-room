@@ -1,6 +1,6 @@
 /* Playlists (playlist.js). Colours from the page's variables, with fallbacks (self-contained, like learn2learn/). */
 /* the search field stays at the top, the list scrolls under it */
-.pl-root:not([hidden]) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.pl-root:not([hidden]) { position: relative; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .pl-search { flex: none; box-sizing: border-box; margin: 12px 16px 4px; padding: 8px 11px; border: 1px solid var(--line, #c3c8ce); border-radius: 8px; background: var(--hover, transparent); color: var(--text, #1b1e22); font: inherit; font-size: .95rem; }
 .pl-search::placeholder { color: var(--muted, #5d646c); }
 .pl-search:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 1px; }
@@ -26,9 +26,10 @@
 /* a playlist in its area's colour (the tracker's light shades, light in any theme: dark text on them) */
 .pl-card[data-tinted] { --text: #1b1e22; --muted: #4f565e; --line: #0000001f; --hover: #ffffff73; --press: #ffffffa6; background: var(--pl-bg); color: var(--text); }
 .pl-card[data-tinted] .pl-song { background: #ffffff8c; }
-/* a song: its title line and its tick, then its memory bar */
+/* a song: its title line its preview button right after the title, then the memory bar and the tick */
 .pl-song-top { display: flex; align-items: center; }
-.pl-song-top .pl-toggle { flex: 1; min-width: 0; }
+.pl-song-top .pl-toggle { flex: 0 1 auto; width: auto; min-width: 0; }   /* as wide as the title: the preview button follows it */
+.pl-song-top .pl-bar { flex-basis: 21%; min-width: 28px; margin: 0 10px 0 auto; }   /* 70% of the playlist bar (30%), at the right, before the tick */
 .pl-play { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-right: 6px; padding: 0; border: 0; border-radius: 50%; background: var(--play, #2e7d32); color: #fff; cursor: pointer; }
 .pl-play svg { width: 13px; height: 13px; }
 .pl-play[aria-pressed="true"] { background: var(--stop, #b23a3a); }
@@ -37,7 +38,7 @@
 .pl-tick svg { width: 14px; height: 14px; }
 .pl-tick[data-done="true"] { background: var(--ok, #1d8742); color: var(--tab-active, #fff); border-color: var(--ok, #1d8742); }
 .pl-tick:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
-.pl-bar { height: 5px; margin: 0 10px 7px 26px; border-radius: 3px; overflow: hidden; background: var(--line, #c3c8ce); }
+.pl-bar { flex: 0 1 30%; min-width: 40px; height: 6px; margin: 0; border-radius: 3px; overflow: hidden; background: var(--line, #c3c8ce); }
 .pl-bar i { display: block; height: 100%; border-radius: 3px; }
 /* folded, a playlist shows the memory of its songs right of its name */
 .pl-mem { flex: 0 1 30%; min-width: 40px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line, #c3c8ce); }
@@ -56,6 +57,9 @@
 .pl-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line, #c3c8ce); border-radius: 50%; background: none; color: var(--text, #1b1e22); cursor: pointer; }
 .pl-icon svg { width: 16px; height: 16px; }
+.pl-icon.pl-edit { width: 22px; height: 22px; border-color: transparent; color: var(--muted, #5d646c); }
+.pl-icon.pl-edit:hover { color: var(--text, #1b1e22); background: var(--hover, rgba(128, 128, 128, .15)); }
+.pl-icon.pl-edit svg { width: 13px; height: 13px; }
 .pl-icon:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .pl-delete { color: var(--warn, #b3261e); }
 .pl-question { white-space: pre-line; overflow-wrap: anywhere; color: var(--text, #1b1e22); }
@@ -91,6 +95,8 @@
 .pl-copy:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .pl-info { color: var(--muted, #5d646c); font-size: .78rem; line-height: 1.25; overflow-wrap: anywhere; }
 .pl-copies .pl-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
+.pl-copies .pl-info:has(.pl-edit) { flex-wrap: nowrap; }   /* the pencil right after the file name (the text shrinks with an ellipsis), never wrapped under it */
+.pl-copies .pl-info:has(.pl-edit) .pl-line { flex: 0 1 auto; }
 .pl-copies .pl-line { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-copies .pl-note-line { flex-basis: 100%; }
 /* small text buttons beside the summaries: save the .1pr, Load, open the song's file */
@@ -124,6 +130,16 @@
 .pl-check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: .9rem; cursor: pointer; }
 .pl-check input { width: auto; margin: 0; accent-color: var(--focus, #2462c4); }
 .pl-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.pl-split-foot { justify-content: space-between; align-items: center; }
+.pl-choices { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }   /* a narrow dialog (or a long translation): the two actions share the row under Cancel, equal width */
+.pl-choices .pl-btn { flex: 1 1 auto; }
+@media (max-width: 420px) { .pl-split-foot { flex-direction: column-reverse; align-items: stretch; } .pl-choices { flex-direction: column; } .pl-split-foot > .pl-btn { align-self: stretch; } }
 .pl-btn { min-height: 38px; padding: 0 16px; white-space: nowrap; border: 1px solid var(--line, #c3c8ce); border-radius: 9px; background: none; color: inherit; font: 600 .95rem system-ui, sans-serif; cursor: pointer; }
 .pl-btn:focus-visible, .pl-dialog input:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .pl-primary { border-color: var(--focus, #2462c4); background: var(--focus, #2462c4); color: var(--native-fg, #fff); }
+
+/* A toast at the bottom of the list, when the view is shown: it fades in, stays a few seconds, fades out (pointer-events: none: never in the way) */
+.pl-toast { position: absolute; inset: auto 16px 14px; margin: 0; padding: 9px 12px; border-radius: 10px; background: var(--text, #1b1e22); color: var(--tab-active, #fff); font-size: .82rem; line-height: 1.35; text-align: center; opacity: 0; pointer-events: none; box-shadow: 0 4px 16px var(--shadow, rgba(0, 0, 0, .25)); }
+.pl-toast.show { animation: pl-toast 7s ease forwards; }
+@keyframes pl-toast { 0% { opacity: 0; transform: translateY(6px); } 6%, 80% { opacity: .96; transform: none; } 100% { opacity: 0; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pl-toast.show { animation-name: pl-toast-rm; } @keyframes pl-toast-rm { 0%, 85% { opacity: .96; } 100% { opacity: 0; } } }

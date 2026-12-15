@@ -552,7 +552,7 @@ body {
   .tracker.open .tracker-rail { visibility: hidden; }
   .tracker-panel { position: static; grid-area: 1 / 1 / -1 / -1; display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); width: calc(var(--tracker-w) - 1px); min-height: 0; padding: 0; transform: none; }   /* its header is as tall as the top bar */
   .tracker.open .tracker-panel { box-shadow: none; }
-  .tracker-head { touch-action: auto; container: thead / inline-size; }   /* not on the panel: containment would break its subgrid */
+  .tracker-head { touch-action: auto; container: thead / inline-size; contain: size; }   /* not on the panel (its subgrid would break). Size containment: the top bar alone sets the first row; a narrow panel (closed or sliding) would wrap the title and make it tall (Firefox) */
   .tracker-title, .tracker-title > div { min-width: 0; }   /* narrowed panel: the title wraps, the buttons keep their size */
   .tracker-head h2 { overflow-wrap: anywhere; }
   @container thead (max-width: 279px) { .tracker-title > svg { display: none; } }

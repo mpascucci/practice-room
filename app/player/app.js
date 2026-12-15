@@ -2822,7 +2822,7 @@ window.addEventListener('message', (e) => {
   else if (a === 'ping') report();
   else if (a === 'snapshot') {   // Playlists: the settings, for a song; the file by reference (its fingerprint), never the audio
     const file = trackKey ? { key: trackKey, name: trackName, duration: Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) / 1000 : null } : null;
-    parent.postMessage({ type: 'snapshot', app: 'player', id: e.data.id, data: { file, speed: state.speed, transpose: state.transpose, track: trackKey ? trackSnapshot() : null } }, '*');
+    parent.postMessage({ type: 'snapshot', app: 'player', id: e.data.id, data: { file, speed: state.speed, transpose: state.transpose, track: trackKey ? trackSnapshot() : null, fileName: curFile ? curFile.name : '', unsaved: !!(curFile && takeUnsaved) } }, '*');
   }
   else if (a === 'apply') applySong(e.data).then((status) => parent.postMessage({ type: 'applied', app: 'player', id: e.data.id, status }, '*'));
   else if (a === 'audio') {   // Playlists: the open track's audio, for a song's preview (the file itself, never stored)
@@ -2833,6 +2833,11 @@ window.addEventListener('message', (e) => {
     const ok = curFile && trackKey && trackKey === e.data.key;
     const base = (typeof e.data.name === 'string' ? e.data.name : '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim().slice(0, 120) || trackName || 'track';   // the name the user chose
     parent.postMessage({ type: 'prf', app: 'player', id: e.data.id, blob: ok ? packPrf(curFile) : null, name: ok ? `${base}.1pr` : '' }, '*');
+  }
+  else if (a === 'takeSave') {   // Playlists: save the open (unsaved) recording as audio or .1pr, downloaded from the shell; its file name, with extension
+    const ok = !!curFile, prf = e.data.format === 'prf';
+    if (ok) takeUnsaved = false;   // both formats contain the audio
+    parent.postMessage({ type: 'takeSave', app: 'player', id: e.data.id, blob: ok ? (prf ? packPrf(curFile) : curFile) : null, name: ok ? (prf ? `${trackName || 'track'}.1pr` : curFile.name) : '' }, '*');
   }
   else if (a === 'countinEnd' && Number.isFinite(e.data.at)) countInEnd(e.data.at);
   else if (a === 'volume' && Number.isFinite(e.data.value)) { audio.volume = Math.min(1, Math.max(0, e.data.value)); LoopEngine.setVolume(audio.volume); }   // audio.volume is ignored by iOS Safari

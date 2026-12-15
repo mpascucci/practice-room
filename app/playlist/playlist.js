@@ -2,20 +2,20 @@
 // A playlist is an area of tasks of the tracker (learn2learn), its songs are tasks: a song is ticked when practised,
 // which fills its memory bar (it then fades, as the tracker's), and the playlist's calendar shows, day by day, the share
 // of its songs ticked. The tracker keeps those (`tasks`, Learn2learn.tasks); this file keeps what a song holds besides:
-// the copies of the metronome, drone and player settings, under KEY by the task's id.
+// the copies of the metronome and player settings, under KEY by the task's id.
 // A playlist is a collapsible card (in its area's colour) with its songs as collapsible sub-cards and, at its bottom, a
-// + that adds a song. Unfolded, a song shows three buttons that copy the current settings of the metronome, the drone or
+// + that adds a song. Unfolded, a song shows two buttons that copy the current settings of the metronome or
 // the player into it (asked to the host: `capture`), each with the summary line of what was copied. The player's file
-// is kept by reference (its fingerprint, name and duration), never the audio. A search field filters by playlist and song.
+// is kept by its file name only (with its extension; a recording not saved yet is saved first), never the audio. A search field filters by playlist and song.
 //   Playlist.mount(el, { tasks, text(key, params), capture(app) -> Promise<{ data, info, at }>, icon(app) -> svg, color(app), … })
 //   Playlist.render()                           again, after a language change
 //   Playlist.askNew()                           asks a name and a colour and adds that playlist (after mount)
 //   Playlist.manage()                           the playlists' dialog: colour, rename, delete, add (as learn2learn's Areas)
-// KEY: { [task id]: { metronome?, drone?, player? } }, each copy { data, info, at } (the player's also prf, the name of
+// KEY: { [task id]: { metronome?, player? } }, each copy { data, info, at } (the player's also prf, the name of
 // the .1pr saved for it). Playlists saved before (OLD_KEY, with their songs) become areas and tasks once.
 // Which cards are unfolded is not kept.
 (function () {
-  const KEY = 'playlist:songs:v1', OLD_KEY = 'playlist:v1', MAX_NAME = 80, APPS = ['metronome', 'drone', 'player'];
+  const KEY = 'playlist:songs:v1', OLD_KEY = 'playlist:v1', MAX_NAME = 80, APPS = ['metronome', 'player'];
   const el = (tag, cls) => Object.assign(document.createElement(tag), { className: cls });
   const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -81,7 +81,7 @@
   // search: case and accents ignored ("cafe" finds "Café")
   const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
 
-  let tasks = null, extras = {}, text = null, host = null, root = null, search = null, ul = null, empty = null, live = null;
+  let tasks = null, extras = {}, text = null, host = null, root = null, search = null, ul = null, empty = null, live = null, toast = null;
   const failed = new Map();   // song id -> app whose last copy failed (until the next render of a copy)
   const loads = new Map();    // song id -> { app: 'ok' | 'needFile' | 'other' | 'error' } of its last Load, until the next
   const open = new Set();   // ids of the unfolded playlists and songs
@@ -119,7 +119,8 @@
   // a copy's summary line; the player's names its saved .1pr in place of the audio's title
   function summary(song, app) {
     const c = song[app], info = c?.info || '', name = c?.data?.file?.name;
-    return app === 'player' && c?.prf && name && info.startsWith(name) ? c.prf + info.slice(name.length) : info;
+    const line = app === 'player' && c?.prf && name && info.startsWith(name) ? c.prf + info.slice(name.length) : info;
+    return app === 'metronome' && c?.data?.tune != null ? [line, text('structure')].filter(Boolean).join(' · ') : line;   // a saved structure
   }
 
   // The player's copy: its .1pr (audio + practice data) is the user's to keep, since the song holds no audio.
@@ -162,10 +163,52 @@
     input.select();
   }
 
+  // The player's recording is not saved yet: the dialog asking to save it first, as audio or as .1pr (the click a download
+  // needs). Calls done(format), or nothing on Cancel.
+  function askTake(song, done) {
+    const dialog = el('dialog', 'pl-dialog'), form = el('form', ''), label = el('label', '');
+    const foot = el('div', 'pl-foot'), cancel = el('button', 'pl-btn'), audio = el('button', 'pl-btn pl-primary'), prf = el('button', 'pl-btn pl-primary');
+    form.method = 'dialog';
+    label.append(Object.assign(el('span', 'pl-title'), { textContent: text('takeTitle') }), Object.assign(el('span', 'pl-text pl-block'), { textContent: text('takeHint') }));
+    Object.assign(cancel, { type: 'button', textContent: text('cancel') });
+    Object.assign(audio, { type: 'button', textContent: text('takeAudio') });
+    Object.assign(prf, { type: 'button', textContent: text('prf') });
+    let chosen = false;
+    const pick = (format) => { chosen = true; dialog.close(); done(format); };
+    cancel.addEventListener('click', () => dialog.close());
+    audio.addEventListener('click', () => pick('audio'));
+    prf.addEventListener('click', () => pick('prf'));
+    dialog.addEventListener('close', () => { dialog.remove(); if (!chosen) done(null); refocus(song, '.pl-copy[data-app="player"]'); });
+    const choices = el('div', 'pl-choices');   // the two ways to save, together; Cancel apart at the left
+    choices.append(audio, prf);
+    foot.classList.add('pl-split-foot');
+    foot.append(cancel, choices);
+    form.append(label, foot);
+    dialog.append(form);
+    document.body.append(dialog);
+    dialog.showModal();
+    audio.focus();
+  }
+
+  // The player's copy: only the name (with its extension) of the file it has open. A recording not saved yet is saved
+  // first (asked), and its saved file's name is kept. Resolves with the copy, null if cancelled; throws without a file.
+  async function copyPlayer(song) {
+    const d = (await host.capture('player')).data || {};
+    let name = d.fileName;
+    if (!name) throw Object.assign(new Error('no file'), { noFile: true });
+    if (d.unsaved) {
+      const format = await new Promise((resolve) => askTake(song, resolve));
+      if (!format) return null;
+      name = await host.saveTake(format);
+      if (!name) throw Object.assign(new Error('no file'), { noFile: true });
+    }
+    return { data: { file: { name } }, info: name, at: Date.now() };
+  }
+
   // Load: every copy back into its app. The player needs the song's file: open there, or picked (Open …).
   // The player first and the metronome last: a change of the player's speed moves the metronome's tempo with it, and
   // the song's own tempo must win (also after the file is picked later).
-  const LOAD_ORDER = ['player', 'drone', 'metronome'];
+  const LOAD_ORDER = ['player', 'metronome'];
 
   // Explanations the user can turn off ("Do not show again"), kept under HINTS_KEY: { needFile: true }.
   const HINTS_KEY = 'playlist:hints';
@@ -202,7 +245,10 @@
       const file = picked && await picked;
       if (file) done(file);
     });
-    foot.append(close, bare, open);
+    const choices = el('div', 'pl-choices');   // the two ways to go on, together; Close apart at the left
+    choices.append(bare, open);
+    foot.classList.add('pl-split-foot');
+    foot.append(close, choices);
     form.append(foot);
     dialog.append(form);
     document.body.append(dialog);
@@ -225,7 +271,7 @@
   async function loadSong(song, { file = null, only = LOAD_ORDER, from = '.pl-load', keep = false, noAudio = false } = {}) {
     const res = keep ? { ...loads.get(song.id) } : {};
     for (const app of only) {
-      if (!song[app]) continue;
+      if (!song[app] || (app === 'player' && !keyOf(song))) continue;   // the player's copy is a file name only (older ones hold a fingerprint)
       try { res[app] = await host.apply(app, song[app].data, app === 'player' ? file : null, app === 'player' && noAudio); } catch { res[app] = 'error'; }
     }
     loads.set(song.id, res);
@@ -287,34 +333,48 @@
         b.disabled = true;
         const prev = song[app];
         try {
-          song[app] = await host.capture(app);
-          if (app === 'player' && keyOf(song)) host.playerAudio(keyOf(song)).then((a) => { if (a) { heard.set(keyOf(song), a); render(); } }).catch(() => {});
-          // the same file: its .1pr is still the one saved
-          if (prev?.prf && prev.data?.file?.key && prev.data.file.key === song[app].data?.file?.key) song[app].prf = prev.prf;
+          if (app === 'player') song[app] = await copyPlayer(song);   // only the file's name; null: cancelled
+          else song[app] = await host.capture(app);
+          if (!song[app]) { song[app] = prev; b.disabled = false; refocus(song, `.pl-copy[data-app="${app}"]`); return; }
           failed.delete(song.id);
           loads.delete(song.id);
           save();
           say(`${text('copied')}: ${text(app)}`);
-        } catch {
-          failed.set(song.id, app);
+        } catch (err) {
+          failed.set(song.id, err?.noFile ? 'noFile' : app);
         }
         render();
         refocus(song, `.pl-copy[data-app="${app}"]`);
-        // the player's copy with a file: offer to save its .1pr (the song keeps no audio)
-        if (app === 'player' && song.player?.data?.file && !failed.has(song.id)) askPrf(song);
       });
       // one line, cut with an ellipsis (the whole text in its tooltip)
       const info = el('span', 'pl-info'), line = el('span', 'pl-line');
       if (failed.get(song.id) === app) { info.classList.add('pl-error'); line.textContent = text('copyFailed', { app: text(app) }); }
+      else if (app === 'player' && failed.get(song.id) === 'noFile') { info.classList.add('pl-error'); line.textContent = text('noFile'); }
       else line.textContent = summary(song, app);
       if (line.textContent) line.title = line.textContent;
       info.append(line);
+      if (app === 'player') {   // the file of the copy, changed by picking another one (only its name is kept)
+        const edit = Object.assign(el('button', 'pl-icon pl-edit'), { type: 'button', innerHTML: RENAME_ICON });
+        edit.title = text('editFile');
+        edit.setAttribute('aria-label', `${text('editFile')}: ${song.title}`);
+        edit.addEventListener('click', async () => {   // in the click: a picker needs it
+          const file = await host.pickAny();
+          if (!file) return;
+          song.player = { data: { file: { name: file.name } }, info: file.name, at: Date.now() };
+          failed.delete(song.id);
+          loads.delete(song.id);
+          save();
+          render();
+          refocus(song, '.pl-edit');
+        });
+        info.append(edit);
+      }
       if (app === 'player' && failed.get(song.id) === 'prf') info.append(Object.assign(el('span', 'pl-note-line pl-error'), { textContent: text('prfGone') }));
       li.append(b, info);
       rows.append(li);
     }
     body.append(Object.assign(el('p', 'pl-muted pl-hint'), { textContent: text('songEmpty') }), rows);   // how the buttons work
-    if (!APPS.some((app) => song[app])) return;
+    if (!APPS.some((app) => song[app] && (app !== 'player' || keyOf(song)))) return;   // nothing to load
     // Load, and what happened
     const foot = el('div', 'pl-load-row');
     const lb = tiny('pl-load', text('load'), LOAD_ICON);
@@ -405,9 +465,10 @@
   // reference and the name of its .1pr, never the audio; no history):
   // <script type="application/json" id="one-practice-room-playlist">{ app, kind, version, exported, name, color, songs }
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  function exportList(p) {
+  async function exportList(p) {
     const data = { app: 'One Practice Room', kind: 'playlist', version: 1, exported: new Date().toISOString(), name: p.name, color: p.color,
       songs: p.songs.map((s) => { const { n, ...c } = copies(s); return { title: s.title, ...c }; }) };
+    const link = `${APP_URL}#import=${await pack({ ...data, exported: undefined })}`;   // the app imports it when opened
     const lang = document.documentElement.lang || 'en';
     // each song's final tempo: its metronome copy's, multiplier included (none without a copy)
     const bpm = (s) => { const m = s.metronome?.data; return Number.isFinite(m?.bpm) ? Math.round(m.bpm * (Number.isFinite(m.mult) ? m.mult : 1)) : null; };
@@ -424,7 +485,9 @@
   ol { margin: 0; padding-left: 1.6rem; }
   li { padding: .15rem 0; }
   .bpm { margin-left: .4em; color: #5d646c; font-size: calc(1em - 2pt); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  @media print { body { margin: 0 auto; } }
+  .import { margin: 2rem 0 0; color: #5d646c; font: .85rem/1.4 system-ui, sans-serif; }
+  .import a { color: inherit; }
+  @media print { body { margin: 0 auto; } .import { display: none; } }
 </style>
 </head>
 <body>
@@ -432,6 +495,7 @@
 <ol>
 ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} BPM)</span>` : ''}</li>`).join('\n')}
 </ol>
+<p class="import">${esc(text('importHint', { app: '\u0001' })).replace('\u0001', '<a href="${link}">One Practice Room</a>')}</p>
 <script type="application/json" id="one-practice-room-playlist">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
 </body>
 </html>
@@ -443,6 +507,74 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     say(text('exported', { t: a.download }));
+  }
+
+  // The playlist in a link (the page's fragment, never sent to a server): 'z' + deflate-raw, or 'j' + plain JSON where
+  // the browser cannot compress, as base64url.
+  const APP_URL = 'https://mpascucci.github.io/practice-room/app/';
+  const toB64 = (bytes) => { let b = ''; for (let i = 0; i < bytes.length; i += 8192) b += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const fromB64 = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  async function pack(data) {
+    const bytes = new TextEncoder().encode(JSON.stringify(data));
+    return typeof CompressionStream === 'function' ? `z${toB64(await pipe(bytes, new CompressionStream('deflate-raw')))}` : `j${toB64(bytes)}`;
+  }
+  async function unpack(t) {
+    const bytes = fromB64(t.slice(1));
+    return JSON.parse(new TextDecoder().decode(t[0] === 'z' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes));
+  }
+
+  // Import: a playlist from an exported file (its .html, the JSON in its script) or from its link. A playlist of that
+  // name already there gets the songs it lacks; the others are added with their copies.
+  function addPlaylist(d) {
+    if (d?.kind !== 'playlist' || !clean(d.name) || !Array.isArray(d.songs)) throw new Error('not a playlist');
+    const color = Number.isInteger(d.color) && d.color >= 1 && d.color <= 10 ? d.color : tasks.white;
+    const id = tasks.addArea(clean(d.name), color);
+    if (!id) throw new Error('no playlist');
+    const have = new Set((lists().find((p) => p.id === id)?.songs || []).map((x) => x.title));
+    for (const song of d.songs.slice(0, 1000)) {
+      const title = clean(song?.title);
+      if (!title || have.has(title)) continue;
+      const sid = tasks.addTask(title, id);
+      if (sid) { extras[sid] = { ...copies(song), n: nextN() }; have.add(title); }
+    }
+    save();
+    open.add(id);
+    search.value = '';
+    render();
+    say(text('imported', { t: clean(d.name) }));
+  }
+  function importList() {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.html,text/html' });
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      if (!file) return;
+      try {
+        const node = new DOMParser().parseFromString(await file.text(), 'text/html').getElementById('one-practice-room-playlist');
+        addPlaylist(JSON.parse(node.textContent));
+      } catch { say(text('importFailed')); }
+    });
+    input.click();   // in the user's click
+  }
+  // The link of an exported file (#import=…): asks first, since anyone can send a link. Resolves false if it holds no playlist.
+  async function importLink(payload) {
+    let d;
+    try { d = await unpack(payload); if (d?.kind !== 'playlist' || !clean(d.name) || !Array.isArray(d.songs)) throw new Error('not a playlist'); } catch { say(text('importFailed')); return false; }
+    const dialog = el('dialog', 'pl-dialog'), form = el('form', ''), foot = el('div', 'pl-foot'), cancel = el('button', 'pl-btn'), ok = el('button', 'pl-btn pl-primary');
+    form.method = 'dialog';
+    Object.assign(cancel, { type: 'button', textContent: text('cancel') });
+    Object.assign(ok, { type: 'submit', textContent: text('importOk') });
+    cancel.addEventListener('click', () => dialog.close());
+    form.addEventListener('submit', (e) => { e.preventDefault(); dialog.close(); try { addPlaylist(d); } catch { say(text('importFailed')); } });
+    dialog.addEventListener('close', () => dialog.remove());
+    foot.append(cancel, ok);
+    form.append(Object.assign(el('p', 'pl-title'), { textContent: text('importAsk', { t: clean(d.name) }) }),
+      Object.assign(el('p', 'pl-text'), { textContent: text('songs', { n: d.songs.length }) }), foot);
+    dialog.append(form);
+    document.body.append(dialog);
+    dialog.showModal();
+    ok.focus();
+    return true;
   }
 
   // A colour of the tracker's (1..10): the light shade of cards, the deep one of calendar squares and bars (none for
@@ -488,7 +620,8 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     fill.style.width = `${pct}%`;
     fill.style.background = deep(color);
     bar.append(fill);
-    li.append(top, bar, body);
+    top.insertBefore(bar, tick);   // after the title and its preview button, before the tick
+    li.append(top, body);
     return li;
   }
 
@@ -610,7 +743,9 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     scroll.append(empty, ul);
     live = el('p', 'pl-live');   // "Copied: Metronome", for screen readers
     live.setAttribute('aria-live', 'polite');
-    root.replaceChildren(search, scroll, live);
+    toast = el('p', 'pl-toast');   // the backup reminder, shown each time the view is
+    toast.setAttribute('aria-hidden', 'true');
+    root.replaceChildren(search, scroll, live, toast);
   }
 
   // The dialog asking a name (new playlist, new song); made at each use, so that it is in the current language. With
@@ -762,7 +897,17 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       build(); render();
     },
     render() { if (root) render(); },
+    // the view was just shown: the backup reminder, a toast that fades out by itself
+    remind() {
+      if (!toast) return;
+      toast.textContent = text('backupHint');
+      toast.classList.remove('show');
+      void toast.offsetWidth;   // restarts the animation
+      toast.classList.add('show');
+    },
     askNew() { if (root) askNew(); },
+    importFile() { if (root) importList(); },
+    importLink(payload) { return root ? importLink(payload) : Promise.resolve(false); },
     manage() { if (root) manage(); },
     // the player opened another track: the songs it is the audio of can be previewed (the focus stays where it was)
     playerChanged() {
