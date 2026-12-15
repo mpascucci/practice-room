@@ -20,7 +20,6 @@
   const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
-  const STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>';
   const EXPORT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -46,6 +45,7 @@
     const out = {};
     for (const [id, s] of Object.entries(extras)) out[id] = copies(s);
     try { localStorage.setItem(KEY, JSON.stringify(out)); } catch {}
+    host?.dataSaved?.();   // the host may ask for persistent storage, once
   }
   // The playlists of the first version (their own list) become areas of tasks, their songs tasks, once. The old list
   // stays under OLD_KEY + ':done'.
@@ -515,10 +515,20 @@
   const canPreview = (song) => whole(song) || (!!keyOf(song) && clips.has(keyOf(song)));   // else only its clip
   function paintPlay(b, title) {
     const on = b.dataset.song === playingId;
-    b.innerHTML = on ? STOP : PLAY;
+    b.innerHTML = on ? '<span class="pl-count" aria-hidden="true"></span>' : PLAY;   // playing: the time left, in place of a stop icon (a click still stops)
+    if (on) countdown();
     b.setAttribute('aria-pressed', String(on));
     b.title = b.ariaLabel = text(on ? 'stop' : b.dataset.clip === 'true' ? 'playClip' : 'play', { t: title });
   }
+  // the time left of the preview in its button: seconds, and m:ss from a minute on
+  function countdown() {
+    const c = root.querySelector(`.pl-play[data-song="${playingId}"] .pl-count`);
+    if (!c) return;
+    const left = Number.isFinite(ear.duration) ? Math.max(0, Math.ceil(ear.duration - ear.currentTime)) : null;
+    c.textContent = left === null ? '…' : left < 60 ? String(left) : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  }
+  ear.addEventListener('timeupdate', countdown);
+  ear.addEventListener('loadedmetadata', countdown);
   const paintAll = () => root.querySelectorAll('.pl-play').forEach((b) => paintPlay(b, b.closest('.pl-song').querySelector('.pl-label').textContent));
   function stopPreview() {
     ear.pause();
@@ -1057,6 +1067,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     askName(text('newTitle'), text('name'), (name, color) => {
       const id = tasks.addArea(name, color);   // one of that name already there: that one
       if (id) open.add(id);   // unfolded: its + is the next step
+      host.dataSaved?.();
       search.value = '';
       render();
       then?.();

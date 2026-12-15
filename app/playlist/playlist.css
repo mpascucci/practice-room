@@ -32,6 +32,8 @@
 .pl-song-top .pl-bar { flex-basis: 21%; min-width: 28px; margin: 0 10px 0 auto; }   /* 70% of the playlist bar (30%), at the right, before the tick */
 .pl-play { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-right: 6px; padding: 0; border: 0; border-radius: 50%; background: var(--play, #2e7d32); color: #fff; cursor: pointer; }
 .pl-play svg { width: 13px; height: 13px; }
+.pl-count { font: 700 .72rem/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.pl-play:has(.pl-count) { width: auto; min-width: 26px; padding: 0 6px; border-radius: 13px; }   /* a minute or more left: m:ss, a little wider */
 .pl-play[aria-pressed="true"] { background: var(--stop, #b23a3a); }
 .pl-play[data-clip="true"] { box-sizing: border-box; border: 2px solid var(--play, #2e7d32); background: none; color: var(--play, #2e7d32); }   /* only the first seconds are at hand, not the whole song: outlined */
 .pl-play[data-clip="true"][aria-pressed="true"] { border-color: var(--stop, #b23a3a); color: var(--stop, #b23a3a); }

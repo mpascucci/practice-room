@@ -100,7 +100,7 @@
   }
   // ---------- Width (wide windows): drag the left border, arrows on it, double click = default ----------
   // Before learn2learn draws: its calendars show as many weeks as fit.
-  const W_KEY = 'home:trackerWidth', W_DEFAULT = 320, W_MIN = 220, W_STEP = 16;
+  const W_KEY = 'home:trackerWidth', W_DEFAULT = 320, W_MIN = W_DEFAULT, W_STEP = 16;   // not narrower than the default (a width saved before is raised to it)
   const grip = document.getElementById('trackerResize');
   const wMax = () => Math.max(W_MIN, Math.min(720, Math.round(innerWidth / 2)));   // the app keeps at least half
   let width = W_DEFAULT;
@@ -268,6 +268,52 @@
     playerKey = key;
     window.Playlist?.playerChanged();
   });
+  // Persistent storage: without it the browser may delete this site's data when the device runs low on space. Asked once,
+  // after the first data saved in the tracker or Playlists: our own text first (the browser's prompt, if any, cannot be
+  // worded), then navigator.storage.persist(). Either answer is final: it is not asked again.
+  const PERSIST_KEY = 'home:persist-asked';
+  let persistBusy = false;
+  async function askPersist() {
+    if (persistBusy || !navigator.storage?.persist || document.querySelector('dialog[open]')) return;
+    try { if (localStorage.getItem(PERSIST_KEY) || await navigator.storage.persisted()) return; } catch { return; }
+    persistBusy = true;
+    const dialog = document.createElement('dialog'), form = document.createElement('form'), foot = document.createElement('div');
+    const title = document.createElement('p'), body = document.createElement('p');
+    const later = document.createElement('button'), allow = document.createElement('button');
+    dialog.className = 'pl-dialog';
+    form.method = 'dialog';
+    title.className = 'pl-title';
+    body.className = 'pl-text';
+    foot.className = 'pl-foot';
+    later.className = 'pl-btn';
+    allow.className = 'pl-btn pl-primary';
+    title.textContent = t('persistTitle');
+    body.textContent = t('persistText');
+    later.type = 'button';
+    later.textContent = t('playlistsLater');
+    allow.type = 'submit';
+    allow.textContent = t('persistAllow');
+    later.addEventListener('click', () => dialog.close());
+    form.addEventListener('submit', async (e) => { e.preventDefault(); dialog.close(); try { await navigator.storage.persist(); } catch {} });
+    dialog.addEventListener('close', () => {
+      try { localStorage.setItem(PERSIST_KEY, '1'); } catch {}
+      dialog.remove();
+      persistBusy = false;
+    });
+    foot.append(later, allow);
+    form.append(title, body, foot);
+    dialog.append(form);
+    document.body.append(dialog);
+    dialog.showModal();
+    allow.focus();
+  }
+  let persistTimer = 0;
+  let touched = false;   // saves made while loading (a repaired list…) are not the user's: only after a press in the panel
+  root.addEventListener('pointerdown', () => { touched = true; }, true);
+  root.addEventListener('keydown', () => { touched = true; }, true);
+  const dataSaved = () => { if (touched && !persistTimer) persistTimer = setTimeout(askPersist, 1500); };   // not in the middle of the action
+  bodies.tracker.addEventListener('click', dataSaved, { once: true });   // using the tracker: its data is saved as it goes
+
   // The audio of the player's open track, if its fingerprint is `key` (a song's preview); else null.
   const playerAudio = (key) => request('player', { action: 'audio', key }, 'audio', 5000).then((d) => d.blob ?? null);
   const appIcon = (app) => {   // the one of its tab
@@ -291,7 +337,7 @@
     Playlist.mount(bodies.playlists, {
       tasks: window.Learn2learn?.tasks,   // a playlist is an area of tasks of the tracker, its songs tasks
       text: (key, params) => t(KEYS[key], params), icon: appIcon, color: (app) => `var(--${app})`,
-      capture, apply, savePrf, saveTake, pickFile, pickAny, fileKey, playerKey: () => playerKey, playerAudio,
+      capture, apply, savePrf, saveTake, pickFile, pickAny, fileKey, dataSaved, playerKey: () => playerKey, playerAudio,
     });
     // A link made by an exported playlist (#import=…): the panel opens on Playlists and asks to import; the fragment is dropped.
     const fromLink = () => {
