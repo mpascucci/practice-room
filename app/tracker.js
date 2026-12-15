@@ -233,7 +233,11 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     return d.name;
   });
-  // A file for a song's player: its .1pr or its audio. Called in the click (a file picker needs it); null if cancelled.
+  // A file for a song's player: its .1pr or any audio the player accepts (the player checks it is the song's, by fingerprint).
+  // Called in the click (a file picker needs it); null if cancelled. iPhone / iPad Safari know file types, not extensions,
+  // and would grey out every file the list does not name: there, any file (as the player's own picker).
+  const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const PICK_ACCEPT = IOS ? '' : 'audio/*,video/mp4,video/quicktime,.1pr,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm,.mp4,.m4v,.mov';
   function pickFile() {
     const input = Object.assign(document.createElement('input'), { type: 'file', accept: PICK_ACCEPT });
     return new Promise((resolve) => {
@@ -244,20 +248,8 @@
   }
   // The fingerprint of a picked file (the player computes it), '' if it is not audio: what a song's file is known by.
   const fileKey = (file) => request('player', { action: 'fileKey', file }, 'fileKey', 20000).then((d) => d.key || '');
-  // Any audio file (or .1pr) for a song's player copy, which keeps only its name. Called in the click; null if cancelled.
-  function pickAny() {
-    const input = Object.assign(document.createElement('input'), { type: 'file', accept: IOS ? '' : 'audio/*,video/mp4,video/quicktime,.1pr,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm,.mp4,.m4v,.mov' });
-    return new Promise((resolve) => {
-      input.addEventListener('change', () => resolve(input.files[0] || null), { once: true });
-      input.addEventListener('cancel', () => resolve(null), { once: true });
-      input.click();
-    });
-  }
-  // Only the song files (.1pr): a picker cannot filter by name, this is the closest. iPhone / iPad Safari know file
-  // types, not extensions, and would grey out every file: there, as the player's own picker, any file (still checked
-  // by fingerprint, like a plain audio file, which the player also accepts).
-  const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const PICK_ACCEPT = IOS ? '.1pr,application/octet-stream' : '.1pr';
+  // Any audio file (or .1pr) for a song's player copy, which keeps only its name: the same picker.
+  const pickAny = pickFile;
   // the fingerprint of the player's open track (its status messages), to know at once if a song's file is open
   // (a song whose audio it has can be previewed: Playlists is told when it changes)
   let playerKey = null;
