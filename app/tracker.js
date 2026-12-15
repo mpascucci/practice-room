@@ -332,7 +332,7 @@
       tick: 'playlistsTick', doneShare: 'playlistsDoneShare', color: 'playlistsColor', colorN: 'playlistsColorN',
       load: 'playlistsLoad', loadTitle: 'playlistsLoadTitle', loaded: 'playlistsLoaded', loadFailed: 'playlistsLoadFailed',
       openFile: 'playlistsOpenFile', otherFile: 'playlistsOtherFile',
-      prf: 'playlistsPrf', prfHint: 'playlistsPrfHint', prfGone: 'playlistsPrfGone', prfTitle: 'playlistsPrfTitle', prfName: 'playlistsPrfName', noAudio: 'playlistsNoAudio', notLoaded: 'playlistsNotLoaded', later: 'playlistsLater', takeTitle: 'playlistsTakeTitle', takeHint: 'playlistsTakeHint', takeAudio: 'playlistsTakeAudio', noFile: 'playlistsNoFile', inPlayer: 'playlistsInPlayer', playClip: 'playlistsPlayClip', inPlaylist: 'playlistsInPlaylist', editFile: 'playlistsEditFile',
+      prf: 'playlistsPrf', prfHint: 'playlistsPrfHint', prfGone: 'playlistsPrfGone', prfTitle: 'playlistsPrfTitle', prfName: 'playlistsPrfName', noAudio: 'playlistsNoAudio', notLoaded: 'playlistsNotLoaded', later: 'playlistsLater', takeTitle: 'playlistsTakeTitle', takeHint: 'playlistsTakeHint', takeAudio: 'playlistsTakeAudio', noFile: 'playlistsNoFile', inPlayer: 'playlistsInPlayer', notSet: 'playlistsNotSet', playClip: 'playlistsPlayClip', inPlaylist: 'playlistsInPlaylist', editFile: 'playlistsEditFile',
       needFileTitle: 'playlistsNeedFileTitle', needFileText: 'playlistsNeedFileText', dontShow: 'playlistsDontShow', close: 'playlistsClose' };
     Playlist.mount(bodies.playlists, {
       tasks: window.Learn2learn?.tasks,   // a playlist is an area of tasks of the tracker, its songs tasks

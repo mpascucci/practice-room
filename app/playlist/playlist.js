@@ -370,6 +370,7 @@
       const info = el('span', 'pl-info'), line = el('span', 'pl-line');
       if (failed.get(song.id) === app) { info.classList.add('pl-error'); line.textContent = text('copyFailed', { app: text(app) }); }
       else if (app === 'player' && failed.get(song.id) === 'noFile') { info.classList.add('pl-error'); line.textContent = text('noFile'); }
+      else if (!song[app]) { line.textContent = text('notSet'); line.classList.add('pl-unset'); }   // nothing saved yet
       else line.textContent = summary(song, app);
       if (line.textContent) line.title = line.textContent;
       info.append(line);
@@ -801,6 +802,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       paintPlay(play, song.title);
     }
     top.append(tick);
+    top.addEventListener('click', (e) => { if (!e.target.closest('button')) top.querySelector('.pl-toggle').click(); });   // the free space of the line folds / unfolds too
     const pct = Math.round((song.level ?? 0) * 100);
     const bar = el('div', 'pl-bar'), fill = el('i', '');
     bar.setAttribute('role', 'meter');
