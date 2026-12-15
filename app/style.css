@@ -15,6 +15,7 @@
   --edge: #000;            /* bar borders */
   --led-off: #444;
   --warn: #ff9a8a;
+  --timing: #ff9f43;       /* a running timer's stop button (learn2learn) */
   --ok: #6fd08c;
   --focus: #6aa8ff;
   --link: #6aa8ff;
@@ -42,6 +43,7 @@
   --edge: #c3c8ce;
   --led-off: #b9bec4;
   --warn: #b3261e;
+  --timing: #c25e00;
   --ok: #1d8742;
   --focus: #2462c4;
   --link: #2462c4;
@@ -296,20 +298,34 @@ body {
   .copyright .cof-q { display: inline; }   /* over its hidden attribute */
 }
 
-/* The practice tracker's link, left of Install: icon and name; in small windows the icon alone, outlined like Share. */
+/* The practice tracker's and Playlists' links, left of Install: icon and name; in small windows the icon alone, outlined like Share. */
 .track-ico { vertical-align: -.25em; margin-right: .25em; }
-@media (max-width: 679px) {   /* narrower than this, the name wraps the footer */
-  .copyright #trackBtn { text-decoration: none; border: 1px solid currentColor; padding: 0 .5rem; border-radius: 4px; }
-  .copyright #trackBtn:hover { border-color: var(--text); }
+@media (max-width: 819px) {   /* narrower than this, the names wrap the footer (all languages) */
+  .copyright :is(#trackBtn, #playlistBtn) { text-decoration: none; border: 1px solid currentColor; padding: 0 .5rem; border-radius: 4px; }
+  .copyright :is(#trackBtn, #playlistBtn):hover { border-color: var(--text); }
   .track-ico { margin-right: 0; }
   .track-long { display: none; }
 }
 
 /* lit while the panel is open (a click closes it); the negative margin keeps the others in place */
-.copyright #trackBtn[aria-pressed="true"] { margin: 0 -.35rem; padding: 0 .35rem; border-radius: 4px; text-decoration: none; background: var(--native-bg); color: var(--native-fg); }
-@media (max-width: 679px) { .copyright #trackBtn[aria-pressed="true"] { margin: 0; padding: 0 .5rem; border-color: var(--native-bg); } }
-@media (max-width: 399px) { .copyright #trackBtn[aria-pressed="true"] { padding: 0 .25rem; } }
-@media (max-width: 399px) { .copyright #shareBtn, .copyright #trackBtn { padding: 0 .25rem; } }   /* one line still, with Install */
+.copyright :is(#trackBtn, #playlistBtn)[aria-pressed="true"] { margin: 0 -.35rem; padding: 0 .35rem; border-radius: 4px; text-decoration: none; background: var(--native-bg); color: var(--native-fg); }
+@media (max-width: 819px) { .copyright :is(#trackBtn, #playlistBtn)[aria-pressed="true"] { margin: 0; padding: 0 .5rem; border-color: var(--native-bg); } }
+@media (max-width: 399px) { .copyright :is(#trackBtn, #playlistBtn)[aria-pressed="true"] { padding: 0 .25rem; } }
+@media (max-width: 399px) { .copyright #shareBtn, .copyright :is(#trackBtn, #playlistBtn) { padding: 0 .25rem; } }   /* one line still, with Install */
+@media (max-width: 459px) {   /* the tracker and Playlists side by side, as a pair: one line still, down to 375 px */
+  .copyright { padding-left: 4px; padding-right: 4px; }
+  .copyright .pair-sep { display: none; }
+  .copyright #playlistBtn { margin-left: 3px; }
+  .copyright :is(#trackBtn, #playlistBtn), .copyright :is(#trackBtn, #playlistBtn)[aria-pressed="true"] { padding: 0 .25rem; }
+  #installBtn { padding: 0 .3rem; }
+}
+@media (max-width: 399px) { .copyright { font-size: .7rem; } }   /* and down to 375 px */
+/* Credits: in Spanish and Turkish the name is long; on small screens the English one keeps the footer on one line */
+.cred-en { display: none; }
+@media (max-width: 499px) {
+  :root:is([lang="es"], [lang="tr"]) .cred-name { display: none; }
+  :root:is([lang="es"], [lang="tr"]) .cred-en { display: inline; }
+}
 
 #installBtn { text-decoration: none; background: var(--muted); color: var(--bar); padding: 0 .5rem; border-radius: 4px; }
 /* On load: slide in from the right, then a quick wiggle, then a pulse ring for ~5s (4 x 1.25s). */
@@ -463,7 +479,7 @@ body {
    Wide windows: a rail beside the panes that expands into a column. No accent colour: the colours name instruments. */
 .stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
 .stage .panes { min-width: 0; }
-.tracker-rail { display: none; }   /* wide windows only */
+.tracker-rail, .tracker-resize { display: none; }   /* wide windows only */
 .tracker-rail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tracker-rail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tracker-panel {
@@ -482,17 +498,22 @@ body {
 .tracker-sub { display: block; width: fit-content; font-size: .8rem; color: var(--muted); }
 .tracker-sub:hover { color: var(--text); }
 .tracker-sub:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.tracker-settings { margin-left: auto; }
-.tracker-settings, .tracker-add, .tracker-close { flex: none; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--hover); color: var(--muted); cursor: pointer; }
-.tracker-settings:hover, .tracker-add:hover, .tracker-close:hover { color: var(--text); background: var(--press); }
-.tracker-settings:focus-visible, .tracker-add:focus-visible, .tracker-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.tracker-settings svg, .tracker-add svg, .tracker-close svg { width: 18px; height: 18px; }
+.tracker-twin { margin-left: auto; }
+.tracker-twin, .tracker-settings, .tracker-add, .tracker-close { flex: none; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--hover); color: var(--muted); cursor: pointer; }
+.tracker-twin:hover, .tracker-settings:hover, .tracker-add:hover, .tracker-close:hover { color: var(--text); background: var(--press); }
+.tracker-twin:focus-visible, .tracker-settings:focus-visible, .tracker-add:focus-visible, .tracker-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tracker-twin svg, .tracker-settings svg, .tracker-add svg, .tracker-close svg { width: 18px; height: 18px; }
+/* two views (tracker.js): the tracker and its twin, Playlists; the head shows the title and buttons of the one shown,
+   and the twin button the icon of the other */
+.tracker[data-view="tracker"] [data-for="playlists"], .tracker[data-view="playlists"] [data-for="tracker"],
+.tracker[data-view="tracker"] .tracker-twin .to-tracker, .tracker[data-view="playlists"] .tracker-twin .to-playlists { display: none; }
 .tracker-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px; color: var(--muted); }
 .tracker-body p { margin: 0; }
 /* with the tracker: the cards scroll, the overview stays at the bottom */
 .tracker-body:has(.l2l-scroll) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .tracker-body .l2l-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px; }
 .tracker-body .l2l-overview { margin: 0; padding: 10px 16px; }
+.tracker-body[hidden] { display: none; }   /* after the rule above (same specificity): the view not shown */
 .copyright { position: relative; z-index: 10; }   /* above the scrim: the footer stays usable with the drawer open */
 .tracker-scrim { position: fixed; inset: 0; z-index: 8; background: rgba(0, 0, 0, .5); opacity: 0; visibility: hidden; transition: opacity .25s, visibility 0s .25s; }
 .tracker-scrim.shown { opacity: 1; visibility: visible; transition: opacity .25s; }
@@ -510,16 +531,30 @@ body {
   .panes { grid-area: 2 / 1; min-width: 0; }
   .copyright { grid-area: 3 / 1 / 4 / -1; }
   /* The column holds the rail and, under it, the panel at its full width: widening it slides the panel in from the right. */
-  .tracker { grid-area: 1 / 2 / 3 / 3; width: 44px; display: grid; grid-template-columns: 100%; grid-template-rows: subgrid; min-height: 0; overflow: clip; border-left: 1px solid var(--edge); background: var(--bar); }
-  .tracker.open { width: 320px; }
+  .tracker { --tracker-w: 320px; position: relative; isolation: isolate; grid-area: 1 / 2 / 3 / 3; width: 44px; display: grid; grid-template-columns: 100%; grid-template-rows: subgrid; min-height: 0; overflow: clip; border-left: 1px solid var(--edge); background: var(--bar); }
+  .tracker.open { width: var(--tracker-w); }   /* set by dragging its left border (tracker.js) */
+  .tracker-head h2 { font-size: .875rem; }   /* one line beside the four head buttons in 320 px (en, it, fr, de, tr) */
   .tracker.ready { transition: width .25s ease; }
+  .tracker.ready.resizing { transition: none; }
+  /* the left border, dragged to resize the open panel: a 7 px strip, the line lit while hovered or dragged; above the
+     panel (z-index 9, which counts on a grid item), inside the column's own stacking context (isolation) */
+  .tracker.open .tracker-resize { display: block; position: absolute; z-index: 10; inset: 0 auto 0 0; width: 7px; cursor: ew-resize; touch-action: none; }
+  .tracker-resize::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: transparent; transition: background .15s; }
+  .tracker-resize:hover::after, .tracker.resizing .tracker-resize::after { background: var(--focus); }
+  .tracker-resize:focus-visible { outline: none; }
+  .tracker-resize:focus-visible::after { width: 3px; background: var(--focus); }
+  .resizing-tracker .panes { pointer-events: none; }   /* the iframes would take the pointer while dragging over them */
+  .resizing-tracker, .resizing-tracker * { cursor: ew-resize !important; user-select: none; }
   .tracker-rail { grid-area: 1 / 1 / -1 / -1; display: grid; justify-items: center; align-content: center; gap: 10px; width: 100%; padding: 14px 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
   .tracker-rail svg { width: 22px; height: 22px; }
   .tracker-rail-label { writing-mode: vertical-rl; rotate: 180deg; font: 600 .85rem/1 system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap; }
   .tracker-rail:hover { color: var(--text); background: var(--hover); }
   .tracker.open .tracker-rail { visibility: hidden; }
-  .tracker-panel { position: static; grid-area: 1 / 1 / -1 / -1; display: grid; grid-template-rows: subgrid; width: 319px; min-height: 0; padding: 0; transform: none; }   /* its header is as tall as the top bar */
+  .tracker-panel { position: static; grid-area: 1 / 1 / -1 / -1; display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); width: calc(var(--tracker-w) - 1px); min-height: 0; padding: 0; transform: none; }   /* its header is as tall as the top bar */
   .tracker.open .tracker-panel { box-shadow: none; }
-  .tracker-head { touch-action: auto; }
+  .tracker-head { touch-action: auto; container: thead / inline-size; }   /* not on the panel: containment would break its subgrid */
+  .tracker-title, .tracker-title > div { min-width: 0; }   /* narrowed panel: the title wraps, the buttons keep their size */
+  .tracker-head h2 { overflow-wrap: anywhere; }
+  @container thead (max-width: 279px) { .tracker-title > svg { display: none; } }
 }
 @media (prefers-reduced-motion: reduce) { .tracker.ready, .tracker-panel, .tracker.open .tracker-panel, .tracker-scrim, .tracker-scrim.shown { transition: none; } }

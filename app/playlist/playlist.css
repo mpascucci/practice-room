@@ -1,0 +1,129 @@
+/* Playlists (playlist.js). Colours from the page's variables, with fallbacks (self-contained, like learn2learn/). */
+/* the search field stays at the top, the list scrolls under it */
+.pl-root:not([hidden]) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.pl-search { flex: none; box-sizing: border-box; margin: 12px 16px 4px; padding: 8px 11px; border: 1px solid var(--line, #c3c8ce); border-radius: 8px; background: var(--hover, transparent); color: var(--text, #1b1e22); font: inherit; font-size: .95rem; }
+.pl-search::placeholder { color: var(--muted, #5d646c); }
+.pl-search:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 1px; }
+.pl-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 16px 16px; }
+.pl-empty { margin: 4px 0 8px; color: var(--muted, #5d646c); overflow-wrap: anywhere; }
+.pl-empty[hidden] { display: none; }
+.pl-list, .pl-songs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+/* a playlist: a card like the tracker's; its songs: smaller cards inside it */
+.pl-card { border: 1px solid var(--line, #c3c8ce); border-radius: 10px; background: var(--tab-active, #fff); color: var(--text, #1b1e22); }
+.pl-song { border: 1px solid var(--line, #c3c8ce); border-radius: 8px; background: var(--hover, transparent); }
+.pl-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 40px; padding: 8px 10px 8px 6px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pl-song-head { min-height: 34px; padding: 6px 8px 6px 4px; font-size: .92rem; }
+.pl-toggle:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: -2px; }
+.pl-toggle svg { flex: none; width: 16px; height: 16px; color: var(--muted, #5d646c); transition: rotate .15s; }
+.pl-toggle[aria-expanded="true"] svg { rotate: 90deg; }
+.pl-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pl-card-head .pl-label { font-weight: 600; }
+.pl-note { flex: none; color: var(--muted, #5d646c); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.pl-body { padding: 0 10px 10px; }
+.pl-song-body { padding: 0 8px 8px; }
+.pl-body[hidden], .pl-song-body[hidden] { display: none; }
+.pl-muted { margin: 0; color: var(--muted, #5d646c); font-size: .85rem; }
+/* a playlist in its area's colour (the tracker's light shades, light in any theme: dark text on them) */
+.pl-card[data-tinted] { --text: #1b1e22; --muted: #4f565e; --line: #0000001f; --hover: #ffffff73; --press: #ffffffa6; background: var(--pl-bg); color: var(--text); }
+.pl-card[data-tinted] .pl-song { background: #ffffff8c; }
+/* a song: its title line and its tick, then its memory bar */
+.pl-song-top { display: flex; align-items: center; }
+.pl-song-top .pl-toggle { flex: 1; min-width: 0; }
+.pl-play { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-right: 6px; padding: 0; border: 0; border-radius: 50%; background: var(--play, #2e7d32); color: #fff; cursor: pointer; }
+.pl-play svg { width: 13px; height: 13px; }
+.pl-play[aria-pressed="true"] { background: var(--stop, #b23a3a); }
+.pl-play:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.pl-tick { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-right: 6px; padding: 0; border: 2px solid currentColor; border-radius: 50%; background: none; color: var(--ok, #1d8742); cursor: pointer; }
+.pl-tick svg { width: 14px; height: 14px; }
+.pl-tick[data-done="true"] { background: var(--ok, #1d8742); color: var(--tab-active, #fff); border-color: var(--ok, #1d8742); }
+.pl-tick:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.pl-bar { height: 5px; margin: 0 10px 7px 26px; border-radius: 3px; overflow: hidden; background: var(--line, #c3c8ce); }
+.pl-bar i { display: block; height: 100%; border-radius: 3px; }
+/* folded, a playlist shows the memory of its songs right of its name */
+.pl-mem { flex: 0 1 30%; min-width: 40px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line, #c3c8ce); }
+.pl-mem i { display: block; height: 100%; border-radius: 3px; }
+.pl-card-head[aria-expanded="true"] .pl-mem { display: none; }
+/* an unfolded song: delete and rename (as a task in learn2learn), the days it was done at the right */
+.pl-actions { display: flex; align-items: center; gap: 6px; margin: 2px 0 8px; }
+.pl-days { margin-left: auto; color: var(--muted, #5d646c); font-size: .75rem; }
+/* the playlist's calendar (learn2learn's .l2l-cal squares) and today's share */
+.pl-calendar { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line, #c3c8ce); }
+.pl-share { margin: 6px 0 0; color: var(--muted, #5d646c); font-size: .78rem; }
+/* the playlists' dialog: a row per playlist, its name then its colour, rename and delete */
+.pl-rows { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; margin-top: 4px; }
+.pl-rows[hidden] { display: none; }
+.pl-row { display: flex; align-items: center; gap: 6px; }
+.pl-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line, #c3c8ce); border-radius: 50%; background: none; color: var(--text, #1b1e22); cursor: pointer; }
+.pl-icon svg { width: 16px; height: 16px; }
+.pl-icon:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.pl-delete { color: var(--warn, #b3261e); }
+.pl-question { white-space: pre-line; overflow-wrap: anywhere; color: var(--text, #1b1e22); }
+.pl-danger { border-color: var(--warn, #b3261e); background: var(--warn, #b3261e); color: #fff; }
+.pl-manage .pl-foot { justify-content: space-between; }
+/* the colours of a new playlist */
+.pl-colors { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
+.pl-color { height: 36px; padding: 0; border: 1px solid var(--line, #c3c8ce); border-radius: 9px; cursor: pointer; }
+.pl-color[aria-pressed="true"] { border: 3px solid var(--focus, #2462c4); }
+.pl-color:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+/* the + under the songs: adds one */
+/* the line of the +: in its middle, the export at its right end */
+.pl-add-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.pl-export { justify-self: end; display: inline-flex; align-items: center; gap: 4px; min-height: 30px; margin-top: 8px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted, #5d646c); font: 600 .75rem system-ui, sans-serif; cursor: pointer; }
+.pl-export svg { flex: none; width: 16px; height: 16px; }
+.pl-export:hover { color: var(--text, #1b1e22); background: var(--hover, #0001); }
+.pl-export:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.pl-add { display: grid; place-items: center; width: 32px; height: 32px; margin: 8px auto 0; padding: 0; border: 0; border-radius: 50%; background: var(--hover, #0001); color: var(--muted, #5d646c); cursor: pointer; }
+.pl-songs:empty + .pl-add-row .pl-add { margin-top: 0; }
+.pl-add:hover { color: var(--text, #1b1e22); background: var(--press, #0002); }
+.pl-add:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.pl-add svg { width: 18px; height: 18px; }
+/* a song's copies: one line per app, its button (in the app's colour, filled when the song holds a copy) then the
+   summary of what was copied; the buttons share one width (grid), the summaries wrap */
+.pl-song-body { container: plsong / inline-size; }
+.pl-copies { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 4px 8px; margin: 0; padding: 0; list-style: none; }
+.pl-copy-row { display: contents; }
+.pl-copy { display: flex; align-items: center; gap: 4px; min-height: 22px; padding: 1px 8px 1px 5px; border: 1px solid var(--pl-app, var(--line, #c3c8ce)); border-radius: 6px; background: none; color: var(--text, #1b1e22); font: 600 .72rem/1.2 system-ui, sans-serif; cursor: pointer; }
+.pl-copy svg { flex: none; width: 13px; height: 13px; color: var(--pl-app, currentColor); }
+.pl-copy[data-held="true"] { background: color-mix(in srgb, var(--pl-app, #2462c4) 18%, transparent); }
+.pl-copy:hover { background: color-mix(in srgb, var(--pl-app, #2462c4) 28%, transparent); }
+.pl-copy:disabled { cursor: progress; opacity: .6; }
+.pl-copy:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.pl-info { color: var(--muted, #5d646c); font-size: .78rem; line-height: 1.25; overflow-wrap: anywhere; }
+.pl-copies .pl-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
+.pl-copies .pl-line { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-copies .pl-note-line { flex-basis: 100%; }
+/* small text buttons beside the summaries: save the .1pr, Load, open the song's file */
+.pl-tiny { display: inline-flex; align-items: center; gap: 3px; min-height: 20px; padding: 0 7px 0 5px; border: 1px solid var(--line, #c3c8ce); border-radius: 6px; background: none; color: var(--text, #1b1e22); font: 600 .7rem/1.2 system-ui, sans-serif; vertical-align: middle; cursor: pointer; }
+.pl-tiny svg { flex: none; width: 12px; height: 12px; }
+.pl-tiny:hover { background: var(--hover, #0001); }
+.pl-tiny:disabled { cursor: progress; opacity: .6; }
+.pl-tiny:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.pl-note-line { display: block; margin-top: 2px; font-size: .72rem; }
+.pl-load-row { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, #c3c8ce); }
+.pl-load { border-color: var(--focus, #2462c4); background: var(--focus, #2462c4); color: var(--native-fg, #fff); min-height: 22px; }
+.pl-load:hover { background: color-mix(in srgb, var(--focus, #2462c4) 85%, #fff); }
+.pl-pending { color: var(--muted, #5d646c); cursor: pointer; }
+.pl-pending:hover { color: var(--text, #1b1e22); text-decoration: underline; }
+.pl-load-row .pl-info { flex: 0 1 auto; min-width: 0; text-align: right; }
+.pl-error .pl-tiny, .pl-info .pl-tiny { margin-top: 1px; }
+@container plsong (max-width: 239px) { .pl-copy span { display: none; } .pl-copy { padding: 1px 5px; } }   /* narrow panel: icons only (the name stays in aria-label) */
+.pl-song-body .pl-muted { margin-top: 8px; }
+.pl-song-body .pl-hint { margin: 0 0 6px; font-size: .75rem; }
+.pl-info.pl-error { color: var(--warn, #b3261e); }
+.pl-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .pl-toggle svg { transition: none; } }
+
+/* the dialog asking the name of a new playlist */
+.pl-dialog { width: min(92vw, 400px); padding: 18px 20px 16px; border: 1px solid var(--line, #c3c8ce); border-radius: 14px; background: var(--tab-active, #fff); color: var(--text, #1b1e22); }
+.pl-dialog::backdrop { background: rgba(0, 0, 0, .65); }
+.pl-title { display: block; margin-bottom: 12px; font-weight: 600; font-size: 1.1rem; }
+.pl-dialog input { box-sizing: border-box; width: 100%; padding: 9px 11px; border: 1px solid var(--line, #c3c8ce); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+.pl-block { display: block; margin: -6px 0 12px !important; }
+.pl-text { margin: -4px 0 0; color: var(--muted, #5d646c); font-size: .92rem; line-height: 1.4; }
+.pl-check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: .9rem; cursor: pointer; }
+.pl-check input { width: auto; margin: 0; accent-color: var(--focus, #2462c4); }
+.pl-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.pl-btn { min-height: 38px; padding: 0 16px; white-space: nowrap; border: 1px solid var(--line, #c3c8ce); border-radius: 9px; background: none; color: inherit; font: 600 .95rem system-ui, sans-serif; cursor: pointer; }
+.pl-btn:focus-visible, .pl-dialog input:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.pl-primary { border-color: var(--focus, #2462c4); background: var(--focus, #2462c4); color: var(--native-fg, #fff); }

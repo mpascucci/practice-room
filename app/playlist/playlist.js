@@ -1,0 +1,776 @@
+// Playlists: the practice tracker's twin, in the same side panel (see tracker.js), with its own playlist.css.
+// A playlist is an area of tasks of the tracker (learn2learn), its songs are tasks: a song is ticked when practised,
+// which fills its memory bar (it then fades, as the tracker's), and the playlist's calendar shows, day by day, the share
+// of its songs ticked. The tracker keeps those (`tasks`, Learn2learn.tasks); this file keeps what a song holds besides:
+// the copies of the metronome, drone and player settings, under KEY by the task's id.
+// A playlist is a collapsible card (in its area's colour) with its songs as collapsible sub-cards and, at its bottom, a
+// + that adds a song. Unfolded, a song shows three buttons that copy the current settings of the metronome, the drone or
+// the player into it (asked to the host: `capture`), each with the summary line of what was copied. The player's file
+// is kept by reference (its fingerprint, name and duration), never the audio. A search field filters by playlist and song.
+//   Playlist.mount(el, { tasks, text(key, params), capture(app) -> Promise<{ data, info, at }>, icon(app) -> svg, color(app), … })
+//   Playlist.render()                           again, after a language change
+//   Playlist.askNew()                           asks a name and a colour and adds that playlist (after mount)
+//   Playlist.manage()                           the playlists' dialog: colour, rename, delete, add (as learn2learn's Areas)
+// KEY: { [task id]: { metronome?, drone?, player? } }, each copy { data, info, at } (the player's also prf, the name of
+// the .1pr saved for it). Playlists saved before (OLD_KEY, with their songs) become areas and tasks once.
+// Which cards are unfolded is not kept.
+(function () {
+  const KEY = 'playlist:songs:v1', OLD_KEY = 'playlist:v1', MAX_NAME = 80, APPS = ['metronome', 'drone', 'player'];
+  const el = (tag, cls) => Object.assign(document.createElement(tag), { className: cls });
+  const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
+  const STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>';
+  const EXPORT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  const clean = (s) => (typeof s === 'string' ? s.trim().slice(0, MAX_NAME) : '');
+  // A song's copies, validated (the data is the app's own, checked when it is applied).
+  function copies(s) {
+    const out = Number.isFinite(s?.n) ? { n: s.n } : {};   // n: its place in the playlist (the order songs were added)
+    for (const app of APPS) {
+      const c = s?.[app];
+      if (!c || typeof c.data !== 'object' || !c.data) continue;
+      out[app] = { data: c.data, info: typeof c.info === 'string' ? c.info.slice(0, 120) : '', at: Number(c.at) || 0 };
+      if (typeof c.prf === 'string') out[app].prf = c.prf.slice(0, 200);   // the player's: the .1pr saved for it
+    }
+    return out;
+  }
+  function loadExtras() {
+    let data = {};
+    try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+    return Object.fromEntries(Object.entries(data && typeof data === 'object' ? data : {}).map(([id, s]) => [id, copies(s)]));
+  }
+  // Only the copies are kept (a song object also carries what the tracker gives: title, level…).
+  function save() {
+    const out = {};
+    for (const [id, s] of Object.entries(extras)) out[id] = copies(s);
+    try { localStorage.setItem(KEY, JSON.stringify(out)); } catch {}
+  }
+  // The playlists of the first version (their own list) become areas of tasks, their songs tasks, once. The old list
+  // stays under OLD_KEY + ':done'.
+  function migrate() {
+    let old = null;
+    try { old = JSON.parse(localStorage.getItem(OLD_KEY)); } catch {}
+    if (!Array.isArray(old)) return;
+    for (const p of old) {
+      if (!p || !clean(p.name)) continue;
+      const area = tasks.addArea(clean(p.name), tasks.white);
+      for (const s of Array.isArray(p.songs) ? p.songs : []) {
+        if (!clean(s?.title)) continue;
+        const id = tasks.addTask(clean(s.title), area);
+        if (id) extras[id] = { ...copies(s), n: nextN() };
+      }
+    }
+    save();
+    try { localStorage.setItem(`${OLD_KEY}:done`, localStorage.getItem(OLD_KEY)); localStorage.removeItem(OLD_KEY); } catch {}
+  }
+  // The place of a new song: after all the others (songs added in the same millisecond keep their order).
+  const nextN = () => Math.max(Date.now() * 1000, ...Object.values(extras).map((s) => (Number.isFinite(s.n) ? s.n + 1 : 0)));
+  // The playlists, from the tracker: [{ id, name, color (1..10), songs }], each song
+  // its copies' object with the tracker's id, title, level (0..1), today (ticked today); songs in the order added.
+  function lists() {
+    return tasks.areas().filter((a) => a.type === 'tasks').map((a) => ({
+      id: a.id, name: a.name, color: a.color ?? tasks.white,
+      songs: tasks.list(a.id).filter((it) => it.title !== undefined)
+        .map((it) => Object.assign(extras[it.id] ??= { n: it.made * 1000 }, { id: it.id, title: it.title, level: it.level, today: it.today, days: it.days }))
+        .sort((x, y) => (x.n ?? 0) - (y.n ?? 0)),
+    }));
+  }
+
+  // search: case and accents ignored ("cafe" finds "Café")
+  const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+
+  let tasks = null, extras = {}, text = null, host = null, root = null, search = null, ul = null, empty = null, live = null;
+  const failed = new Map();   // song id -> app whose last copy failed (until the next render of a copy)
+  const loads = new Map();    // song id -> { app: 'ok' | 'needFile' | 'other' | 'error' } of its last Load, until the next
+  const open = new Set();   // ids of the unfolded playlists and songs
+
+  // A card's title line: a button that folds / unfolds it, with a chevron and, on the right, a note (count).
+  function head(cls, id, label, note, body) {
+    const button = el('button', `pl-toggle ${cls}`);
+    button.type = 'button';
+    button.setAttribute('aria-expanded', String(!body.hidden));
+    button.setAttribute('aria-controls', body.id = `pl-${id}`);
+    button.innerHTML = CHEVRON;
+    button.append(Object.assign(el('span', 'pl-label'), { textContent: label }));
+    if (note) button.append(Object.assign(el('span', 'pl-note'), { textContent: note }));
+    button.addEventListener('click', () => {   // from what is shown (a search may have unfolded it)
+      const show = body.hidden;
+      if (show) open.add(id); else open.delete(id);
+      body.hidden = !show;
+      button.setAttribute('aria-expanded', String(show));
+    });
+    return button;
+  }
+
+  const tiny = (cls, label, icon) => {
+    const b = el('button', `pl-tiny ${cls}`);
+    b.type = 'button';
+    b.innerHTML = icon || '';
+    b.append(Object.assign(el('span', ''), { textContent: label }));
+    return b;
+  };
+  const OPEN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  const LOAD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h11M11 7l5 5-5 5M20 4v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const refocus = (song, sel) => root.querySelector(`.pl-song [aria-controls="pl-${song.id}"]`)?.closest('.pl-song')?.querySelector(sel)?.focus();
+  const say = (msg) => { live.textContent = ''; live.textContent = msg; };
+  const fileName = (song) => song.player?.prf || song.player?.data?.file?.name || '';
+  // a copy's summary line; the player's names its saved .1pr in place of the audio's title
+  function summary(song, app) {
+    const c = song[app], info = c?.info || '', name = c?.data?.file?.name;
+    return app === 'player' && c?.prf && name && info.startsWith(name) ? c.prf + info.slice(name.length) : info;
+  }
+
+  // The player's copy: its .1pr (audio + practice data) is the user's to keep, since the song holds no audio.
+  async function savePrf(song, title) {
+    let name = '';
+    try { name = await host.savePrf(song.player.data.file.key, title); } catch {}
+    if (name) { song.player.prf = name; save(); say(name); }
+    else failed.set(song.id, 'prf');
+    render();
+    refocus(song, '.pl-copy[data-app="player"]');
+  }
+
+  // After every copy of the player with a file: the dialog saving its .1pr, under a name to edit (the audio's title
+  // by default). Save (the click a download needs) or Not now.
+  function askPrf(song) {
+    const dialog = el('dialog', 'pl-dialog'), form = el('form', ''), label = el('label', ''), input = el('input', '');
+    const foot = el('div', 'pl-foot'), later = el('button', 'pl-btn'), ok = el('button', 'pl-btn pl-primary');
+    form.method = 'dialog';
+    Object.assign(input, { type: 'text', required: true, maxLength: MAX_NAME, autocomplete: 'off', spellcheck: false });
+    input.value = song.player.data.file.name;
+    input.setAttribute('aria-label', text('prfName'));
+    label.append(Object.assign(el('span', 'pl-title'), { textContent: text('prfTitle', { name: song.player.data.file.name }) }),
+      Object.assign(el('span', 'pl-text pl-block'), { textContent: text('prfHint') }), input);
+    Object.assign(later, { type: 'button', textContent: text('later') });
+    Object.assign(ok, { type: 'submit', textContent: text('prf') });
+    later.addEventListener('click', () => dialog.close());
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = input.value.trim();
+      if (!title) { input.value = ''; input.reportValidity(); return; }
+      dialog.close();
+      savePrf(song, title);
+    });
+    dialog.addEventListener('close', () => { dialog.remove(); refocus(song, '.pl-copy[data-app="player"]'); });
+    foot.append(later, ok);
+    form.append(label, foot);
+    dialog.append(form);
+    document.body.append(dialog);
+    dialog.showModal();
+    input.select();
+  }
+
+  // Load: every copy back into its app. The player needs the song's file: open there, or picked (Open …).
+  // The player first and the metronome last: a change of the player's speed moves the metronome's tempo with it, and
+  // the song's own tempo must win (also after the file is picked later).
+  const LOAD_ORDER = ['player', 'drone', 'metronome'];
+
+  // Explanations the user can turn off ("Do not show again"), kept under HINTS_KEY: { needFile: true }.
+  const HINTS_KEY = 'playlist:hints';
+  const hintOff = (k) => { try { return JSON.parse(localStorage.getItem(HINTS_KEY))?.[k] === true; } catch { return false; } };
+  const setHintOff = (k) => { try { localStorage.setItem(HINTS_KEY, JSON.stringify({ ...(JSON.parse(localStorage.getItem(HINTS_KEY)) || {}), [k]: true })); } catch {} };
+
+  // The player loads a song only with its audio open: instructions (textKey), then the file picker from their Open
+  // button (in that click: a picker needs it), or Load without audio. Turned off, loadSong loads without audio.
+  // Load without audio: the player's settings that need no file (speed, transpose), at once.
+  function explainFile(song, textKey, done, without, from) {
+    const dialog = el('dialog', 'pl-dialog'), form = el('form', ''), check = el('label', 'pl-check'), box = el('input', '');
+    const foot = el('div', 'pl-foot'), close = el('button', 'pl-btn'), bare = el('button', 'pl-btn'), open = el('button', 'pl-btn pl-primary');
+    form.method = 'dialog';
+    box.type = 'checkbox';
+    check.append(box, Object.assign(el('span', ''), { textContent: text('dontShow') }));
+    form.append(Object.assign(el('p', 'pl-title'), { textContent: text('needFileTitle') }),
+      Object.assign(el('p', 'pl-text'), { textContent: text(textKey, { name: fileName(song) }) }), check);
+    Object.assign(close, { type: 'button', textContent: text('close') });
+    Object.assign(open, { type: 'submit', textContent: text('openFile') });
+    Object.assign(bare, { type: 'button', textContent: text('noAudio') });
+    close.addEventListener('click', () => dialog.close());
+    let picked = null, noAudio = false;
+    bare.addEventListener('click', () => { noAudio = true; dialog.close(); });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      picked = host.pickFile();
+      dialog.close();
+    });
+    dialog.addEventListener('close', async () => {
+      if (box.checked) setHintOff('needFile');
+      dialog.remove();
+      refocus(song, from);
+      if (noAudio) { without(); return; }
+      const file = picked && await picked;
+      if (file) done(file);
+    });
+    foot.append(close, bare, open);
+    form.append(foot);
+    dialog.append(form);
+    document.body.append(dialog);
+    dialog.showModal();
+    open.focus();
+  }
+  const pickThen = (done) => host.pickFile().then((file) => file && done(file));
+
+  // The file picked after a Load that needed it: the player and, if that Load included it, the metronome again.
+  function reopen(song, file) {
+    const prev = loads.get(song.id) || {};
+    loadSong(song, { file, only: ['player', 'metronome'].filter((a) => a in prev), keep: true });
+  }
+
+  // only: the apps to load; keep: add to the outcome of the last Load; noAudio: the player without its file.
+  // When the song's audio is not open in the player (needFile): the instructions, offering to pick it or to load
+  // without audio; turned off ("Do not show again"), without audio, silently. Either way the player and, if this Load
+  // includes it, the metronome are applied again (a change of the player's speed moves the metronome's tempo), and
+  // "Load audio file" stays beside Load.
+  async function loadSong(song, { file = null, only = LOAD_ORDER, from = '.pl-load', keep = false, noAudio = false } = {}) {
+    const res = keep ? { ...loads.get(song.id) } : {};
+    for (const app of only) {
+      if (!song[app]) continue;
+      try { res[app] = await host.apply(app, song[app].data, app === 'player' ? file : null, app === 'player' && noAudio); } catch { res[app] = 'error'; }
+    }
+    loads.set(song.id, res);
+    if (file && res.player === 'ok') await keepAudio(keyOf(song), file);   // the player found it is the song's audio
+    if (Object.values(res).every((r) => r === 'ok' || r === 'noAudio')) say(text('loaded'));
+    render();
+    refocus(song, res.player === 'needFile' || res.player === 'other' ? '.pl-open' : from);
+    if (file || noAudio || res.player !== 'needFile') return;
+    const again = { only: only.filter((a) => a === 'player' || a === 'metronome'), from, keep: true };
+    if (hintOff('needFile')) loadSong(song, { ...again, noAudio: true });
+    else explainFile(song, 'needFileText', (f) => loadSong(song, { ...again, file: f }), () => loadSong(song, { ...again, noAudio: true }), from);
+  }
+
+  // One line per app: its copy button, then the summary of what the song holds from it; then Load and its outcome.
+  function songBody(song, body) {
+    // as a task's card in learn2learn: delete and rename, and the days it was done
+    const actions = el('div', 'pl-actions');
+    const remove = Object.assign(el('button', 'pl-icon pl-delete'), { type: 'button', innerHTML: DELETE_ICON });
+    remove.title = remove.ariaLabel = `${text('delete')}: ${song.title}`;
+    remove.addEventListener('click', () => small('pl-confirm', (d, f) => {
+      const cancel = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('cancel') });
+      const ok = Object.assign(el('button', 'pl-btn pl-danger'), { type: 'button', textContent: text('delete') });
+      cancel.addEventListener('click', () => d.close());
+      ok.addEventListener('click', () => {
+        if (playingId === song.id) stopPreview();
+        tasks.remove(song.id);
+        delete extras[song.id];   // its copies go with it
+        save();
+        d.close();
+        render();
+      });
+      f.append(cancel, ok);
+      d.append(Object.assign(el('p', 'pl-text pl-question'), { textContent: text('confirmSong', { t: song.title }) }));
+      setTimeout(() => cancel.focus());
+    }));
+    const rename = Object.assign(el('button', 'pl-icon'), { type: 'button', innerHTML: RENAME_ICON });
+    rename.title = rename.ariaLabel = `${text('rename')}: ${song.title}`;
+    rename.addEventListener('click', () => askName(text('rename'), text('songTitle'), (title) => {
+      tasks.rename(song.id, title);
+      render();
+      root.querySelector(`.pl-song [aria-controls="pl-${song.id}"]`)?.focus();
+    }, false, song.title, text('save')));
+    actions.append(remove, rename, Object.assign(el('span', 'pl-days'), { textContent: text('daysDone', { t: song.days ?? 0 }) }));
+    body.append(actions);
+    const rows = el('ul', 'pl-copies');
+    for (const app of APPS) {
+      const li = el('li', 'pl-copy-row'), b = el('button', 'pl-copy');
+      li.style.setProperty('--pl-app', host.color(app));
+      b.type = 'button';
+      b.dataset.app = app;
+      b.dataset.held = String(!!song[app]);
+      const label = text(`copy_${app}`);
+      b.title = label;
+      b.setAttribute('aria-label', `${label}: ${song.title}`);
+      const icon = host.icon(app);
+      if (icon) b.append(icon);
+      b.append(Object.assign(el('span', ''), { textContent: text(app) }));
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        const prev = song[app];
+        try {
+          song[app] = await host.capture(app);
+          if (app === 'player' && keyOf(song)) host.playerAudio(keyOf(song)).then((a) => { if (a) { heard.set(keyOf(song), a); render(); } }).catch(() => {});
+          // the same file: its .1pr is still the one saved
+          if (prev?.prf && prev.data?.file?.key && prev.data.file.key === song[app].data?.file?.key) song[app].prf = prev.prf;
+          failed.delete(song.id);
+          loads.delete(song.id);
+          save();
+          say(`${text('copied')}: ${text(app)}`);
+        } catch {
+          failed.set(song.id, app);
+        }
+        render();
+        refocus(song, `.pl-copy[data-app="${app}"]`);
+        // the player's copy with a file: offer to save its .1pr (the song keeps no audio)
+        if (app === 'player' && song.player?.data?.file && !failed.has(song.id)) askPrf(song);
+      });
+      // one line, cut with an ellipsis (the whole text in its tooltip)
+      const info = el('span', 'pl-info'), line = el('span', 'pl-line');
+      if (failed.get(song.id) === app) { info.classList.add('pl-error'); line.textContent = text('copyFailed', { app: text(app) }); }
+      else line.textContent = summary(song, app);
+      if (line.textContent) line.title = line.textContent;
+      info.append(line);
+      if (app === 'player' && failed.get(song.id) === 'prf') info.append(Object.assign(el('span', 'pl-note-line pl-error'), { textContent: text('prfGone') }));
+      li.append(b, info);
+      rows.append(li);
+    }
+    body.append(Object.assign(el('p', 'pl-muted pl-hint'), { textContent: text('songEmpty') }), rows);   // how the buttons work
+    if (!APPS.some((app) => song[app])) return;
+    // Load, and what happened
+    const foot = el('div', 'pl-load-row');
+    const lb = tiny('pl-load', text('load'), LOAD_ICON);
+    lb.title = text('loadTitle');
+    lb.setAttribute('aria-label', `${text('loadTitle')}: ${song.title}`);
+    lb.addEventListener('click', () => { lb.disabled = true; loadSong(song); });   // the bottom Load: every app
+    const res = loads.get(song.id);
+    if (res) {
+      const out = el('span', 'pl-info');
+      const bad = APPS.filter((app) => res[app] === 'error');
+      if (bad.length) out.append(Object.assign(el('span', 'pl-error'), { textContent: bad.map((app) => text('loadFailed', { app: text(app) })).join(' ') }));
+      else if (res.player === 'needFile' || res.player === 'other' || res.player === 'noAudio') {
+        if (res.player === 'other') out.append(Object.assign(el('span', 'pl-error'), { textContent: text('otherFile', { name: song.player.data.file.name }) }), ' ');
+        const ob = tiny('pl-open', text('openFile'), OPEN_ICON);
+        const pick = () => pickThen((file) => { ob.disabled = true; reopen(song, file); });   // in the click: a picker needs it
+        ob.addEventListener('click', pick);
+        if (res.player !== 'other') {   // what is missing, clickable like its button (for the mouse: the button is the control)
+          const why = el('span', 'pl-pending');
+          why.textContent = text('notLoaded');
+          why.addEventListener('click', pick);
+          out.append(why, ' ');
+        }
+        out.append(ob);
+      }
+      else out.textContent = text('loaded');
+      foot.append(out);
+    }
+    foot.append(lb);   // at the right end, after its outcome
+    body.append(foot);
+  }
+
+  // ---------- Preview: the start of a song, heard from its card, apart from the player ----------
+  // The audio is the one at hand in this session (never stored): kept by fingerprint when it was copied (the player's
+  // open file), picked for the song (its .1pr or audio), or the player's open track. One plays at a time, from the start.
+  const heard = new Map();   // fingerprint -> its audio (a File or Blob)
+  const ear = new Audio();
+  let playingId = null, earUrl = null;
+  const keyOf = (song) => song.player?.data?.file?.key;
+  const canPreview = (song) => !!keyOf(song) && (heard.has(keyOf(song)) || keyOf(song) === host.playerKey?.());
+  function paintPlay(b, title) {
+    const on = b.dataset.song === playingId;
+    b.innerHTML = on ? STOP : PLAY;
+    b.setAttribute('aria-pressed', String(on));
+    b.title = b.ariaLabel = text(on ? 'stop' : 'play', { t: title });
+  }
+  const paintAll = () => root.querySelectorAll('.pl-play').forEach((b) => paintPlay(b, b.closest('.pl-song').querySelector('.pl-label').textContent));
+  function stopPreview() {
+    ear.pause();
+    if (earUrl) { URL.revokeObjectURL(earUrl); earUrl = null; }
+    playingId = null;
+    if (root) paintAll();
+  }
+  ear.addEventListener('ended', stopPreview);
+  async function preview(song, button) {
+    if (playingId === song.id) { stopPreview(); return; }
+    stopPreview();
+    const key = keyOf(song);
+    let audio = heard.get(key);
+    if (!audio) { try { audio = await host.playerAudio(key); } catch {} }
+    if (!audio) { render(); return; }   // not at hand any more
+    heard.set(key, audio);
+    earUrl = URL.createObjectURL(audio);
+    ear.src = earUrl;
+    playingId = song.id;
+    paintAll();
+    try { await ear.play(); } catch { stopPreview(); }
+    button.focus();
+  }
+  // A song's audio is at hand: kept for its preview. A .1pr: its audio part (header "PRF1", its length, the JSON, the audio).
+  async function keepAudio(key, file) {
+    if (!key || !file) return;
+    let audio = file;
+    if (/\.1pr$/i.test(file.name || '')) {
+      try {
+        const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+        if (new TextDecoder().decode(head.subarray(0, 4)) !== 'PRF1') return;
+        const len = new DataView(head.buffer).getUint32(4, true);
+        const h = JSON.parse(await file.slice(8, 8 + len).text());
+        audio = new Blob([file.slice(8 + len)], { type: typeof h?.type === 'string' ? h.type : '' });
+      } catch { return; }
+    }
+    heard.set(key, audio);
+  }
+
+  // A playlist as a file (downloaded): a printable page with only its title and its songs, alphabetically, each with its
+  // final tempo (its metronome copy's bpm × multiplier); inside it, as
+  // JSON for a later import, the playlist (name, colour, songs in their order, each with its copies: the player's file by
+  // reference and the name of its .1pr, never the audio; no history):
+  // <script type="application/json" id="one-practice-room-playlist">{ app, kind, version, exported, name, color, songs }
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function exportList(p) {
+    const data = { app: 'One Practice Room', kind: 'playlist', version: 1, exported: new Date().toISOString(), name: p.name, color: p.color,
+      songs: p.songs.map((s) => { const { n, ...c } = copies(s); return { title: s.title, ...c }; }) };
+    const lang = document.documentElement.lang || 'en';
+    // each song's final tempo: its metronome copy's, multiplier included (none without a copy)
+    const bpm = (s) => { const m = s.metronome?.data; return Number.isFinite(m?.bpm) ? Math.round(m.bpm * (Number.isFinite(m.mult) ? m.mult : 1)) : null; };
+    const rows = p.songs.map((s) => ({ title: s.title, bpm: bpm(s) })).sort((a, b) => a.title.localeCompare(b.title, lang, { sensitivity: 'base', numeric: true }));
+    const html = `<!DOCTYPE html>
+<html lang="${esc(lang)}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(p.name)}</title>
+<style>
+  body { max-width: 40rem; margin: 2.5rem auto; padding: 0 1.25rem; font: 1.05rem/1.5 Georgia, 'Times New Roman', serif; color: #1b1e22; }
+  h1 { margin: 0 0 1rem; font-size: 1.8rem; font-weight: 600; }
+  ol { margin: 0; padding-left: 1.6rem; }
+  li { padding: .15rem 0; }
+  .bpm { margin-left: .4em; color: #5d646c; font-size: calc(1em - 2pt); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media print { body { margin: 0 auto; } }
+</style>
+</head>
+<body>
+<h1>${esc(p.name)}</h1>
+<ol>
+${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} BPM)</span>` : ''}</li>`).join('\n')}
+</ol>
+<script type="application/json" id="one-practice-room-playlist">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
+</body>
+</html>
+`;
+    const blob = new Blob([html], { type: 'text/html' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${p.name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim() || 'playlist'}.html` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    say(text('exported', { t: a.download }));
+  }
+
+  // A colour of the tracker's (1..10): the light shade of cards, the deep one of calendar squares and bars (none for
+  // white: the usual blue).
+  const shade = (n) => `var(--l2l-c${n})`;
+  const deep = (n) => (n === tasks.white ? 'var(--focus, #2462c4)' : `var(--l2l-d${n}, var(--focus, #2462c4))`);
+
+  // A song: its title line (folds it) with the tick beside it, then its memory bar, then what it holds.
+  function songCard(song, color) {
+    const li = el('li', 'pl-song'), top = el('div', 'pl-song-top'), body = el('div', 'pl-song-body');
+    body.hidden = !open.has(song.id);
+    songBody(song, body);
+    const tick = el('button', 'pl-tick');
+    tick.type = 'button';
+    tick.innerHTML = TICK;
+    tick.dataset.done = String(!!song.today);
+    tick.setAttribute('aria-pressed', String(!!song.today));   // a toggle: done today, or not
+    tick.title = tick.ariaLabel = text('tick', { t: song.title });
+    tick.addEventListener('click', () => {   // done now: its bar is full again (and the day counts as done); again: undone
+      if (song.today) tasks.untick(song.id);
+      else { tasks.tick(song.id); say(text('tick', { t: song.title })); }
+      render();
+      root.querySelector(`.pl-song [aria-controls="pl-${song.id}"]`)?.closest('.pl-song')?.querySelector('.pl-tick')?.focus();
+    });
+    top.append(head('pl-song-head', song.id, song.title, '', body));
+    // its audio at hand: a preview from here (seen also folded)
+    if (canPreview(song)) {
+      const play = el('button', 'pl-play');
+      play.type = 'button';
+      play.dataset.song = song.id;
+      play.addEventListener('click', () => preview(song, play));
+      top.append(play);
+      paintPlay(play, song.title);
+    }
+    top.append(tick);
+    const pct = Math.round((song.level ?? 0) * 100);
+    const bar = el('div', 'pl-bar'), fill = el('i', '');
+    bar.setAttribute('role', 'meter');
+    bar.setAttribute('aria-valuemin', 0);
+    bar.setAttribute('aria-valuemax', 100);
+    bar.setAttribute('aria-valuenow', pct);
+    bar.setAttribute('aria-label', `${song.title}: ${text('life')}`);
+    fill.style.width = `${pct}%`;
+    fill.style.background = deep(color);
+    bar.append(fill);
+    li.append(top, bar, body);
+    return li;
+  }
+
+  // The playlist's last weeks (as many as fit), a column per week, a row per weekday (Monday first), each day as deep as
+  // the share of its songs ticked that day; and today's share. As learn2learn's calendar of an area of tasks.
+  const CELL = 11, GAP = 2, DAY_STARTS = 4;
+  function calendar(p) {
+    const box = el('div', 'pl-calendar');
+    const width = (root.clientWidth || 300) - 2 * 16 - 2 * 10 - 2;   // the panel, less the paddings of the list and of the card
+    const weeks = Math.max(1, Math.floor((width + GAP) / (CELL + GAP)) - 1);
+    const today = new Date(Date.now() - DAY_STARTS * 36e5);
+    const count = (weeks - 1) * 7 + ((today.getDay() + 6) % 7) + 1;
+    const history = tasks.history(null, count, p.id), lang = document.documentElement.lang || 'en';
+    const day = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }), weekday = new Intl.DateTimeFormat(lang, { weekday: 'narrow' }), month = new Intl.DateTimeFormat(lang, { month: 'short' });
+    const grid = el('div', 'l2l-cal');
+    grid.style.setProperty('--l2l-tone', deep(p.color));
+    grid.append(el('span', ''));
+    for (let i = 0; i < 7; i++) grid.append(Object.assign(el('span', 'l2l-weekday'), { textContent: i % 2 ? '' : weekday.format(new Date(2024, 0, 1 + i)) }));
+    const cells = Array.from({ length: (history[0].date.getDay() + 6) % 7 }, () => el('span', ''));
+    for (const { date, share } of history) {
+      const cell = el('span', 'l2l-day');
+      const pct = Math.round((share ?? 0) * 100);
+      cell.style.setProperty('--l2l-strength', `${pct}%`);
+      cell.title = `${day.format(date)}: ${pct}%`;
+      cell.setAttribute('role', 'img');
+      cell.setAttribute('aria-label', cell.title);
+      cells.push(cell);
+    }
+    // a column: the month where one starts (the first column too, unless one starts just after), then its seven days;
+    // labels at least three columns apart, so that they do not run into each other
+    const lead = cells.length - history.length, cols = Math.ceil(cells.length / 7);
+    const daysOf = (w) => history.filter((_, i) => Math.floor((i + lead) / 7) === w);
+    const starts = (w) => daysOf(w).find((d) => d.date.getDate() === 1);
+    let labelled = -9;
+    for (let w = 0; w < cols; w++) {
+      let first = starts(w) ?? (w === 0 && !starts(1) && !starts(2) ? daysOf(0)[0] : null);
+      if (first && w - labelled < 3) first = null;
+      if (first) labelled = w;
+      grid.append(Object.assign(el('span', 'l2l-month'), { textContent: first ? month.format(first.date) : '' }), ...cells.slice(w * 7, w * 7 + 7));
+    }
+    const share = Math.round((history.at(-1)?.share ?? 0) * 100);
+    box.append(grid, Object.assign(el('p', 'pl-share'), { textContent: text('doneShare', { t: share }) }));
+    return box;
+  }
+
+  // songs: the ones to show (all, or those matching the search, which then unfolds the card)
+  function playlistCard(p, songs, unfold) {
+    const li = el('li', 'pl-card'), body = el('div', 'pl-body');
+    if (p.color !== tasks.white) { li.dataset.tinted = ''; li.style.setProperty('--pl-bg', shade(p.color)); }
+    body.hidden = !(unfold || open.has(p.id));
+    const subs = el('ul', 'pl-songs');
+    subs.append(...songs.map((song) => songCard(song, p.color)));
+    const add = el('button', 'pl-add');
+    add.type = 'button';
+    add.innerHTML = PLUS;
+    add.title = text('songAdd');
+    add.setAttribute('aria-label', `${text('songAdd')}: ${p.name}`);
+    add.addEventListener('click', () => askName(text('songNew'), text('songTitle'), (title) => {
+      const id = tasks.addTask(title, p.id);
+      if (id) { extras[id] = { n: nextN() }; save(); }
+      open.add(p.id);
+      search.value = '';   // so that the new one shows
+      render();
+    }));
+    body.append(subs, add);
+    // the + in the middle of its line, the export at its right end
+    const line = el('div', 'pl-add-row'), out = el('button', 'pl-export');
+    out.type = 'button';
+    out.innerHTML = EXPORT;
+    out.append(Object.assign(el('span', ''), { textContent: text('exportShort') }));
+    out.title = text('export');
+    out.setAttribute('aria-label', `${text('export')}: ${p.name}`);
+    out.addEventListener('click', () => exportList(p));
+    subs.after(line);
+    line.append(el('span', ''), add, out);
+    if (!body.hidden) body.append(calendar(p));   // at the bottom of the card
+    const toggle = head('pl-card-head', p.id, p.name, text('songs', { n: p.songs.length }), body);
+    // folded: right of its name, the memory of its songs (their bars averaged), as learn2learn's folded cards
+    const level = p.songs.length ? p.songs.reduce((sum, s) => sum + (s.level ?? 0), 0) / p.songs.length : 0;
+    const pct = Math.round(level * 100), mem = el('span', 'pl-mem'), memFill = el('i', '');
+    mem.setAttribute('role', 'meter');
+    mem.setAttribute('aria-valuemin', 0);
+    mem.setAttribute('aria-valuemax', 100);
+    mem.setAttribute('aria-valuenow', pct);
+    mem.setAttribute('aria-label', `${p.name}: ${text('life')}`);
+    memFill.style.width = `${pct}%`;
+    memFill.style.background = deep(p.color);
+    mem.append(memFill);
+    toggle.querySelector('.pl-label').after(mem);
+    toggle.addEventListener('click', () => { if (!body.hidden && !body.querySelector('.pl-calendar')) body.append(calendar(p)); });   // drawn when first unfolded
+    li.append(toggle, body);
+    return li;
+  }
+
+  function render() {
+    search.placeholder = text('search');
+    search.setAttribute('aria-label', text('search'));
+    const q = fold(search.value.trim());
+    const all = lists(), cards = [];
+    for (const p of all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }))) {
+      if (!q || fold(p.name).includes(q)) cards.push(playlistCard(p, p.songs, false));
+      else {
+        const songs = p.songs.filter((s) => fold(s.title).includes(q));
+        if (songs.length) cards.push(playlistCard(p, songs, true));
+      }
+    }
+    ul.replaceChildren(...cards);
+    empty.hidden = cards.length > 0;
+    empty.textContent = all.length ? text('noMatch', { t: search.value.trim() }) : text('empty');
+  }
+
+  function build() {
+    search = el('input', 'pl-search');
+    Object.assign(search, { type: 'search', autocomplete: 'off', spellcheck: false });
+    search.addEventListener('input', render);
+    ul = el('ul', 'pl-list');
+    empty = el('p', 'pl-empty');
+    const scroll = el('div', 'pl-scroll');
+    scroll.append(empty, ul);
+    live = el('p', 'pl-live');   // "Copied: Metronome", for screen readers
+    live.setAttribute('aria-live', 'polite');
+    root.replaceChildren(search, scroll, live);
+  }
+
+  // The dialog asking a name (new playlist, new song); made at each use, so that it is in the current language. With
+  // colours (a new playlist): the tracker's swatches, done(name, color).
+  function askName(heading, placeholder, done, colors = false, value = '', confirm = null) {
+    const dialog = el('dialog', 'pl-dialog'), form = el('form', ''), label = el('label', ''), input = el('input', '');
+    const foot = el('div', 'pl-foot'), cancel = el('button', 'pl-btn'), ok = el('button', 'pl-btn pl-primary');
+    form.method = 'dialog';
+    Object.assign(input, { type: 'text', required: true, maxLength: MAX_NAME, autocomplete: 'off' });
+    input.placeholder = placeholder;
+    input.setAttribute('aria-label', placeholder);
+    input.value = value;
+    label.append(Object.assign(el('span', 'pl-title'), { textContent: heading }), input);
+    let color = tasks.white;
+    const swatches = el('div', 'pl-colors');
+    if (colors) {
+      swatches.setAttribute('role', 'group');
+      swatches.setAttribute('aria-label', text('color'));
+      const all = tasks.swatches.map((n, i) => {
+        const b = Object.assign(el('button', 'pl-color'), { type: 'button' });
+        b.title = b.ariaLabel = text('colorN', { t: i + 1 });
+        b.style.background = shade(n);
+        b.setAttribute('aria-pressed', String(n === color));
+        b.addEventListener('click', () => { color = n; all.forEach((o, k) => o.setAttribute('aria-pressed', String(tasks.swatches[k] === n))); });
+        return b;
+      });
+      swatches.append(...all);
+    }
+    Object.assign(cancel, { type: 'button', textContent: text('cancel') });
+    Object.assign(ok, { type: 'submit', textContent: confirm ?? text('add') });
+    cancel.addEventListener('click', () => dialog.close());
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) { input.value = ''; input.reportValidity(); return; }
+      done(name, color);
+      dialog.close();
+    });
+    dialog.addEventListener('close', () => dialog.remove());
+    foot.append(cancel, ok);
+    form.append(label, ...(colors ? [swatches] : []), foot);
+    dialog.append(form);
+    document.body.append(dialog);
+    dialog.showModal();
+    input.select();
+  }
+
+  // ---------- The playlists' own dialog (as learn2learn's Areas): colour, rename, delete, add ----------
+  const RENAME_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const DELETE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function small(dialogCls, build) {   // a small dialog over the list (colours, confirmation); build(dialog, foot)
+    const dialog = el('dialog', `pl-dialog ${dialogCls}`), foot = el('div', 'pl-foot');
+    dialog.addEventListener('close', () => dialog.remove());
+    build(dialog, foot);
+    dialog.append(foot);
+    document.body.append(dialog);
+    dialog.showModal();
+    return dialog;
+  }
+  function manage() {
+    const dialog = el('dialog', 'pl-dialog pl-manage'), box = el('div', 'pl-rows'), foot = el('div', 'pl-foot');
+    const changed = (focus) => { fill(); render(); if (focus) box.querySelector(focus)?.focus(); };
+    function fill() {
+      const all = lists().sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+      box.replaceChildren(...all.map((p) => {
+        const row = el('div', 'pl-row');
+        const tint = Object.assign(el('button', 'pl-icon pl-tint'), { type: 'button' });
+        tint.style.background = shade(p.color);
+        tint.dataset.id = p.id;
+        tint.title = tint.ariaLabel = `${text('color')}: ${p.name}`;
+        tint.addEventListener('click', () => small('pl-pick', (d, f) => {
+          const sw = el('div', 'pl-colors');
+          sw.setAttribute('role', 'group');
+          sw.setAttribute('aria-label', text('color'));
+          sw.append(...tasks.swatches.map((n, i) => {
+            const b = Object.assign(el('button', 'pl-color'), { type: 'button' });
+            b.title = b.ariaLabel = text('colorN', { t: i + 1 });
+            b.style.background = shade(n);
+            b.setAttribute('aria-pressed', String(n === p.color));
+            b.addEventListener('click', () => { tasks.setAreaColor(p.id, n); d.close(); changed(`.pl-tint[data-id="${p.id}"]`); });
+            return b;
+          }));
+          const cancel = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('cancel') });
+          cancel.addEventListener('click', () => d.close());
+          f.append(cancel);
+          d.append(Object.assign(el('p', 'pl-title'), { textContent: `${text('color')}: ${p.name}` }), sw);
+        }));
+        const edit = Object.assign(el('button', 'pl-icon'), { type: 'button', innerHTML: RENAME_ICON });
+        edit.title = edit.ariaLabel = `${text('rename')}: ${p.name}`;
+        edit.addEventListener('click', () => askName(text('rename'), text('name'), (name) => { tasks.renameArea(p.id, name); changed(); }, false, p.name, text('save')));
+        const remove = Object.assign(el('button', 'pl-icon pl-delete'), { type: 'button', innerHTML: DELETE_ICON });
+        remove.title = remove.ariaLabel = `${text('delete')}: ${p.name}`;
+        remove.addEventListener('click', () => small('pl-confirm', (d, f) => {
+          const cancel = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('cancel') });
+          const ok = Object.assign(el('button', 'pl-btn pl-danger'), { type: 'button', textContent: text('delete') });
+          cancel.addEventListener('click', () => d.close());
+          ok.addEventListener('click', () => {
+            for (const song of p.songs) delete extras[song.id];   // their copies go with them
+            tasks.removeArea(p.id);
+            save();
+            d.close();
+            changed('.pl-manage .pl-btn');
+          });
+          f.append(cancel, ok);
+          d.append(Object.assign(el('p', 'pl-text pl-question'), { textContent: text('confirmDelete', { t: p.name }) }));
+          setTimeout(() => cancel.focus());
+        }));
+        row.append(Object.assign(el('span', 'pl-row-name'), { textContent: p.name }), tint, edit, remove);
+        return row;
+      }));
+      box.hidden = !all.length;
+    }
+    const add = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('newPlaylist') });
+    const close = Object.assign(el('button', 'pl-btn pl-primary'), { type: 'button', textContent: text('close') });
+    add.addEventListener('click', () => askNew(() => fill()));
+    close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => dialog.remove());
+    fill();
+    foot.append(add, close);
+    dialog.append(Object.assign(el('p', 'pl-title'), { textContent: text('playlists') }), box, foot);
+    document.body.append(dialog);
+    dialog.showModal();
+    close.focus();
+  }
+
+  function askNew(then = null) {
+    askName(text('newTitle'), text('name'), (name, color) => {
+      const id = tasks.addArea(name, color);   // one of that name already there: that one
+      if (id) open.add(id);   // unfolded: its + is the next step
+      search.value = '';
+      render();
+      then?.();
+    }, true);
+  }
+
+  // Changed in another window of the app (the tracker reloads its own data on the same event): show it.
+  addEventListener('storage', (e) => {
+    if (!root) return;
+    if (e.key === KEY) extras = loadExtras();
+    if (e.key === KEY || e.key?.startsWith('learn2learn:')) setTimeout(render);
+  });
+
+  window.Playlist = {
+    mount(elm, options) {
+      if (!options.tasks) return;   // no tracker: no playlists
+      root = elm; root.classList.add('pl-root'); host = options; text = options.text; tasks = options.tasks;
+      extras = loadExtras();
+      migrate();
+      build(); render();
+    },
+    render() { if (root) render(); },
+    askNew() { if (root) askNew(); },
+    manage() { if (root) manage(); },
+    // the player opened another track: the songs it is the audio of can be previewed (the focus stays where it was)
+    playerChanged() {
+      if (!root) return;
+      const was = document.activeElement?.closest?.('.pl-play')?.dataset.song;
+      render();
+      if (was) root.querySelector(`.pl-play[data-song="${was}"]`)?.focus();
+    },
+    stopPreview() { stopPreview(); },
+  };
+})();

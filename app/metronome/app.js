@@ -555,7 +555,7 @@ function showTune(bar, highlight = true, shift = 0) {
         tuneLine.classList.add('empty');
         tuneLine.hidden = false;
       }
-    } else if (tuneGroup) { tuneGroup = null; tuneCur = null; tuneLine.hidden = true; tuneLine.textContent = ''; tuneLine.classList.remove('empty'); }
+    } else if (tuneGroup || !tuneLine.hidden) { tuneGroup = null; tuneCur = null; tuneLine.hidden = true; tuneLine.textContent = ''; tuneLine.classList.remove('empty'); }   // also after reloadSaved, which forgets tuneGroup
     return;
   }
   if (bar.group !== tuneGroup) {
@@ -1184,6 +1184,10 @@ window.addEventListener('message', (e) => {
   }
   else if (a === 'stop' && state.playing) stop();
   else if (a === 'ping') report();
+  else if (a === 'snapshot') {   // Playlists: the settings, for a song (the preset format, with the structure when |A7| is on)
+    parent.postMessage({ type: 'snapshot', app: 'metronome', id: e.data.id, data: { ...currentPreset('', presetTune()), transpose: state.transpose } }, '*');
+  }
+  else if (a === 'apply') parent.postMessage({ type: 'applied', app: 'metronome', id: e.data.id, status: applySong(e.data.data) ? 'ok' : 'error' }, '*');
   else if (a === 'countin') countIn(e.data.keep === true);
   else if (a === 'countinCancel') endCountIn();
   else if (a === 'tempo' && Number.isFinite(e.data.bpm)) {   // tap tempo on the player's metronome button (multiplier reset to 1),
@@ -1601,11 +1605,35 @@ renderNoteNames();
 window.addEventListener('storage', (e) => {
   if (e.key === NOTATION_KEY) renderNoteNames();
   // The player loaded a track with saved metronome settings (tempo, multiplier, measures): take them.
-  if (e.key === STORAGE_KEY && e.newValue) {
-    load(); renderBeats(); syncInputs(); report(); syncStructBtn(); syncTranspose();
-    state.tuneBars = Tune.parseTune(state.tune); tuneDoc = Grid.parse(state.tune); tuneGroup = null; idleTune(); renderGridView();
-  }
+  if (e.key === STORAGE_KEY && e.newValue) reloadSaved();
 });
+// The saved settings changed outside this page (the player, a song of Playlists): take them all.
+function reloadSaved() {
+  load(); renderBeats(); syncInputs(); report(); syncStructBtn(); syncTranspose();
+  state.tuneBars = Tune.parseTune(state.tune); tuneDoc = Grid.parse(state.tune); tuneGroup = null; idleTune(); renderGridView();
+}
+// Playlists: a song's copy (the snapshot command's data: the preset format + transpose), written over the saved
+// settings and reloaded, so load() validates it. Without a structure in the copy, |A7| goes off (the text is kept).
+function applySong(d) {
+  if (!d || !Number.isFinite(d.bpm) || !Array.isArray(d.measures) || !d.measures.length) return false;
+  let cur = {};
+  try { cur = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch {}
+  const next = { ...cur, bpm: d.bpm, mult: d.mult, measures: d.measures, lens: d.lens, structOn: d.tune != null };
+  for (const k of ['mode', 'perc', 'timbre', 'normalMidi', 'accentMidi', 'noteLen']) if (d[k] !== undefined) next[k] = d[k];
+  if (d.tune != null) Object.assign(next, { tune: d.tune, structPlay: d.structPlay });
+  if (d.transpose && typeof d.transpose === 'object') next.transpose = d.transpose;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { return false; }
+  reloadSaved();
+  if (!state.structOn) {   // a song without a structure: none shown, also while playing, nor in full screen
+    measureBar = null;   // the scheduler keeps a measure's bar until its next bar line,
+    for (const q of queue) q.bar = null;   // and the beats already scheduled carry it: neither redraws it
+    if (!gridView.hidden) openGridView(false);
+    showTune(null, false);
+  }
+  syncMode();
+  if (ctx && (state.mode === 'percussion' || (state.structOn && structPerc()))) loadPerc();   // samples of a set not used yet
+  return true;
+}
 function syncNoteSelects() {
   settingsForm.elements.timbre.value = state.timbre;
   for (const kind of ['normal', 'accent']) {

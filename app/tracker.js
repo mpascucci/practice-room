@@ -3,12 +3,15 @@
 // It slides in from the right. Wide windows: a rail that widens into a column, pushing the app; open / closed is remembered.
 // Small ones: a drawer over the app (the footer stays), opened by the footer's "track" item,
 // always closed at load.
+// Two views, like a tab and its exercise twin: the tracker, and Playlists (playlist/). A double click on the way in
+// (rail or footer item) opens the other view; the twin button in the head switches. Every load starts on the tracker.
 (function () {
   const KEY = 'home:tracker';
   const WIDE = matchMedia('(min-width: 900px) and (min-height: 500px)');   // as in style.css
   const root = document.getElementById('tracker');
   const openBtn = document.getElementById('trackerOpen');   // the rail (wide windows)
   const trackBtn = document.getElementById('trackBtn');   // in the footer
+  const playlistBtn = document.getElementById('playlistBtn');   // in the footer too: opens it on Playlists
   const closeBtn = document.getElementById('trackerClose');
   const scrim = document.getElementById('trackerScrim');
   const behind = () => document.querySelectorAll('.bar, .panes');
@@ -16,12 +19,38 @@
   // The drawer ends where the footer starts, whatever its height (language, wrapping, safe area).
   new ResizeObserver(() => document.documentElement.style.setProperty('--foot', `${footer.offsetHeight}px`)).observe(footer);
   let open = false;
+  let view = 'tracker';
+  const twinBtn = document.getElementById('trackerTwin');
+  const bodies = { tracker: root.querySelector('.tracker-body:not(.playlist-body)'), playlists: root.querySelector('.playlist-body') };
+  const other = () => (view === 'tracker' ? 'playlists' : 'tracker');
+
+  function setView(v) {
+    view = v;
+    root.dataset.view = v;
+    for (const [k, el] of Object.entries(bodies)) el.hidden = k !== v;
+    root.setAttribute('aria-labelledby', v === 'tracker' ? 'trackerTitle' : 'playlistTitle');
+    labelTwin();
+    if (v === 'playlists') window.Playlist?.render();   // its calendars fit the width it has now
+    else window.Playlist?.stopPreview();
+    syncFoot();
+  }
+  // The footer's two items, each lit while the panel shows its view (a click there closes it).
+  function syncFoot() {
+    trackBtn.setAttribute('aria-pressed', String(open && view === 'tracker'));
+    playlistBtn.setAttribute('aria-pressed', String(open && view === 'playlists'));
+  }
+  function labelTwin() {   // named after the view it opens
+    const name = t(other() === 'tracker' ? 'tracker' : 'playlists');
+    twinBtn.setAttribute('aria-label', name);
+    twinBtn.title = name;
+  }
 
   function set(value, focus = false, remember = true) {
     open = value;
+    if (!open) window.Playlist?.stopPreview();   // a song's preview is heard only while it can be seen
     root.classList.toggle('open', open);
     openBtn.setAttribute('aria-expanded', open);
-    trackBtn.setAttribute('aria-pressed', open);   // lit while the panel shows
+    syncFoot();
     scrim.classList.toggle('shown', open && !WIDE.matches);
     for (const e of behind()) e.inert = open && !WIDE.matches;   // the drawer is modal
     if (WIDE.matches && remember) { try { localStorage.setItem(KEY, open ? '1' : ''); } catch {} }
@@ -29,11 +58,36 @@
   }
 
   // For the guided tour (tour.js): shows or hides the panel without changing what is remembered.
-  window.Tracker = { get open() { return open; }, show: (value) => set(value, false, false) };
+  // Its steps are in the tracker view.
+  window.Tracker = { get open() { return open; }, show: (value) => { if (value) setView('tracker'); set(value, false, false); } };
 
-  openBtn.addEventListener('click', () => set(true, true));
+  // A double click on the way in opens the other view, as on the tabs: counted by hand (DBL_MS, app.js), since some
+  // touch browsers send no `dblclick` for a double tap. The first click acts at once (no waiting for a second one).
+  let first = null;   // { at, x, y } of a first click on the way in
+  function wayIn(e, action) {
+    const now = performance.now();
+    if (first && now - first.at < DBL_MS) { first = null; setView(other()); set(true, true); return; }
+    first = { at: now, x: e.clientX, y: e.clientY };
+    action();
+  }
+  openBtn.addEventListener('click', (e) => wayIn(e, () => set(true, true)));
+  // A footer item: closes the panel showing its view, else shows that view (closing: the focus stays on it).
+  const footItem = (v) => () => { if (open && view === v) set(false); else { setView(v); set(true, true); } };
+  trackBtn.addEventListener('click', (e) => wayIn(e, footItem('tracker')));
+  playlistBtn.addEventListener('click', footItem('playlists'));
+  // On wide windows the panel slides over the rail at the first click: the second one lands in the panel, near the
+  // first. Taken here before it presses anything there.
+  root.addEventListener('click', (e) => {
+    if (!first || e.target.closest('#trackerOpen') || performance.now() - first.at >= DBL_MS) return;
+    if (Math.hypot(e.clientX - first.x, e.clientY - first.y) > 24) return;
+    e.preventDefault();
+    e.stopPropagation();
+    first = null;
+    setView(other());
+    set(true, true);
+  }, true);
   closeBtn.addEventListener('click', () => set(false, true));
-  trackBtn.addEventListener('click', () => set(!open, !open));   // closing: the focus stays on it
+  twinBtn.addEventListener('click', () => setView(other()));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open && !WIDE.matches && !document.querySelector('dialog[open]')) set(false, true); });
 
   // The guided tour points at the app: the drawer makes way for it.
@@ -44,6 +98,48 @@
     if (WIDE.matches) { try { saved = localStorage.getItem(KEY) === '1'; } catch {} }
     set(saved);
   }
+  // ---------- Width (wide windows): drag the left border, arrows on it, double click = default ----------
+  // Before learn2learn draws: its calendars show as many weeks as fit.
+  const W_KEY = 'home:trackerWidth', W_DEFAULT = 320, W_MIN = 220, W_STEP = 16;
+  const grip = document.getElementById('trackerResize');
+  const wMax = () => Math.max(W_MIN, Math.min(720, Math.round(innerWidth / 2)));   // the app keeps at least half
+  let width = W_DEFAULT;
+  function setWidth(w, remember = false) {
+    width = Math.round(Math.min(wMax(), Math.max(W_MIN, w)));
+    root.style.setProperty('--tracker-w', `${width}px`);
+    grip.setAttribute('aria-valuemin', W_MIN);
+    grip.setAttribute('aria-valuemax', wMax());
+    grip.setAttribute('aria-valuenow', width);
+    if (remember) { try { localStorage.setItem(W_KEY, String(width)); } catch {} }
+  }
+  try { setWidth(Number(localStorage.getItem(W_KEY)) || W_DEFAULT); } catch { setWidth(W_DEFAULT); }
+  addEventListener('resize', () => setWidth(width));
+  grip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = width;   // wherever the strip was grabbed
+    root.classList.add('resizing');
+    document.documentElement.classList.add('resizing-tracker');
+    const move = (ev) => setWidth(w0 + x0 - ev.clientX);
+    const end = () => {
+      grip.removeEventListener('pointermove', move);
+      root.classList.remove('resizing');
+      document.documentElement.classList.remove('resizing-tracker');
+      setWidth(width, true);
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', end, { once: true });
+    grip.addEventListener('pointercancel', end, { once: true });
+  });
+  grip.addEventListener('dblclick', () => setWidth(W_DEFAULT, true));
+  grip.addEventListener('keydown', (e) => {   // the border is on the left: left arrow = wider
+    const to = { ArrowLeft: width + W_STEP, ArrowRight: width - W_STEP, Home: W_MIN, End: wMax() }[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    setWidth(to, true);
+  });
+
   // ---------- What is being practised, told to learn2learn once a second ----------
   if (window.Learn2learn) {
     const pane = (app) => document.querySelector(`iframe[data-app="${app}"]`);
@@ -72,7 +168,8 @@
     setInterval(tick, 1000);
 
     const COLORS = { metronome: '--metronome', drone: '--drone', player: '--player' };
-    Learn2learn.mount(document.querySelector('.tracker-body'), {
+    Learn2learn.mount(bodies.tracker, {
+      hideTasks: true,   // the areas of tasks are the playlists: they have their own view
       label: (id) => t(id === 'dynamics' ? 'l2lDynamics' : id),
       text: (key, params) => t({ empty: 'l2lEmpty', today: 'l2lToday', notToday: 'l2lNotToday', life: 'l2lLife', doneToday: 'l2lDoneToday', newTitle: 'l2lNewTitle', name: 'l2lName', add: 'l2lOk', cancel: 'l2lCancel', refill: 'l2lRefill', howLong: 'l2lHowLong', hourMore: 'l2lHourMore', settings: 'l2lSettings', fillLabel: 'l2lFill', fillLabelOne: 'l2lFillOne', save: 'l2lSave', total: 'l2lTotal', max: 'l2lMax', rename: 'l2lRename', done: 'l2lDone', delete: 'l2lDelete', confirm: 'l2lConfirm', start: 'l2lStart', stop: 'l2lStop' }[key], params),
       locale: () => I18N.lang,
@@ -87,6 +184,98 @@
     document.getElementById('trackerAdd').addEventListener('click', Learn2learn.askNew);
     document.getElementById('trackerSettings').addEventListener('click', Learn2learn.askSettings);
   }
+
+  // ---------- Songs (playlist/): copies of the apps' settings, and loading them back ----------
+  // Asked to the base app's frame with a command, answered by a message of type `reply` with the same id.
+  let reqId = 0;
+  function request(app, msg, reply, ms = 1500) {
+    const frame = document.querySelector(`iframe[data-app="${app}"]`)?.contentWindow;
+    if (!frame) return Promise.reject(new Error('no frame'));
+    const id = ++reqId;
+    return new Promise((resolve, reject) => {
+      const done = (e) => {
+        if (e.source !== frame || e.data?.type !== reply || e.data.app !== app || e.data.id !== id) return;
+        cleanup();
+        resolve(e.data);
+      };
+      const timer = setTimeout(() => { cleanup(); reject(new Error('timeout')); }, ms);
+      const cleanup = () => { clearTimeout(timer); removeEventListener('message', done); };
+      addEventListener('message', done);
+      frame.postMessage({ type: 'cmd', ...msg, id }, '*');
+    });
+  }
+  // the settings, with the tab's latest status line as a summary
+  const capture = (app) => request(app, { action: 'snapshot' }, 'snapshot').then((d) => ({
+    data: d.data, info: document.querySelector(`.slot[data-app="${app}"] [data-info]`)?.dataset.last || '', at: Date.now(),
+  }));
+  // a copy back into its app: 'ok', 'needFile', 'other' or 'error' (a picked file takes longer: it is read and hashed)
+  const apply = (app, data, file = null, noAudio = false) => request(app, { action: 'apply', data, file, noAudio }, 'applied', file ? 20000 : 3000).then((d) => d.status);
+  // The .1pr of the player's open track (audio + practice data), if it is the song's file: downloaded from here, where
+  // the click was. Resolves with its name, or '' when the player has another track open.
+  const savePrf = (key, name) => request('player', { action: 'prf', key, name }, 'prf', 10000).then((d) => {
+    if (!d.blob) return '';
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(d.blob), download: d.name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    return d.name;
+  });
+  // A file for a song's player: its .1pr or its audio. Called in the click (a file picker needs it); null if cancelled.
+  function pickFile() {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: PICK_ACCEPT });
+    return new Promise((resolve) => {
+      input.addEventListener('change', () => resolve(input.files[0] || null), { once: true });
+      input.addEventListener('cancel', () => resolve(null), { once: true });
+      input.click();
+    });
+  }
+  // Only the song files (.1pr): a picker cannot filter by name, this is the closest. iPhone / iPad Safari know file
+  // types, not extensions, and would grey out every file: there, as the player's own picker, any file (still checked
+  // by fingerprint, like a plain audio file, which the player also accepts).
+  const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const PICK_ACCEPT = IOS ? '.1pr,application/octet-stream' : '.1pr';
+  // the fingerprint of the player's open track (its status messages), to know at once if a song's file is open
+  // (a song whose audio it has can be previewed: Playlists is told when it changes)
+  let playerKey = null;
+  addEventListener('message', (e) => {
+    const frame = document.querySelector('iframe[data-app="player"]')?.contentWindow;
+    if (e.source !== frame || e.data?.type !== 'status' || e.data.app !== 'player') return;
+    const key = e.data.key ?? null;
+    if (key === playerKey) return;
+    playerKey = key;
+    window.Playlist?.playerChanged();
+  });
+  // The audio of the player's open track, if its fingerprint is `key` (a song's preview); else null.
+  const playerAudio = (key) => request('player', { action: 'audio', key }, 'audio', 5000).then((d) => d.blob ?? null);
+  const appIcon = (app) => {   // the one of its tab
+    const svg = document.querySelector(`.slot[data-app="${app}"] .ico`)?.cloneNode(true);
+    svg?.classList.remove('ico');
+    return svg ?? null;
+  };
+
+  if (window.Playlist) {
+    const KEYS = { empty: 'playlistsEmpty', noMatch: 'playlistsNoMatch', search: 'playlistsSearch', newTitle: 'playlistsNew', name: 'playlistsName', add: 'l2lOk', cancel: 'l2lCancel',
+      songs: 'playlistsSongs', songAdd: 'playlistsSongAdd', songNew: 'playlistsSongNew', songTitle: 'playlistsSongTitle', songEmpty: 'playlistsSongEmpty',
+      copied: 'playlistsCopied', copyFailed: 'playlistsCopyFailed', copy_metronome: 'playlistsCopyMetronome', copy_drone: 'playlistsCopyDrone', copy_player: 'playlistsCopyPlayer',
+      metronome: 'metronome', drone: 'drone', player: 'player', life: 'l2lLife',
+      playlists: 'playlists', rename: 'l2lRename', delete: 'l2lDelete', save: 'l2lSave', newPlaylist: 'playlistsAdd', confirmDelete: 'playlistsConfirmDelete', confirmSong: 'l2lConfirm', daysDone: 'playlistsDaysDone',
+      play: 'playlistsPlay', stop: 'playlistsStop', export: 'playlistsExport', exportShort: 'playlistsExportShort', exported: 'playlistsExported',
+      tick: 'playlistsTick', doneShare: 'playlistsDoneShare', color: 'playlistsColor', colorN: 'playlistsColorN',
+      load: 'playlistsLoad', loadTitle: 'playlistsLoadTitle', loaded: 'playlistsLoaded', loadFailed: 'playlistsLoadFailed',
+      openFile: 'playlistsOpenFile', otherFile: 'playlistsOtherFile',
+      prf: 'playlistsPrf', prfHint: 'playlistsPrfHint', prfGone: 'playlistsPrfGone', prfTitle: 'playlistsPrfTitle', prfName: 'playlistsPrfName', noAudio: 'playlistsNoAudio', notLoaded: 'playlistsNotLoaded', later: 'playlistsLater',
+      needFileTitle: 'playlistsNeedFileTitle', needFileText: 'playlistsNeedFileText', dontShow: 'playlistsDontShow', close: 'playlistsClose' };
+    Playlist.mount(bodies.playlists, {
+      tasks: window.Learn2learn?.tasks,   // a playlist is an area of tasks of the tracker, its songs tasks
+      text: (key, params) => t(KEYS[key], params), icon: appIcon, color: (app) => `var(--${app})`,
+      capture, apply, savePrf, pickFile, playerKey: () => playerKey, playerAudio,
+    });
+    document.getElementById('playlistAdd').addEventListener('click', Playlist.askNew);
+    document.getElementById('playlistManage').addEventListener('click', Playlist.manage);
+  }
+  I18N.onChange(() => { labelTwin(); window.Playlist?.render(); });
+  setView('tracker');
 
   WIDE.addEventListener('change', layout);
   layout();

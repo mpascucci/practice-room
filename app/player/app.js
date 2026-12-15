@@ -1821,7 +1821,7 @@ function openFile(file, isTake = false, restored = false) {
   computePeaks(file, ++loadToken);
   const token = loadToken;
   if (!restored) keepAudio(file, isTake);   // replaces the previous file / take in the one storage slot
-  fingerprint(file).then((k) => { if (token === loadToken) { trackKey = k; syncTrack(); } }).catch(() => {});
+  fingerprint(file).then((k) => { if (token === loadToken) { trackKey = k; syncTrack(); report(); } }).catch(() => {});
   el.name.classList.add('loaded');
   el.name.textContent = trackName;
   takeUnsaved = isTake;
@@ -2807,7 +2807,7 @@ if (EMBEDDED) document.documentElement.classList.add('embedded');
 function report() {
   if (!EMBEDDED) return;
   const info = loaded || trackName ? `${trackName}${state.speed !== 100 ? ` · ${state.speed}%` : ''}${state.transpose ? ` · ${state.transpose > 0 ? '+' : '−'}${Math.abs(state.transpose)} ${t('stShort')}` : ''}` : t('noFile');
-  parent.postMessage({ type: 'status', app: 'player', playing, busy: playing || recording || !!recStream || saving > 0, info: recording ? `● rec · ${info}` : info }, '*');
+  parent.postMessage({ type: 'status', app: 'player', key: trackKey, playing, busy: playing || recording || !!recStream || saving > 0, info: recording ? `● rec · ${info}` : info }, '*');
 }
 function blocked() {
   if (EMBEDDED) parent.postMessage({ type: 'blocked', app: 'player' }, '*');
@@ -2820,9 +2820,69 @@ window.addEventListener('message', (e) => {
   else if (a === 'play') start();
   else if (a === 'stop') stop();
   else if (a === 'ping') report();
+  else if (a === 'snapshot') {   // Playlists: the settings, for a song; the file by reference (its fingerprint), never the audio
+    const file = trackKey ? { key: trackKey, name: trackName, duration: Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) / 1000 : null } : null;
+    parent.postMessage({ type: 'snapshot', app: 'player', id: e.data.id, data: { file, speed: state.speed, transpose: state.transpose, track: trackKey ? trackSnapshot() : null } }, '*');
+  }
+  else if (a === 'apply') applySong(e.data).then((status) => parent.postMessage({ type: 'applied', app: 'player', id: e.data.id, status }, '*'));
+  else if (a === 'audio') {   // Playlists: the open track's audio, for a song's preview (the file itself, never stored)
+    const ok = curFile && trackKey && trackKey === e.data.key;
+    parent.postMessage({ type: 'audio', app: 'player', id: e.data.id, blob: ok ? curFile : null }, '*');
+  }
+  else if (a === 'prf') {   // Playlists: the .1pr of the open track (audio + practice data), for the song whose file it is
+    const ok = curFile && trackKey && trackKey === e.data.key;
+    const base = (typeof e.data.name === 'string' ? e.data.name : '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim().slice(0, 120) || trackName || 'track';   // the name the user chose
+    parent.postMessage({ type: 'prf', app: 'player', id: e.data.id, blob: ok ? packPrf(curFile) : null, name: ok ? `${base}.1pr` : '' }, '*');
+  }
   else if (a === 'countinEnd' && Number.isFinite(e.data.at)) countInEnd(e.data.at);
   else if (a === 'volume' && Number.isFinite(e.data.value)) { audio.volume = Math.min(1, Math.max(0, e.data.value)); LoopEngine.setVolume(audio.volume); }   // audio.volume is ignored by iOS Safari
 });
+
+// ---------- Playlists: applying a song ----------
+// A song's copy of the player (the snapshot command's data): speed, transpose and, for its file (known by fingerprint,
+// never stored), the A-B loop, markers, start mark and beat grid. They are written into the per-file memory under the
+// fingerprint, as when a .1pr is opened, and restored by syncTrack. The file is the one open, or one the user picked
+// for the song (`file`: its audio, or a .1pr holding it), checked by fingerprint; noAudio: only speed and transpose.
+// Answers ok, noAudio, needFile (another track is open), other (the picked file holds other audio) or error.
+async function applySong({ data, file, noAudio }) {
+  try {
+    const f = data?.file;
+    const rest = () => {
+      if (Number.isFinite(data.speed)) setSpeed(data.speed);
+      if (Number.isFinite(data.transpose)) {
+        if (!Number.isInteger(data.transpose) && !state.transposeFine) state.transposeFine = true;   // a quarter tone
+        setTranspose(data.transpose);
+      }
+    };
+    if (!f || typeof f.key !== 'string') { rest(); return 'ok'; }
+    if (noAudio) { rest(); return 'noAudio'; }   // the song's file is not at hand: only what needs no audio
+    const track = {};
+    if (data.track && typeof data.track === 'object') for (const k of PRF_KEYS) if (k !== 'metro' && k in data.track) track[k] = data.track[k];   // the song's own metronome copy decides the tempo
+    const remember = (k) => {
+      persistTrack();   // the current track first, so that it does not overwrite this afterwards
+      const files = readFiles();
+      files[k] = { ...track, name: typeof f.name === 'string' ? f.name : '', used: Date.now() };
+      writeFiles(files);
+    };
+    if (file) {
+      const audioFile = /\.1pr$/i.test(file.name) ? (await unpackPrf(file))?.audio : file;
+      if (!audioFile || await fingerprint(audioFile) !== f.key) return 'other';
+      remember(f.key);
+      openFile(audioFile);
+      rest();
+      return 'ok';
+    }
+    if (!loaded || trackKey !== f.key) return 'needFile';
+    remember(trackKey);
+    // the open track: drop what it shows and restore the song's
+    markers = []; markerSeq = 1; markerKey = ''; loopA = loopB = null; startMark = null; beatGrid = null;
+    trackSynced = false;
+    syncTrack();
+    renderLoop(); drawWave();
+    rest();
+    return 'ok';
+  } catch { return 'error'; }
+}
 
 // ---------- Language ----------
 // Static text is switched by i18n.js; re-render what is built here.

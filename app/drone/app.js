@@ -1895,6 +1895,11 @@ window.addEventListener('message', (e) => {
   else if (a === 'play' && !playing) start();
   else if (a === 'stop' && playing) stop();
   else if (a === 'ping') report();
+  else if (a === 'snapshot') {   // Playlists: the settings, for a song; as save() writes them (not the tuner's muting)
+    const out = harmHold ? { ...state, harmonics: state.harmonics.map((h, i) => ({ ...h, on: harmHold[i] })) } : state;
+    parent.postMessage({ type: 'snapshot', app: 'drone', id: e.data.id, data: JSON.parse(JSON.stringify(out)) }, '*');
+  }
+  else if (a === 'apply') parent.postMessage({ type: 'applied', app: 'drone', id: e.data.id, status: applySong(e.data.data) ? 'ok' : 'error' }, '*');
   else if (a === 'leave') { setTunerOpen(false); recStop(); }   // the user switched to another tab: close the tuner, stop the recorder, release the mic
   else if (a === 'volume' && Number.isFinite(e.data.value)) {
     shellVol = Math.min(1, Math.max(0, e.data.value));
@@ -1930,6 +1935,22 @@ I18N.onChange(() => {
   }
   report();
 });
+
+// Playlists: a song's copy (the snapshot command's data: what save() writes), written over the saved settings and
+// reloaded, so load() validates it; then the sound and every control follow. The tuner closes first (its muting of
+// H2 and above is held in harmHold), the recorder and a reference recording stop.
+function applySong(d) {
+  if (!d || !Array.isArray(d.harmonics)) return false;
+  setTunerOpen(false); recStop(); if (capturing) capStop();
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch { return false; }
+  load();
+  clearInstrument();
+  state.harmonics.forEach((_, i) => applyPartial(i));
+  applyTail(); applyRate(); applyModFrom(); applySwellRate(); applySwell(); syncAnimation();
+  temperSel.value = state.temper; refASel.value = state.refA; syncRefRow(); retune();
+  renderAll(); save();
+  return true;
+}
 
 // ---------- Init ----------
 buildSelectors();
