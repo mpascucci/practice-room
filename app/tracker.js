@@ -7,6 +7,7 @@
 // (rail or footer item) opens the other view; the twin button in the head switches. Every load starts on the tracker.
 (function () {
   const KEY = 'home:tracker';
+  let fromLink = null;   // a link to act on (#import=…, #playlists, #tracker), set by the Playlists block
   const WIDE = matchMedia('(min-width: 900px) and (min-height: 500px)');   // as in style.css
   const root = document.getElementById('tracker');
   const openBtn = document.getElementById('trackerOpen');   // the rail (wide windows)
@@ -342,16 +343,16 @@
     });
     // A link made by an exported playlist (#import=…): it asks to import and, once imported, the panel opens on the playlists; the fragment is dropped.
     // #playlists (or #tracker) alone opens the panel on that view.
-    const fromLink = () => {
+    const link = () => {
       const m = /^#import=([zj][\w-]+)$/.exec(location.hash), v = /^#(playlists|tracker)$/.exec(location.hash);
       if (!m && !v) return;
       history.replaceState(null, '', location.pathname + location.search);
-      if (m) { Playlist.importLink(m[1]); return; }   // asks first; the panel opens on the playlists once imported
-      setView(v[1]);
+      setView(m ? 'playlists' : v[1]);   // the panel opens first (behind the dialog), and shows the new playlist once imported
       set(true, false, false);
+      if (m) Playlist.importLink(m[1]);
     };
-    fromLink();
-    addEventListener('hashchange', fromLink);
+    fromLink = link;   // run at load once the panel is set up (below): setView('tracker') and layout() would undo it
+    addEventListener('hashchange', link);
     document.getElementById('playlistAdd').addEventListener('click', Playlist.askNew);
     document.getElementById('playlistImport').addEventListener('click', Playlist.importFile);
     document.getElementById('playlistManage').addEventListener('click', Playlist.manage);
@@ -361,5 +362,6 @@
 
   WIDE.addEventListener('change', layout);
   layout();
+  fromLink?.();   // after the first view and layout, which would otherwise close the panel again
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('ready')));   // no slide at load
 })();
