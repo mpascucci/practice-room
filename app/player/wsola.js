@@ -9,8 +9,15 @@
 // Method: the signal is stretched by tau = speed/pitch with WSOLA (Hann windows, 50% overlap, each window shifted
 // within +-search ms to where it best continues the previous one, found on a mono mix and applied to every
 // channel so the stereo image stays intact), then resampled by `pitch` (cubic) to get the final speed and pitch.
+// When slowing down, attacks are kept single: around each one the input runs at normal speed (see timeMap), else
+// the overlapping windows would each play it at a slightly different time (a flam, very audible on drums).
 (function (root) {
-  const WIN_MS = 25, SEARCH_MS = 12, XFADE_MS = 4, DEC = 4;
+  const XFADE_MS = 4, DEC = 4, ONSET_DB = 8, MIN_SLOPE = 0.3;
+  // window and search range: 25 / 12 ms from 1x up (short windows keep attacks sharp when speeding up), growing to
+  // 40 / 15 ms at half speed and below (fewer splices: sustained notes sound smoother, less granular)
+  const winMs = (tau) => (tau >= 1 ? 25 : Math.min(40, 25 + 30 * (1 - tau)));
+  const searchMs = (tau) => (tau >= 1 ? 12 : Math.min(15, 12 + 6 * (1 - tau)));
+  const MAX_WIN_MS = 40, MAX_SEARCH_MS = 15;
 
   function hann(n) {   // periodic: overlap-add at 50% sums to exactly 1
     const w = new Float32Array(n);
@@ -18,11 +25,69 @@
     return w;
   }
 
+  // Attack times (sample index) in x: frames whose high-passed energy jumps by more than ONSET_DB over the frames just
+  // before, at least 50 ms apart, ignoring frames 40 dB below the loudest.
+  function onsets(x, sr) {
+    const h = 256, L = 512, nf = Math.floor((x.length - L) / h);
+    if (nf < 8) return [];
+    const e = new Float32Array(nf);
+    let mx = 0;
+    for (let j = 0; j < nf; j++) {
+      let s = 0;
+      for (let i = j * h + 1; i < j * h + L; i++) { const d = x[i] - x[i - 1]; s += d * d; }
+      e[j] = s; if (s > mx) mx = s;
+    }
+    const floor = mx * 1e-4, gap = Math.round(0.05 * sr / h), jump = Math.pow(10, ONSET_DB / 10), res = [];
+    let last = -gap;
+    for (let j = 5; j < nf; j++) {
+      let ref = 0;
+      for (let q = j - 5; q < j - 1; q++) ref = Math.max(ref, e[q]);
+      if (e[j] > floor && e[j] > jump * (ref + floor * 0.01) && e[j] >= e[j - 1] && j - last >= gap) { res.push(j * h); last = j; }
+    }
+    return res;
+  }
+
+  // Time map (output sample -> input sample) for a stretch by tau. The input is cut at `anchors`, each mapped exactly to
+  // anchor / tau. When slowing down (tau < 1), each attack sits in a stretch of slope 1 (`lock`: input runs at normal
+  // speed there, the windows that contain it follow each other without overlap search, so it is copied once, not doubled);
+  // the rest of each anchor segment is slowed down a bit more to make up for it.
+  function timeMap(x, sr, tau, W, S, anchors) {
+    const segs = [];
+    const lock = [];
+    if (tau < 0.99) {
+      const pre = W + S, post = 512 + S;
+      for (const t of onsets(x, sr)) {
+        const a = t - pre, b = t + post;
+        if (lock.length && a <= lock[lock.length - 1][1]) lock[lock.length - 1][1] = b; else lock.push([a, b]);
+      }
+    }
+    for (let i = 0; i + 1 < anchors.length; i++) {
+      const A0 = anchors[i], A1 = anchors[i + 1], O0 = A0 / tau, O1 = A1 / tau;
+      const ls = lock.map(([a, b]) => [Math.max(a, A0), Math.min(b, A1)]).filter(([a, b]) => b > a);
+      const L = ls.reduce((s, [a, b]) => s + b - a, 0);
+      const free = (A1 - A0) - L, slope = free / ((O1 - O0) - L);   // input speed outside the locks
+      if (!ls.length || !(slope >= tau * MIN_SLOPE)) { segs.push({ i0: A0, o0: O0, o1: O1, k: tau, lock: false }); continue; }
+      let p = A0, o = O0;
+      for (const [a, b] of ls) {
+        if (a > p) { segs.push({ i0: p, o0: o, o1: o + (a - p) / slope, k: slope, lock: false }); o += (a - p) / slope; }
+        segs.push({ i0: a, o0: o, o1: o + (b - a), k: 1, lock: true }); o += b - a; p = b;
+      }
+      segs.push({ i0: p, o0: o, o1: O1, k: slope, lock: false });
+    }
+    let j = 0;
+    return (o) => {   // called with increasing o
+      while (j + 1 < segs.length && o >= segs[j].o1) j++;
+      const s = segs[j];
+      return { pos: Math.round(s.i0 + (o - s.o0) * s.k), lock: s.lock };
+    };
+  }
+
   // WSOLA of `chs` (equal-length channels) by tempo tau (>1 = shorter). Returns channels of length ~ n / tau.
-  function stretch(chs, sr, tau) {
+  // anchors: input positions (sorted, first 0) that must land exactly at position / tau in the output.
+  function stretch(chs, sr, tau, anchors) {
     const n = chs[0].length, nch = chs.length;
-    const W = 2 * Math.round(sr * WIN_MS / 2000), Hs = W / 2, S = Math.round(sr * SEARCH_MS / 1000);
-    const Ha = Hs * tau, win = hann(W);
+    const W = 2 * Math.round(sr * winMs(tau) / 2000), Hs = W / 2, S = Math.round(sr * searchMs(tau) / 1000);
+    const win = hann(W);
     const outLen = Math.max(W, Math.round(n / tau));
     const out = chs.map(() => new Float32Array(outLen + 2 * W));
     // analysis signal: mono mix, and a decimated copy for the coarse search
@@ -31,6 +96,7 @@
     const dn = Math.floor(n / DEC), dm = new Float32Array(dn);
     for (let i = 0; i < dn; i++) { let s = 0; for (let k = 0; k < DEC; k++) s += mono[i * DEC + k]; dm[i] = s / DEC; }
     const at = (x, i) => (i >= 0 && i < x.length ? x[i] : 0);
+    const map = timeMap(mono, sr, tau, W, S, (anchors || [0]).concat(n));
 
     // normalised cross-correlation of x[c..c+len) with the target t (index into the same array)
     const corr = (x, c, t, len, step) => {
@@ -43,9 +109,11 @@
     const frames = Math.ceil(outLen / Hs) + 1;
     for (let k = 0; k < frames; k++) {
       let pos;
+      const m = map(k * Hs);
       if (k === 0) pos = 0;
+      else if (m.lock) pos = prev + Hs;   // natural continuation: an attack in these windows lines up, copied once
       else {
-        const nominal = Math.round(k * Ha), target = prev + Hs;   // target: where the previous window naturally continues
+        const nominal = m.pos, target = prev + Hs;   // target: where the previous window naturally continues
         // coarse search on the decimated signal
         const lo = Math.max(-nominal, -S), hi = S;
         let best = 0, bestC = -2;
@@ -102,15 +170,15 @@
     const xf = Math.round(sr * XFADE_MS / 1000);
     if (Math.abs(speed - 1) < 1e-6 && Math.abs(pitch - 1) < 1e-6) return channels.map((x) => seamed(x, ia, ib - ia, xf));   // no processing, only the seam
     // context: before A and after B, enough for the WSOLA search range + one window and for the cross-fade tail
-    const ctx = Math.round(sr * (WIN_MS + 2 * SEARCH_MS) / 1000) + 2 * xf;
+    const ctx = Math.round(sr * (MAX_WIN_MS + 2 * MAX_SEARCH_MS) / 1000) + 2 * xf;
     const c0 = Math.max(0, ia - ctx * Math.ceil(Math.max(1, speed / pitch) + 1)), c1 = Math.min(n, ib + ctx * Math.ceil(Math.max(1, speed / pitch) + 1) + Math.round(xf * speed));
     const tau = speed / pitch;
-    const st = stretch(channels.map((x) => x.subarray(c0, c1)), sr, tau);
+    const st = stretch(channels.map((x) => x.subarray(c0, c1)), sr, tau, [0, ia - c0, ib - c0]);
     const out = st.map((x) => resample(x, pitch, Math.floor(x.length / pitch) - 2));
     const s = Math.round((ia - c0) / speed);   // a in output samples (stretch+resample maps input t to t/speed)
     return out.map((y) => seamed(y, s, len, xf));
   }
 
-  const api = { renderLoop, stretch, resample };
+  const api = { renderLoop, stretch, resample, onsets };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Wsola = api;
 })(typeof self !== 'undefined' ? self : this);
