@@ -1,4 +1,4 @@
-/* learn2learn's cards. A host page can set --text, --muted, --line, --tab-active, --warn, --timing (the stop of a running timer), and --l2l-color and --l2l-bg per card. */
+/* learn2learn's cards. A host page can set --text, --muted, --line, --tab-active, --warn, --play (the start of a timer, green; its stop is --warn, red), and --l2l-color and --l2l-bg per card. */
 :root { --l2l-c1: #fbe0e0; --l2l-c2: #fde7d1; --l2l-c3: #faf0c6; --l2l-c4: #e1f2d6; --l2l-c5: #d5f1ea; --l2l-c6: #dbeafb; --l2l-c7: #e7e2fa; --l2l-c8: #f8dfef; --l2l-c9: #fff; --l2l-c10: #e2e5e9; }
 /* The same shades, deep enough for the calendar's squares; white (9) has none: the usual blue. */
 :root { --l2l-d1: #c4392f; --l2l-d2: #d4691a; --l2l-d3: #b58900; --l2l-d4: #3d8b2f; --l2l-d5: #138a7a; --l2l-d6: #2462c4; --l2l-d7: #6a52c4; --l2l-d8: #b83280; --l2l-d10: #4f565e; }
@@ -47,8 +47,8 @@
 .l2l-types label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .l2l-dialog input[type="radio"] { width: 20px; height: 20px; margin: 0; accent-color: var(--focus, #2462c4); }
 .l2l-types + .l2l-foot { margin-top: 8px; }
-.l2l-timer { border-color: currentColor; color: var(--warn, #b3261e); }   /* a record button: red dot, then an orange stop square while timing */
-.l2l-timer[data-on="true"] { color: var(--timing, #c25e00); }
+.l2l-timer { border-color: currentColor; color: var(--play, var(--ok, #1d8742)); }   /* the start button (weights): green, then a red stop square while timing */
+.l2l-timer[data-on="true"] { color: var(--warn, #b3261e); }
 .l2l-icon:focus-visible, .l2l-btn:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .l2l-dialog { width: min(92vw, 340px); padding: 18px 20px 16px; border: 1px solid var(--line, #c3c8ce); border-radius: 14px; background: var(--tab-active, #fff); color: var(--text, #1b1e22); }
 .l2l-dialog::backdrop { background: rgba(0, 0, 0, .65); }
