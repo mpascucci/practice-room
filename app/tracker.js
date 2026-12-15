@@ -331,14 +331,15 @@
       playlists: 'playlists', rename: 'l2lRename', delete: 'l2lDelete', save: 'l2lSave', newPlaylist: 'playlistsAdd', confirmDelete: 'playlistsConfirmDelete', confirmSong: 'l2lConfirm', daysDone: 'playlistsDaysDone',
       play: 'playlistsPlay', stop: 'playlistsStop', export: 'playlistsExport', exportShort: 'playlistsExportShort', exported: 'playlistsExported', imported: 'playlistsImported', importHint: 'playlistsImportHint', backupHint: 'playlistsBackupHint', reorder: 'playlistsReorder', importAsk: 'playlistsImportAsk', importOk: 'playlistsImportOk', importFailed: 'playlistsImportFailed',
       tick: 'playlistsTick', doneShare: 'playlistsDoneShare', color: 'playlistsColor', colorN: 'playlistsColorN',
-      load: 'playlistsLoad', loadTitle: 'playlistsLoadTitle', loaded: 'playlistsLoaded', loadFailed: 'playlistsLoadFailed',
+      load: 'playlistsLoad', loadTitle: 'playlistsLoadTitle', loadMetronome: 'playlistsLoadMetronome', loadPlayer: 'playlistsLoadPlayer', loadBoth: 'playlistsLoadBoth', loaded: 'playlistsLoaded', loadFailed: 'playlistsLoadFailed',
       openFile: 'playlistsOpenFile', otherFile: 'playlistsOtherFile',
-      prf: 'playlistsPrf', prfHint: 'playlistsPrfHint', prfGone: 'playlistsPrfGone', prfTitle: 'playlistsPrfTitle', prfName: 'playlistsPrfName', noAudio: 'playlistsNoAudio', notLoaded: 'playlistsNotLoaded', later: 'playlistsLater', takeTitle: 'playlistsTakeTitle', takeHint: 'playlistsTakeHint', takeAudio: 'playlistsTakeAudio', noFile: 'playlistsNoFile', inPlayer: 'playlistsInPlayer', notSet: 'playlistsNotSet', playClip: 'playlistsPlayClip', inPlaylist: 'playlistsInPlaylist', editFile: 'playlistsEditFile',
+      prf: 'playlistsPrf', prfHint: 'playlistsPrfHint', prfGone: 'playlistsPrfGone', prfTitle: 'playlistsPrfTitle', prfName: 'playlistsPrfName', noAudio: 'playlistsNoAudio', later: 'playlistsLater', takeTitle: 'playlistsTakeTitle', takeHint: 'playlistsTakeHint', takeAudio: 'playlistsTakeAudio', noFile: 'playlistsNoFile', notSet: 'playlistsNotSet', playClip: 'playlistsPlayClip', editFile: 'playlistsEditFile',
       needFileTitle: 'playlistsNeedFileTitle', needFileText: 'playlistsNeedFileText', dontShow: 'playlistsDontShow', close: 'playlistsClose' };
     Playlist.mount(bodies.playlists, {
       tasks: window.Learn2learn?.tasks,   // a playlist is an area of tasks of the tracker, its songs tasks
       text: (key, params) => t(KEYS[key], params), icon: appIcon, color: (app) => `var(--${app})`,
       capture, apply, savePrf, saveTake, pickFile, pickAny, fileKey, dataSaved, playerKey: () => playerKey, playerAudio,
+      leave: (app) => { set(false, false, false); if (typeof select === 'function') select(app); },   // after a Load: the panel closes, on that app
       showPlaylists: () => { setView('playlists'); set(true, false, false); },   // after an import: the panel shows the playlists
     });
     // A link made by an exported playlist (#import=…): it asks to import and, once imported, the panel opens on the playlists; the fragment is dropped.

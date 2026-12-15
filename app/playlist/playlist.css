@@ -110,13 +110,12 @@
 .pl-tiny svg { flex: none; width: 12px; height: 12px; }
 .pl-tiny:hover { background: var(--hover, #0001); }
 .pl-tiny:disabled { cursor: progress; opacity: .6; }
+.pl-load[data-empty]:disabled { cursor: not-allowed; }   /* nothing to load, not busy loading */
 .pl-tiny:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .pl-note-line { display: block; margin-top: 2px; font-size: .72rem; }
 .pl-load-row { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, #c3c8ce); }
 .pl-load { border-color: var(--focus, #2462c4); background: var(--focus, #2462c4); color: var(--native-fg, #fff); min-height: 22px; }
 .pl-load:hover { background: color-mix(in srgb, var(--focus, #2462c4) 85%, #fff); }
-.pl-pending { color: var(--muted, #5d646c); cursor: pointer; }
-.pl-pending:hover { color: var(--text, #1b1e22); text-decoration: underline; }
 .pl-load-row .pl-info { flex: 0 1 auto; min-width: 0; text-align: right; }
 .pl-error .pl-tiny, .pl-info .pl-tiny { margin-top: 1px; }
 @container plsong (max-width: 239px) { .pl-copy span { display: none; } .pl-copy { padding: 1px 5px; } }   /* narrow panel: icons only (the name stays in aria-label) */
@@ -160,5 +159,4 @@
 .pl-song.pl-drop-before { box-shadow: 0 -3px 0 0 var(--focus, #2462c4); }
 .pl-song.pl-drop-after { box-shadow: 0 3px 0 0 var(--focus, #2462c4); }
 
-.pl-state { color: var(--muted, #5d646c); }
 .pl-line.pl-unset { font-style: italic; opacity: .75; }

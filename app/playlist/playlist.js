@@ -398,15 +398,23 @@
       rows.append(li);
     }
     body.append(Object.assign(el('p', 'pl-muted pl-hint'), { textContent: text('songEmpty') }), rows);   // how the buttons work
-    if (!APPS.some((app) => song[app] && (app !== 'player' || keyOf(song)))) return;   // nothing to load
-    // Load, and what happened
-    const foot = el('div', 'pl-load-row');
-    const lb = tiny('pl-load', text('load'), LOAD_ICON);
-    lb.title = text('loadTitle');
-    lb.setAttribute('aria-label', `${text('loadTitle')}: ${song.title}`);
-    lb.addEventListener('click', () => { lb.disabled = true; loadSong(song); });   // the bottom Load: every app
-    const res = loads.get(song.id);
+    // Load, and what happened. Its label says what it loads: the metronome's copy, the player's (only once its audio is at hand:
+    // until then, the file is asked by "Load audio file"), or both; with neither, "Load", disabled.
     const key = keyOf(song), inPlayer = !!key && key === host.playerKey?.(), inList = !!key && (inPlayer || heard.has(key));
+    const hasMetro = !!song.metronome, hasPlayer = inList;   // the player's only once its audio is at hand (open there, or held here)
+    const foot = el('div', 'pl-load-row');
+    const label = hasMetro && hasPlayer ? text('loadBoth') : hasMetro ? text('loadMetronome') : hasPlayer ? text('loadPlayer') : text('load');
+    const lb = tiny('pl-load', label, LOAD_ICON);
+    lb.title = hasMetro || hasPlayer ? label : text('loadTitle');
+    lb.setAttribute('aria-label', `${lb.title}: ${song.title}`);
+    if (!hasMetro && !hasPlayer) { lb.disabled = true; lb.dataset.empty = ''; }   // nothing saved to load yet
+    lb.addEventListener('click', async () => {   // the bottom Load: what its label says; once loaded, the panel closes on the player (or the metronome, if that is all it loaded)
+      lb.disabled = true;
+      await loadSong(song, hasPlayer ? {} : { only: ['metronome'] });
+      const done = Object.values(loads.get(song.id) || {});
+      if (done.length && done.every((r) => r === 'ok')) host.leave?.(hasPlayer ? 'player' : 'metronome');
+    });
+    const res = loads.get(song.id);
     const out = el('span', 'pl-info');
     const bad = res ? APPS.filter((app) => res[app] === 'error') : [];
     const askFile = () => {   // the song's audio, picked: into the playlist and the player
@@ -417,19 +425,9 @@
     if (bad.length) out.append(Object.assign(el('span', 'pl-error'), { textContent: bad.map((app) => text('loadFailed', { app: text(app) })).join(' ') }));
     else if (res?.player === 'other') out.append(Object.assign(el('span', 'pl-error'), { textContent: text('otherFile', { name: song.player.data.file.name }) }), ' ', askFile());
     else {
-      // Two kinds of loaded, shown as soon as the card is open: in the player (its file is open there), or only in the
-      // playlist (its audio is at hand here, for the preview and for Load); the first is also the second.
+      // Shown as soon as the card is open: without the audio at hand, the button to open it.
       if (res && Object.values(res).every((r) => r === 'ok' || r === 'noAudio') && !key) out.append(text('loaded'));
-      if (key) {
-        if (inPlayer) out.append(Object.assign(el('span', 'pl-state'), { textContent: text('inPlayer') }));
-        else if (inList) out.append(Object.assign(el('span', 'pl-state'), { textContent: text('inPlaylist') }));
-        else {   // what is missing, clickable like its button (for the mouse: the button is the control)
-          const why = el('span', 'pl-pending');
-          why.textContent = text('notLoaded');
-          why.addEventListener('click', () => pickThen((file) => reopen(song, file)));
-          out.append(why, ' ', askFile());
-        }
-      }
+      if (key && !inList) out.append(askFile());   // its audio is nowhere at hand
     }
     if (out.firstChild) foot.append(out);
     foot.append(lb);   // at the right end, after its outcome
