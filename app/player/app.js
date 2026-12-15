@@ -2834,6 +2834,13 @@ window.addEventListener('message', (e) => {
     const base = (typeof e.data.name === 'string' ? e.data.name : '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim().slice(0, 120) || trackName || 'track';   // the name the user chose
     parent.postMessage({ type: 'prf', app: 'player', id: e.data.id, blob: ok ? packPrf(curFile) : null, name: ok ? `${base}.1pr` : '' }, '*');
   }
+  else if (a === 'fileKey') {   // Playlists: the fingerprint of a picked file (a .1pr: of its audio), to know it is the song's
+    (async () => {
+      let key = '';
+      try { const audio = /\.1pr$/i.test(e.data.file?.name || '') ? (await unpackPrf(e.data.file))?.audio : e.data.file; if (audio) key = await fingerprint(audio); } catch {}
+      parent.postMessage({ type: 'fileKey', app: 'player', id: e.data.id, key }, '*');
+    })();
+  }
   else if (a === 'takeSave') {   // Playlists: save the open (unsaved) recording as audio or .1pr, downloaded from the shell; its file name, with extension
     const ok = !!curFile, prf = e.data.format === 'prf';
     if (ok) takeUnsaved = false;   // both formats contain the audio
@@ -2863,7 +2870,9 @@ async function applySong({ data, file, noAudio }) {
     if (noAudio) { rest(); return 'noAudio'; }   // the song's file is not at hand: only what needs no audio
     const track = {};
     if (data.track && typeof data.track === 'object') for (const k of PRF_KEYS) if (k !== 'metro' && k in data.track) track[k] = data.track[k];   // the song's own metronome copy decides the tempo
+    const hasTrack = Object.keys(track).length > 0;   // a song copy that only names the file keeps the file's own memory as it is
     const remember = (k) => {
+      if (!hasTrack) return;
       persistTrack();   // the current track first, so that it does not overwrite this afterwards
       const files = readFiles();
       files[k] = { ...track, name: typeof f.name === 'string' ? f.name : '', used: Date.now() };
@@ -2878,6 +2887,7 @@ async function applySong({ data, file, noAudio }) {
       return 'ok';
     }
     if (!loaded || trackKey !== f.key) return 'needFile';
+    if (!hasTrack) { rest(); return 'ok'; }
     remember(trackKey);
     // the open track: drop what it shows and restore the song's
     markers = []; markerSeq = 1; markerKey = ''; loopA = loopB = null; startMark = null; beatGrid = null;

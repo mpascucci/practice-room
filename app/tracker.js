@@ -241,6 +241,8 @@
       input.click();
     });
   }
+  // The fingerprint of a picked file (the player computes it), '' if it is not audio: what a song's file is known by.
+  const fileKey = (file) => request('player', { action: 'fileKey', file }, 'fileKey', 20000).then((d) => d.key || '');
   // Any audio file (or .1pr) for a song's player copy, which keeps only its name. Called in the click; null if cancelled.
   function pickAny() {
     const input = Object.assign(document.createElement('input'), { type: 'file', accept: IOS ? '' : 'audio/*,video/mp4,video/quicktime,.1pr,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm,.mp4,.m4v,.mov' });
@@ -284,12 +286,12 @@
       tick: 'playlistsTick', doneShare: 'playlistsDoneShare', color: 'playlistsColor', colorN: 'playlistsColorN',
       load: 'playlistsLoad', loadTitle: 'playlistsLoadTitle', loaded: 'playlistsLoaded', loadFailed: 'playlistsLoadFailed',
       openFile: 'playlistsOpenFile', otherFile: 'playlistsOtherFile',
-      prf: 'playlistsPrf', prfHint: 'playlistsPrfHint', prfGone: 'playlistsPrfGone', prfTitle: 'playlistsPrfTitle', prfName: 'playlistsPrfName', noAudio: 'playlistsNoAudio', notLoaded: 'playlistsNotLoaded', later: 'playlistsLater', takeTitle: 'playlistsTakeTitle', takeHint: 'playlistsTakeHint', takeAudio: 'playlistsTakeAudio', noFile: 'playlistsNoFile', editFile: 'playlistsEditFile',
+      prf: 'playlistsPrf', prfHint: 'playlistsPrfHint', prfGone: 'playlistsPrfGone', prfTitle: 'playlistsPrfTitle', prfName: 'playlistsPrfName', noAudio: 'playlistsNoAudio', notLoaded: 'playlistsNotLoaded', later: 'playlistsLater', takeTitle: 'playlistsTakeTitle', takeHint: 'playlistsTakeHint', takeAudio: 'playlistsTakeAudio', noFile: 'playlistsNoFile', inPlayer: 'playlistsInPlayer', playClip: 'playlistsPlayClip', inPlaylist: 'playlistsInPlaylist', editFile: 'playlistsEditFile',
       needFileTitle: 'playlistsNeedFileTitle', needFileText: 'playlistsNeedFileText', dontShow: 'playlistsDontShow', close: 'playlistsClose' };
     Playlist.mount(bodies.playlists, {
       tasks: window.Learn2learn?.tasks,   // a playlist is an area of tasks of the tracker, its songs tasks
       text: (key, params) => t(KEYS[key], params), icon: appIcon, color: (app) => `var(--${app})`,
-      capture, apply, savePrf, saveTake, pickFile, pickAny, playerKey: () => playerKey, playerAudio,
+      capture, apply, savePrf, saveTake, pickFile, pickAny, fileKey, playerKey: () => playerKey, playerAudio,
     });
     // A link made by an exported playlist (#import=…): the panel opens on Playlists and asks to import; the fragment is dropped.
     const fromLink = () => {

@@ -210,6 +210,7 @@
   async function copyPlayer(song) {
     const d = (await host.capture('player')).data || {};
     let name = d.fileName;
+    const key = d.file?.key;   // its fingerprint: how the song's file is known again (the audio itself is never stored)
     if (!name) throw Object.assign(new Error('no file'), { noFile: true });
     if (d.unsaved) {
       const format = await new Promise((resolve) => askTake(song, resolve));
@@ -217,7 +218,8 @@
       name = await host.saveTake(format);
       if (!name) throw Object.assign(new Error('no file'), { noFile: true });
     }
-    return { data: { file: { name } }, info: name, at: Date.now() };
+    if (key) host.playerAudio(key).then((a) => { if (a) { hold(key, a); render(); } }).catch(() => {});   // at hand for the preview
+    return { data: { file: key ? { name, key } : { name } }, info: name, at: Date.now() };
   }
 
   // Load: every copy back into its app. The player needs the song's file: open there, or picked (Open …).
@@ -272,10 +274,12 @@
   }
   const pickThen = (done) => host.pickFile().then((file) => file && done(file));
 
-  // The file picked after a Load that needed it: the player and, if that Load included it, the metronome again.
+  // The file picked (after a Load that needed it, or from the status line): the player and, if that Load included it, the metronome again.
   function reopen(song, file) {
     const prev = loads.get(song.id) || {};
-    loadSong(song, { file, only: ['player', 'metronome'].filter((a) => a in prev), keep: true });
+    const only = ['player', 'metronome'].filter((a) => a in prev);
+    if (!only.includes('player')) only.unshift('player');   // picked before any Load (from the status line): the player alone
+    loadSong(song, { file, only, keep: true });
   }
 
   // only: the apps to load; keep: add to the outcome of the last Load; noAudio: the player without its file.
@@ -286,8 +290,9 @@
   async function loadSong(song, { file = null, only = LOAD_ORDER, from = '.pl-load', keep = false, noAudio = false } = {}) {
     const res = keep ? { ...loads.get(song.id) } : {};
     for (const app of only) {
-      if (!song[app] || (app === 'player' && !keyOf(song))) continue;   // the player's copy is a file name only (older ones hold a fingerprint)
-      try { res[app] = await host.apply(app, song[app].data, app === 'player' ? file : null, app === 'player' && noAudio); } catch { res[app] = 'error'; }
+      if (!song[app] || (app === 'player' && !keyOf(song))) continue;   // a player copy without a fingerprint only names the file
+      const here = app === 'player' && !file && !noAudio && keyOf(song) !== host.playerKey?.() ? heard.get(keyOf(song)) : null;   // loaded in the playlist: no need to ask for the file
+      try { res[app] = await host.apply(app, song[app].data, app === 'player' ? file || here || null : null, app === 'player' && noAudio); } catch { res[app] = 'error'; }
     }
     loads.set(song.id, res);
     if (file && res.player === 'ok') await keepAudio(keyOf(song), file);   // the player found it is the song's audio
@@ -375,7 +380,10 @@
         edit.addEventListener('click', async () => {   // in the click: a picker needs it
           const file = await host.pickAny();
           if (!file) return;
-          song.player = { data: { file: { name: file.name } }, info: file.name, at: Date.now() };
+          let key = '';
+          try { key = await host.fileKey(file); } catch {}
+          if (key) await keepAudio(key, file);   // at hand: loaded in the playlist
+          song.player = { data: { file: key ? { name: file.name, key } : { name: file.name } }, info: file.name, at: Date.now() };
           failed.delete(song.id);
           loads.delete(song.id);
           save();
@@ -397,28 +405,103 @@
     lb.setAttribute('aria-label', `${text('loadTitle')}: ${song.title}`);
     lb.addEventListener('click', () => { lb.disabled = true; loadSong(song); });   // the bottom Load: every app
     const res = loads.get(song.id);
-    if (res) {
-      const out = el('span', 'pl-info');
-      const bad = APPS.filter((app) => res[app] === 'error');
-      if (bad.length) out.append(Object.assign(el('span', 'pl-error'), { textContent: bad.map((app) => text('loadFailed', { app: text(app) })).join(' ') }));
-      else if (res.player === 'needFile' || res.player === 'other' || res.player === 'noAudio') {
-        if (res.player === 'other') out.append(Object.assign(el('span', 'pl-error'), { textContent: text('otherFile', { name: song.player.data.file.name }) }), ' ');
-        const ob = tiny('pl-open', text('openFile'), OPEN_ICON);
-        const pick = () => pickThen((file) => { ob.disabled = true; reopen(song, file); });   // in the click: a picker needs it
-        ob.addEventListener('click', pick);
-        if (res.player !== 'other') {   // what is missing, clickable like its button (for the mouse: the button is the control)
+    const key = keyOf(song), inPlayer = !!key && key === host.playerKey?.(), inList = !!key && (inPlayer || heard.has(key));
+    const out = el('span', 'pl-info');
+    const bad = res ? APPS.filter((app) => res[app] === 'error') : [];
+    const askFile = () => {   // the song's audio, picked: into the playlist and the player
+      const ob = tiny('pl-open', text('openFile'), OPEN_ICON);
+      ob.addEventListener('click', () => pickThen((file) => { ob.disabled = true; reopen(song, file); }));   // in the click: a picker needs it
+      return ob;
+    };
+    if (bad.length) out.append(Object.assign(el('span', 'pl-error'), { textContent: bad.map((app) => text('loadFailed', { app: text(app) })).join(' ') }));
+    else if (res?.player === 'other') out.append(Object.assign(el('span', 'pl-error'), { textContent: text('otherFile', { name: song.player.data.file.name }) }), ' ', askFile());
+    else {
+      // Two kinds of loaded, shown as soon as the card is open: in the player (its file is open there), or only in the
+      // playlist (its audio is at hand here, for the preview and for Load); the first is also the second.
+      if (res && Object.values(res).every((r) => r === 'ok' || r === 'noAudio') && !key) out.append(text('loaded'));
+      if (key) {
+        if (inPlayer) out.append(Object.assign(el('span', 'pl-state'), { textContent: text('inPlayer') }));
+        else if (inList) out.append(Object.assign(el('span', 'pl-state'), { textContent: text('inPlaylist') }));
+        else {   // what is missing, clickable like its button (for the mouse: the button is the control)
           const why = el('span', 'pl-pending');
           why.textContent = text('notLoaded');
-          why.addEventListener('click', pick);
-          out.append(why, ' ');
+          why.addEventListener('click', () => pickThen((file) => reopen(song, file)));
+          out.append(why, ' ', askFile());
         }
-        out.append(ob);
       }
-      else out.textContent = text('loaded');
-      foot.append(out);
     }
+    if (out.firstChild) foot.append(out);
     foot.append(lb);   // at the right end, after its outcome
     body.append(foot);
+  }
+
+  // ---------- Clips: the first seconds of a song's audio, kept on the device (IndexedDB) ----------
+  // The whole audio is never stored; its first CLIP_S seconds are, as a small mono WAV (22.05 kHz, 16 bit: about 215 KB), by
+  // the file's fingerprint: the preview works after a reload, from a card whose file is not loaded (its button is then only
+  // outlined). Made when the audio comes to the playlist (`hold`); the ones no song uses any more go at mount.
+  const CLIP_S = 5, CLIP_HZ = 22050;
+  const clips = new Set(), making = new Set();   // the fingerprints that have a clip; the ones being made
+  let dbp = null;
+  const db = () => dbp ||= new Promise((resolve, reject) => {
+    const r = indexedDB.open('playlist-clips', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('clips');
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  const idb = async (mode, fn) => {
+    const store = (await db()).transaction('clips', mode).objectStore('clips');
+    return new Promise((resolve, reject) => { const r = fn(store); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+  };
+  const clipGet = (key) => idb('readonly', (st) => st.get(key));
+  async function loadClips() {   // at mount: which clips there are; the ones no song needs are deleted
+    try {
+      const keys = await idb('readonly', (st) => st.getAllKeys());
+      const used = new Set(lists().flatMap((p) => p.songs.map(keyOf)).filter(Boolean));
+      for (const k of keys) { if (used.has(k)) clips.add(k); else idb('readwrite', (st) => st.delete(k)).catch(() => {}); }
+      render();
+    } catch {}
+  }
+  // the first seconds, decoded where only a head of the file is needed (a longer head if it came short, the whole file for a
+  // format that needs its end, like some m4a), mixed down to mono at CLIP_HZ and written as a WAV with a short fade out
+  async function clipOf(audio) {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    let buf = null;
+    for (const size of [768 * 1024, 4 * 1024 * 1024, Infinity]) {
+      const whole = size >= audio.size;
+      try {
+        buf = await new Ctx(1, 1, CLIP_HZ).decodeAudioData(await audio.slice(0, size).arrayBuffer());
+        if (buf.duration >= CLIP_S || whole) break;
+      } catch { buf = null; if (whole) break; }
+    }
+    if (!buf) throw new Error('not decoded');
+    const n = Math.min(buf.length, CLIP_S * CLIP_HZ), mono = new Float32Array(n), fade = Math.min(n, Math.round(0.08 * CLIP_HZ));
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+    for (let i = 0; i < fade; i++) mono[n - 1 - i] *= i / fade;
+    const out = new DataView(new ArrayBuffer(44 + n * 2));
+    const str = (o, t) => { for (let i = 0; i < t.length; i++) out.setUint8(o + i, t.charCodeAt(i)); };
+    str(0, 'RIFF'); out.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+    out.setUint32(24, CLIP_HZ, true); out.setUint32(28, CLIP_HZ * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+    str(36, 'data'); out.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) out.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, mono[i])) * 32767), true);
+    return new Blob([out], { type: 'audio/wav' });
+  }
+  async function makeClip(key, audio) {
+    if (!key || !audio || clips.has(key) || making.has(key) || !window.indexedDB) return;
+    making.add(key);
+    try {
+      const blob = await clipOf(audio);
+      await idb('readwrite', (st) => st.put(blob, key));
+      clips.add(key);
+      render();
+    } catch {}
+    making.delete(key);
+  }
+  // A song's audio comes to the playlist: kept in memory for the session (the whole preview) and its clip made, once.
+  function hold(key, audio) {
+    if (!key || !audio) return;
+    heard.set(key, audio);
+    makeClip(key, audio);
   }
 
   // ---------- Preview: the start of a song, heard from its card, apart from the player ----------
@@ -428,12 +511,13 @@
   const ear = new Audio();
   let playingId = null, earUrl = null;
   const keyOf = (song) => song.player?.data?.file?.key;
-  const canPreview = (song) => !!keyOf(song) && (heard.has(keyOf(song)) || keyOf(song) === host.playerKey?.());
+  const whole = (song) => !!keyOf(song) && (heard.has(keyOf(song)) || keyOf(song) === host.playerKey?.());   // the whole audio is at hand
+  const canPreview = (song) => whole(song) || (!!keyOf(song) && clips.has(keyOf(song)));   // else only its clip
   function paintPlay(b, title) {
     const on = b.dataset.song === playingId;
     b.innerHTML = on ? STOP : PLAY;
     b.setAttribute('aria-pressed', String(on));
-    b.title = b.ariaLabel = text(on ? 'stop' : 'play', { t: title });
+    b.title = b.ariaLabel = text(on ? 'stop' : b.dataset.clip === 'true' ? 'playClip' : 'play', { t: title });
   }
   const paintAll = () => root.querySelectorAll('.pl-play').forEach((b) => paintPlay(b, b.closest('.pl-song').querySelector('.pl-label').textContent));
   function stopPreview() {
@@ -449,8 +533,9 @@
     const key = keyOf(song);
     let audio = heard.get(key);
     if (!audio) { try { audio = await host.playerAudio(key); } catch {} }
-    if (!audio) { render(); return; }   // not at hand any more
-    heard.set(key, audio);
+    if (audio) hold(key, audio);   // the whole song
+    else { try { audio = await clipGet(key); } catch {} }   // only its first seconds
+    if (!audio) { clips.delete(key); render(); return; }   // not at hand any more
     earUrl = URL.createObjectURL(audio);
     ear.src = earUrl;
     playingId = song.id;
@@ -468,10 +553,10 @@
         if (new TextDecoder().decode(head.subarray(0, 4)) !== 'PRF1') return;
         const len = new DataView(head.buffer).getUint32(4, true);
         const h = JSON.parse(await file.slice(8, 8 + len).text());
-        audio = new Blob([file.slice(8 + len)], { type: typeof h?.type === 'string' ? h.type : '' });
+        audio = new File([file.slice(8 + len)], typeof h?.name === 'string' && h.name ? h.name : 'audio', { type: typeof h?.type === 'string' ? h.type : '' });
       } catch { return; }
     }
-    heard.set(key, audio);
+    hold(key, audio);
   }
 
   // A playlist as a file (downloaded): a printable page with only its title and its songs, in the playlist's order, each with its
@@ -597,7 +682,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
   const shade = (n) => `var(--l2l-c${n})`;
   const deep = (n) => (n === tasks.white ? 'var(--focus, #2462c4)' : `var(--l2l-d${n}, var(--focus, #2462c4))`);
 
-  // Reordering the songs of a playlist: a grip at the left of the card, centred on it (also when it is open), dragged
+  // Reordering the songs of a playlist: a grip at the left of the title line, centred with the title (also when the card is open), dragged
   // with the pointer (mouse or finger: pointer events, so touch screens too); the arrow keys move it too. The order is
   // the songs' `n`: the dropped song takes the place of the target and the existing `n` values are handed out again in
   // the new order (a fraction between two does not fit: they are around 1.7e18). It is the user's, never the memory bars'.
@@ -700,6 +785,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       const play = el('button', 'pl-play');
       play.type = 'button';
       play.dataset.song = song.id;
+      play.dataset.clip = String(!whole(song));   // only its first seconds at hand: the button is only outlined
       play.addEventListener('click', () => preview(song, play));
       top.append(play);
       paintPlay(play, song.title);
@@ -717,7 +803,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     bar.append(fill);
     top.insertBefore(bar, tick);   // after the title and its preview button, before the tick
     li.append(top, body);
-    li.append(gripFor(li, song));   // centred on the card by its CSS
+    top.prepend(gripFor(li, song));   // first in the title line: centred with the title, the card open or not
     return li;
   }
 
@@ -991,6 +1077,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       extras = loadExtras();
       migrate();
       build(); render();
+      loadClips();
     },
     render() { if (root) render(); },
     // the view was just shown: the backup reminder, a toast that fades out by itself
@@ -1011,6 +1098,11 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       const was = document.activeElement?.closest?.('.pl-play')?.dataset.song;
       render();
       if (was) root.querySelector(`.pl-play[data-song="${was}"]`)?.focus();
+      // a song loaded in the player is also loaded in the playlist: its audio is taken from the player
+      const key = host.playerKey?.();
+      if (key && (!heard.has(key) || !clips.has(key)) && lists().some((p) => p.songs.some((x) => keyOf(x) === key))) {
+        host.playerAudio(key).then((a) => { if (a) { hold(key, a); render(); } }).catch(() => {});
+      }
     },
     stopPreview() { stopPreview(); },
   };
