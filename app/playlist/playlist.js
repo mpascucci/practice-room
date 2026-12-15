@@ -347,8 +347,8 @@
       b.title = label;
       b.setAttribute('aria-label', `${label}: ${song.title}`);
       const icon = host.icon(app);
+      b.append(Object.assign(el('span', ''), { textContent: text('copy') }));   // "Copy", then the app's icon (its name is in the tooltip)
       if (icon) b.append(icon);
-      b.append(Object.assign(el('span', ''), { textContent: text(app) }));
       b.addEventListener('click', async () => {
         b.disabled = true;
         const prev = song[app];
@@ -574,14 +574,54 @@
   // reference and the name of its .1pr, never the audio; no history):
   // <script type="application/json" id="one-practice-room-playlist">{ app, kind, version, exported, name, color, songs }
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  async function exportList(p) {
+  // What the page shows, asked before the download: its tempo and the song's markers; the heading and the
+  // songs are always there. The last choices are kept under EXPORT_KEY. The hidden JSON and the link keep everything.
+  const EXPORT_KEY = 'playlist:export';
+  const exportChoice = () => { let c = null; try { c = JSON.parse(localStorage.getItem(EXPORT_KEY)); } catch {} return { tempo: c?.tempo !== false, markers: c?.markers !== false }; };
+  function askExport(p) {
+    const saved = exportChoice(), boxes = {};
+    small('pl-confirm', (d, f) => {
+      const cancel = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('cancel') });
+      const ok = Object.assign(el('button', 'pl-btn pl-primary'), { type: 'button', textContent: text('exportShort') });
+      cancel.addEventListener('click', () => d.close());
+      ok.addEventListener('click', () => {
+        const choice = { tempo: boxes.tempo.checked, markers: boxes.markers.checked };
+        try { localStorage.setItem(EXPORT_KEY, JSON.stringify(choice)); } catch {}
+        d.close();
+        exportList(p, choice);
+      });
+      f.append(cancel, ok);
+      d.append(Object.assign(el('p', 'pl-title'), { textContent: text('export') }));
+      for (const [k, key] of [['tempo', 'exportTempo'], ['markers', 'exportMarkers']]) {
+        const label = el('label', 'pl-check'), box = boxes[k] = el('input', '');
+        box.type = 'checkbox';
+        box.checked = saved[k];
+        label.append(box, Object.assign(el('span', ''), { textContent: text(key) }));
+        d.append(label);
+      }
+      setTimeout(() => ok.focus());
+    });
+  }
+  // A song's markers, by its audio's fingerprint, as the player keeps them for that file (same origin): their names in the
+  // order of the track. None without the fingerprint, or if the player never saw the file on this device.
+  const PLAYER_FILES_KEY = 'player:files:v1';   // as FILES_KEY in player/app.js
+  function markerNames(song) {
+    const key = keyOf(song);
+    if (!key) return [];
+    try {
+      const m = JSON.parse(localStorage.getItem(PLAYER_FILES_KEY))?.[key]?.markers;
+      return (Array.isArray(m) ? m : []).filter((x) => x && Number.isFinite(x.t) && typeof x.name === 'string' && x.name.trim())
+        .sort((a, b) => a.t - b.t).map((x) => x.name.trim());
+    } catch { return []; }
+  }
+  async function exportList(p, { tempo = true, markers = true } = {}) {
     const data = { app: 'One Practice Room', kind: 'playlist', version: 1, exported: new Date().toISOString(), name: p.name, color: p.color,
       songs: p.songs.map((s) => { const { n, ...c } = copies(s); return { title: s.title, ...c }; }) };
     const link = `${APP_URL}#import=${await pack({ ...data, exported: undefined })}`;   // the app imports it when opened
     const lang = document.documentElement.lang || 'en';
     // each song's final tempo: its metronome copy's, multiplier included (none without a copy)
     const bpm = (s) => { const m = s.metronome?.data; return Number.isFinite(m?.bpm) ? Math.round(m.bpm * (Number.isFinite(m.mult) ? m.mult : 1)) : null; };
-    const rows = p.songs.map((s) => ({ title: s.title, bpm: bpm(s) }));   // in the playlist's own order
+    const rows = p.songs.map((s) => ({ title: s.title, bpm: tempo ? bpm(s) : null, marks: markers ? markerNames(s) : [] }));   // in the playlist's own order
     const html = `<!DOCTYPE html>
 <html lang="${esc(lang)}">
 <head>
@@ -594,6 +634,8 @@
   ol { margin: 0; padding-left: 1.6rem; }
   li { padding: .15rem 0; }
   .bpm { margin-left: .4em; color: #5d646c; font-size: calc(1em - 2pt); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .marks { color: #5d646c; font: .8rem/1.3 system-ui, sans-serif; }
+  .marks b { font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
   .import { margin: 2rem 0 0; padding: 12px 16px; border: 1px solid #ccd; border-radius: 10px; color: #5d646c; font: .85rem/1.4 system-ui, sans-serif; }
   .import a { color: inherit; }
   @media print { body { margin: 0 auto; } .import { display: none; } }
@@ -602,7 +644,7 @@
 <body>
 <h1>${esc(p.name)}</h1>
 <ol>
-${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} BPM)</span>` : ''}</li>`).join('\n')}
+${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} BPM)</span>` : ''}${r.marks.length ? `<div class="marks"><b>${esc(text('markersLabel'))}:</b> ${r.marks.map(esc).join(', ')}</div>` : ''}</li>`).join('\n')}
 </ol>
 <p class="import">${esc(text('importHint', { app: '\u0001' })).replace('\u0001', () => `<a href="${esc(link)}">One Practice Room</a>`)}</p>
 <script type="application/json" id="one-practice-room-playlist">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
@@ -892,7 +934,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     out.append(Object.assign(el('span', ''), { textContent: text('exportShort') }));
     out.title = text('export');
     out.setAttribute('aria-label', `${text('export')}: ${p.name}`);
-    out.addEventListener('click', () => exportList(p));
+    out.addEventListener('click', () => askExport(p));
     subs.after(line);
     line.append(el('span', ''), add, out);
     if (!body.hidden) body.append(calendar(p));   // at the bottom of the card

@@ -4,7 +4,7 @@
 // Small ones: a drawer over the app (the footer stays), opened by the footer's "track" item,
 // always closed at load.
 // Two views, like a tab and its exercise twin: the tracker, and Playlists (playlist/). A double click on the way in
-// (rail or footer item) opens the other view; the twin button in the head switches. Every load starts on the tracker.
+// (rail or footer item) opens the other view; the twin button in the head switches. A load starts on the view it was left on.
 (function () {
   const KEY = 'home:tracker';
   let fromLink = null;   // a link to act on (#import=…, #playlists, #tracker), set by the Playlists block
@@ -25,8 +25,10 @@
   const bodies = { tracker: root.querySelector('.tracker-body:not(.playlist-body)'), playlists: root.querySelector('.playlist-body') };
   const other = () => (view === 'tracker' ? 'playlists' : 'tracker');
 
-  function setView(v) {
+  const VIEW_KEY = 'home:tracker-view';   // the view the user left it on: kept for the next load
+  function setView(v, remember = true) {
     view = v;
+    if (remember) { try { localStorage.setItem(VIEW_KEY, v); } catch {} }
     root.dataset.view = v;
     for (const [k, el] of Object.entries(bodies)) el.hidden = k !== v;
     root.setAttribute('aria-labelledby', v === 'tracker' ? 'trackerTitle' : 'playlistTitle');
@@ -60,7 +62,7 @@
 
   // For the guided tour (tour.js): shows or hides the panel without changing what is remembered.
   // Its steps are in the tracker view.
-  window.Tracker = { get open() { return open; }, show: (value) => { if (value) setView('tracker'); set(value, false, false); } };
+  window.Tracker = { get open() { return open; }, show: (value) => { if (value) setView('tracker', false); set(value, false, false); } };
 
   // A double click on the way in opens the other view, as on the tabs: counted by hand (DBL_MS, app.js), since some
   // touch browsers send no `dblclick` for a double tap. The first click acts at once (no waiting for a second one).
@@ -321,7 +323,7 @@
       copied: 'playlistsCopied', copyFailed: 'playlistsCopyFailed', copy_metronome: 'playlistsCopyMetronome', copy_drone: 'playlistsCopyDrone', copy_player: 'playlistsCopyPlayer', structure: 'playlistsStructure',
       metronome: 'metronome', drone: 'drone', player: 'player', life: 'l2lLife',
       playlists: 'playlists', rename: 'l2lRename', delete: 'l2lDelete', save: 'l2lSave', newPlaylist: 'playlistsAdd', confirmDelete: 'playlistsConfirmDelete', confirmSong: 'l2lConfirm', daysDone: 'playlistsDaysDone',
-      play: 'playlistsPlay', stop: 'playlistsStop', export: 'playlistsExport', exportShort: 'playlistsExportShort', exported: 'playlistsExported', imported: 'playlistsImported', importHint: 'playlistsImportHint', backupHint: 'playlistsBackupHint', reorder: 'playlistsReorder', importAsk: 'playlistsImportAsk', importOk: 'playlistsImportOk', importFailed: 'playlistsImportFailed',
+      play: 'playlistsPlay', stop: 'playlistsStop', export: 'playlistsExport', exportShort: 'playlistsExportShort', copy: 'playlistsCopy', exportTempo: 'playlistsExportTempo', exportMarkers: 'playlistsExportMarkers', markersLabel: 'playlistsMarkers', exported: 'playlistsExported', imported: 'playlistsImported', importHint: 'playlistsImportHint', backupHint: 'playlistsBackupHint', reorder: 'playlistsReorder', importAsk: 'playlistsImportAsk', importOk: 'playlistsImportOk', importFailed: 'playlistsImportFailed',
       tick: 'playlistsTick', doneShare: 'playlistsDoneShare', color: 'playlistsColor', colorN: 'playlistsColorN',
       load: 'playlistsLoad', loadTitle: 'playlistsLoadTitle', loadMetronome: 'playlistsLoadMetronome', loadPlayer: 'playlistsLoadPlayer', loadBoth: 'playlistsLoadBoth', loaded: 'playlistsLoaded', loadFailed: 'playlistsLoadFailed',
       openFile: 'playlistsOpenFile', otherFile: 'playlistsOtherFile',
@@ -351,7 +353,9 @@
     document.getElementById('playlistManage').addEventListener('click', Playlist.manage);
   }
   I18N.onChange(() => { labelTwin(); window.Playlist?.render(); });
-  setView('tracker');
+  let saved = 'tracker';
+  try { if (localStorage.getItem(VIEW_KEY) === 'playlists' && window.Playlist) saved = 'playlists'; } catch {}   // no Playlists, no such view
+  setView(saved, false);
 
   WIDE.addEventListener('change', layout);
   layout();
