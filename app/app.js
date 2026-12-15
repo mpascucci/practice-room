@@ -29,7 +29,8 @@ function select(app, focus = false) {
     pane(a).inert = !on;   // hidden panes take no taps or focus (iPad Safari, see .panes iframe in style.css)
     if (on && focus) tab.focus();
   }
-  history.replaceState(null, '', `#${app}`);
+  // a link to act on (#preset=…, #import=…, #playlists, #tracker) stays until its own code has read and dropped it
+  if (!/^#(preset=|import=|playlists$|tracker$)/.test(location.hash)) history.replaceState(null, '', `#${app}`);
   if (!EXERCISES.includes(app)) { try { localStorage.setItem(TAB_KEY, app); } catch {} }   // the app never reopens on a hidden app
 }
 

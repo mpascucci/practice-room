@@ -437,10 +437,10 @@
   }
 
   // ---------- Clips: the first seconds of a song's audio, kept on the device (IndexedDB) ----------
-  // The whole audio is never stored; its first CLIP_S seconds are, as a small mono WAV (22.05 kHz, 16 bit: about 215 KB), by
+  // The whole audio is never stored; its first CLIP_S seconds are, as a small mono WAV (22.05 kHz, 16 bit: about 390 KB), by
   // the file's fingerprint: the preview works after a reload, from a card whose file is not loaded (its button is then only
   // outlined). Made when the audio comes to the playlist (`hold`); the ones no song uses any more go at mount.
-  const CLIP_S = 5, CLIP_HZ = 22050;
+  const CLIP_S = 9, CLIP_HZ = 22050;
   const clips = new Set(), making = new Set();   // the fingerprints that have a clip; the ones being made
   let dbp = null;
   const db = () => dbp ||= new Promise((resolve, reject) => {
@@ -596,7 +596,7 @@
   ol { margin: 0; padding-left: 1.6rem; }
   li { padding: .15rem 0; }
   .bpm { margin-left: .4em; color: #5d646c; font-size: calc(1em - 2pt); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .import { margin: 2rem 0 0; color: #5d646c; font: .85rem/1.4 system-ui, sans-serif; }
+  .import { margin: 2rem 0 0; padding: 12px 16px; border: 1px solid #ccd; border-radius: 10px; color: #5d646c; font: .85rem/1.4 system-ui, sans-serif; }
   .import a { color: inherit; }
   @media print { body { margin: 0 auto; } .import { display: none; } }
 </style>
@@ -606,7 +606,7 @@
 <ol>
 ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} BPM)</span>` : ''}</li>`).join('\n')}
 </ol>
-<p class="import">${esc(text('importHint', { app: '\u0001' })).replace('\u0001', '<a href="${link}">One Practice Room</a>')}</p>
+<p class="import">${esc(text('importHint', { app: '\u0001' })).replace('\u0001', () => `<a href="${esc(link)}">One Practice Room</a>`)}</p>
 <script type="application/json" id="one-practice-room-playlist">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
 </body>
 </html>

@@ -340,13 +340,14 @@
       capture, apply, savePrf, saveTake, pickFile, pickAny, fileKey, dataSaved, playerKey: () => playerKey, playerAudio,
     });
     // A link made by an exported playlist (#import=…): the panel opens on Playlists and asks to import; the fragment is dropped.
+    // #playlists (or #tracker) alone opens the panel on that view.
     const fromLink = () => {
-      const m = /^#import=([zj][\w-]+)$/.exec(location.hash);
-      if (!m) return;
+      const m = /^#import=([zj][\w-]+)$/.exec(location.hash), v = /^#(playlists|tracker)$/.exec(location.hash);
+      if (!m && !v) return;
       history.replaceState(null, '', location.pathname + location.search);
-      setView('playlists');
+      setView(m ? 'playlists' : v[1]);
       set(true, false, false);
-      Playlist.importLink(m[1]);
+      if (m) Playlist.importLink(m[1]);
     };
     fromLink();
     addEventListener('hashchange', fromLink);

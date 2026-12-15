@@ -1193,9 +1193,8 @@ window.addEventListener('message', (e) => {
       const b = atob(e.data.payload.slice(1).replace(/-/g, '+').replace(/_/g, '/'));
       p = e.data.payload[0] === 'j' ? normPreset(JSON.parse(new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0))))) : null;
     } catch {}
-    renderPresets();
-    if (!presetsDialog.open) presetsDialog.showModal();
-    addImportedPreset(p);
+    if (p) askImportPreset(p);   // anyone can send a link: asks first
+    else { renderPresets(); if (!presetsDialog.open) presetsDialog.showModal(); addImportedPreset(null); }
   }
   else if (a === 'apply') parent.postMessage({ type: 'applied', app: 'metronome', id: e.data.id, status: applySong(e.data.data) ? 'ok' : 'error' }, '*');
   else if (a === 'countin') countIn(e.data.keep === true);
@@ -1960,6 +1959,23 @@ $('presetFile').addEventListener('change', async (e) => {
   let p = null;
   try { p = normPreset(readPresetFile(await file.text())); } catch {}
   addImportedPreset(p);
+});
+// A preset from a link, once confirmed: added to the list, which is shown.
+const presetImportDialog = $('presetImportDialog');
+let presetToImport = null;
+function askImportPreset(p) {
+  presetToImport = p;
+  $('presetImportLabel').textContent = t('presetImportAsk', { name: p.name });
+  presetImportDialog.showModal();
+  $('presetImportOk').focus();
+}
+$('presetImportCancel').addEventListener('click', () => presetImportDialog.close());
+$('presetImportForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  presetImportDialog.close();
+  renderPresets();
+  if (!presetsDialog.open) presetsDialog.showModal();
+  addImportedPreset(presetToImport);
 });
 // Adds an imported preset (a file, or a link: #preset= in the shell, see presetLink) to the list: the same label is overwritten.
 function addImportedPreset(p) {
