@@ -2825,7 +2825,7 @@ window.addEventListener('message', (e) => {
     parent.postMessage({ type: 'snapshot', app: 'player', id: e.data.id, data: { file, speed: state.speed, transpose: state.transpose, track: trackKey ? trackSnapshot() : null, fileName: curFile ? curFile.name : '', unsaved: !!(curFile && takeUnsaved) } }, '*');
   }
   else if (a === 'apply') applySong(e.data).then((status) => parent.postMessage({ type: 'applied', app: 'player', id: e.data.id, status }, '*'));
-  else if (a === 'audio') {   // Playlists: the open track's audio, for a song's preview (the file itself, never stored)
+  else if (a === 'audio') {   // Playlists: the open track's audio, for a song's preview and storage in Playlists
     const ok = curFile && trackKey && trackKey === e.data.key;
     parent.postMessage({ type: 'audio', app: 'player', id: e.data.id, blob: ok ? curFile : null }, '*');
   }

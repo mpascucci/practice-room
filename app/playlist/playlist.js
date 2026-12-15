@@ -20,6 +20,8 @@
   const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
+  const MANAGE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="7" r="4.2" style="fill:var(--l2l-d1)"/><circle cx="17" cy="7" r="4.2" style="fill:var(--l2l-d3)"/><circle cx="7" cy="17" r="4.2" style="fill:var(--l2l-d4)"/><circle cx="17" cy="17" r="4.2" style="fill:var(--l2l-d6)"/></svg>';
+  const IMPORT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14V4m0 10-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="rotate(180 12 12)"/></svg>';
   const EXPORT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -210,7 +212,7 @@
   async function copyPlayer(song) {
     const d = (await host.capture('player')).data || {};
     let name = d.fileName;
-    const key = d.file?.key;   // its fingerprint: how the song's file is known again (the audio itself is never stored)
+    const key = d.file?.key;   // its fingerprint: how the song's file is known again (the audio is kept apart, in the songs store)
     if (!name) throw Object.assign(new Error('no file'), { noFile: true });
     if (d.unsaved) {
       const format = await new Promise((resolve) => askTake(song, resolve));
@@ -291,7 +293,10 @@
     const res = keep ? { ...loads.get(song.id) } : {};
     for (const app of only) {
       if (!song[app] || (app === 'player' && !keyOf(song))) continue;   // a player copy without a fingerprint only names the file
-      const here = app === 'player' && !file && !noAudio && keyOf(song) !== host.playerKey?.() ? heard.get(keyOf(song)) : null;   // loaded in the playlist: no need to ask for the file
+      let here = app === 'player' && !file && !noAudio && keyOf(song) !== host.playerKey?.() ? heard.get(keyOf(song)) : null;   // loaded in the playlist: no need to ask for the file
+      if (!here && app === 'player' && !file && !noAudio && keyOf(song) !== host.playerKey?.() && stored.has(keyOf(song))) {   // or stored on the device
+        try { here = await songGet(keyOf(song)); if (here) heard.set(keyOf(song), here); } catch {}
+      }
       try { res[app] = await host.apply(app, song[app].data, app === 'player' ? file || here || null : null, app === 'player' && noAudio); } catch { res[app] = 'error'; }
     }
     loads.set(song.id, res);
@@ -317,8 +322,10 @@
       cancel.addEventListener('click', () => d.close());
       ok.addEventListener('click', () => {
         if (playingId === song.id) stopPreview();
+        const fileKey = keyOf(song);
         tasks.remove(song.id);
         delete extras[song.id];   // its copies go with it
+        dropAudio(fileKey);
         save();
         d.close();
         render();
@@ -400,7 +407,7 @@
     body.append(Object.assign(el('p', 'pl-muted pl-hint'), { textContent: text('songEmpty') }), rows);   // how the buttons work
     // Load, and what happened. Its label says what it loads: the metronome's copy, the player's (only once its audio is at hand:
     // until then, the file is asked by "Load audio file"), or both; with neither, "Load", disabled.
-    const key = keyOf(song), inPlayer = !!key && key === host.playerKey?.(), inList = !!key && (inPlayer || heard.has(key));
+    const key = keyOf(song), inPlayer = !!key && key === host.playerKey?.(), inList = !!key && (inPlayer || heard.has(key) || stored.has(key));
     const hasMetro = !!song.metronome, hasPlayer = inList;   // the player's only once its audio is at hand (open there, or held here)
     const foot = el('div', 'pl-load-row');
     const label = hasMetro && hasPlayer ? text('loadBoth') : hasMetro ? text('loadMetronome') : hasPlayer ? text('loadPlayer') : text('load');
@@ -434,29 +441,92 @@
     body.append(foot);
   }
 
-  // ---------- Clips: the first seconds of a song's audio, kept on the device (IndexedDB) ----------
-  // The whole audio is never stored; its first CLIP_S seconds are, as a small mono WAV (22.05 kHz, 16 bit: about 390 KB), by
-  // the file's fingerprint: the preview works after a reload, from a card whose file is not loaded (its button is then only
-  // outlined). Made when the audio comes to the playlist (`hold`); the ones no song uses any more go at mount.
+  // ---------- Clips and songs, kept on the device (IndexedDB `playlist-clips`) ----------
+  // Two stores, both by the file's fingerprint. `songs`: the whole audio (a Blob, up to SONG_MAX; the least recently used go
+  // when the total passes the budget). `clips`: its first CLIP_S seconds, as a small mono WAV (22.05 kHz, 16 bit: about 390 KB),
+  // always made, so a song whose audio was dropped (too big, evicted, no room) still previews (its button is then only
+  // outlined). Both are made when the audio comes to the playlist (`hold`); the ones no song uses any more go at mount.
   const CLIP_S = 9, CLIP_HZ = 22050;
   const clips = new Set(), making = new Set();   // the fingerprints that have a clip; the ones being made
+  const SONG_MAX = 50 * 1024 * 1024;             // a bigger audio is not stored (as the player's own slot)
+  const SONG_BUDGET = 1024 * 1024 * 1024;        // the most the stored songs take in all (less, 40% of the quota, if that is smaller)
+  const stored = new Map(), storing = new Set(); // fingerprint -> { size, used } of the stored songs; the ones being stored
   let dbp = null;
   const db = () => dbp ||= new Promise((resolve, reject) => {
-    const r = indexedDB.open('playlist-clips', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('clips');
+    const r = indexedDB.open('playlist-clips', 2);
+    r.onupgradeneeded = () => { for (const n of ['clips', 'songs']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
-  const idb = async (mode, fn) => {
-    const store = (await db()).transaction('clips', mode).objectStore('clips');
+  const idb = async (mode, fn, name = 'clips') => {
+    const store = (await db()).transaction(name, mode).objectStore(name);
     return new Promise((resolve, reject) => { const r = fn(store); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
   };
   const clipGet = (key) => idb('readonly', (st) => st.get(key));
-  async function loadClips() {   // at mount: which clips there are; the ones no song needs are deleted
+  // a stored song: { blob, size, used }; reading it counts as using it
+  async function songGet(key) {
+    const rec = await idb('readonly', (st) => st.get(key), 'songs');
+    if (!rec?.blob) return null;
+    rec.used = Date.now();
+    stored.set(key, { size: rec.size, used: rec.used });
+    idb('readwrite', (st) => st.put(rec, key), 'songs').catch(() => {});
+    return rec.blob;
+  }
+  const storedBytes = () => [...stored.values()].reduce((n, v) => n + v.size, 0);
+  async function budget() {
+    try { const { quota } = await navigator.storage.estimate(); if (quota) return Math.min(SONG_BUDGET, quota * 0.4); } catch {}
+    return SONG_BUDGET;
+  }
+  async function evict(keep) {   // the least recently used songs go until the total fits (never the one just stored)
+    const max = await budget();
+    while (storedBytes() > max) {
+      const old = [...stored].filter(([k]) => k !== keep).sort((a, b) => a[1].used - b[1].used)[0];
+      if (!old) break;
+      stored.delete(old[0]);
+      await idb('readwrite', (st) => st.delete(old[0]), 'songs').catch(() => {});
+    }
+  }
+  function notice(msg) {   // the toast (as the backup reminder), and said to screen readers
+    say(msg);
+    if (!toast) return;
+    toast.textContent = msg;
+    toast.classList.remove('show');
+    void toast.offsetWidth;   // restarts the animation
+    toast.classList.add('show');
+  }
+  // the size of a playlist's stored audio ("12 MB", in the page's language), '' when none of its songs is stored
+  function sizeOf(p) {
+    const bytes = [...new Set(p.songs.map(keyOf).filter(Boolean))].reduce((n, k) => n + (stored.get(k)?.size || 0), 0);
+    if (!bytes) return '';
+    const big = bytes >= 1024 ** 3, v = bytes / (big ? 1024 ** 3 : 1048576);
+    try { return new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'unit', unit: big ? 'gigabyte' : 'megabyte', unitDisplay: 'narrow', maximumFractionDigits: v < 10 ? 1 : 0 }).format(v); }
+    catch { return `${v.toFixed(v < 10 ? 1 : 0)} ${big ? 'GB' : 'MB'}`; }
+  }
+  async function storeSong(key, audio) {
+    if (!key || !audio || storing.has(key) || !window.indexedDB) return;
+    if (audio.size > SONG_MAX) { notice(text('tooBig')); return; }
+    storing.add(key);
     try {
-      const keys = await idb('readonly', (st) => st.getAllKeys());
+      if (stored.has(key)) {   // already there: only used again
+        stored.get(key).used = Date.now();
+      } else {
+        const rec = { blob: audio, name: audio.name || '', type: audio.type || '', size: audio.size, used: Date.now() };
+        await idb('readwrite', (st) => st.put(rec, key), 'songs');
+        stored.set(key, { size: rec.size, used: rec.used });
+        navigator.storage?.persist?.().catch?.(() => {});
+        await evict(key);
+        render();
+      }
+    } catch { notice(text('tooBig')); }   // no room (QuotaExceededError) or private mode: its clip remains
+    storing.delete(key);
+  }
+  async function loadClips() {   // at mount: which clips and songs there are; the ones no song needs are deleted
+    try {
       const used = new Set(lists().flatMap((p) => p.songs.map(keyOf)).filter(Boolean));
+      const keys = await idb('readonly', (st) => st.getAllKeys());
       for (const k of keys) { if (used.has(k)) clips.add(k); else idb('readwrite', (st) => st.delete(k)).catch(() => {}); }
+      const recs = await idb('readonly', (st) => st.getAll(), 'songs'), skeys = await idb('readonly', (st) => st.getAllKeys(), 'songs');
+      skeys.forEach((k, i) => { if (used.has(k)) stored.set(k, { size: recs[i].size || 0, used: recs[i].used || 0 }); else idb('readwrite', (st) => st.delete(k), 'songs').catch(() => {}); });
       render();
     } catch {}
   }
@@ -485,6 +555,13 @@
     for (let i = 0; i < n; i++) out.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, mono[i])) * 32767), true);
     return new Blob([out], { type: 'audio/wav' });
   }
+  // a song deleted: its stored audio and clip go, unless another song has the same file
+  function dropAudio(key) {
+    if (!key || lists().some((p) => p.songs.some((x) => keyOf(x) === key))) return;
+    clips.delete(key); stored.delete(key); heard.delete(key);
+    idb('readwrite', (st) => st.delete(key)).catch(() => {});
+    idb('readwrite', (st) => st.delete(key), 'songs').catch(() => {});
+  }
   async function makeClip(key, audio) {
     if (!key || !audio || clips.has(key) || making.has(key) || !window.indexedDB) return;
     making.add(key);
@@ -496,21 +573,23 @@
     } catch {}
     making.delete(key);
   }
-  // A song's audio comes to the playlist: kept in memory for the session (the whole preview) and its clip made, once.
+  // A song's audio comes to the playlist: kept in memory for the session, stored on the device, and its clip made, once.
   function hold(key, audio) {
     if (!key || !audio) return;
     heard.set(key, audio);
+    storeSong(key, audio);
     makeClip(key, audio);
   }
 
   // ---------- Preview: the start of a song, heard from its card, apart from the player ----------
-  // The audio is the one at hand in this session (never stored): kept by fingerprint when it was copied (the player's
-  // open file), picked for the song (its .1pr or audio), or the player's open track. One plays at a time, from the start.
+  // The audio is the one at hand: kept by fingerprint when it was copied (the player's open file), picked for the song
+  // (its .1pr or audio), the player's open track, or the one stored on the device (`songs`), else only its stored clip.
+  // One plays at a time, from the start.
   const heard = new Map();   // fingerprint -> its audio (a File or Blob)
   const ear = new Audio();
-  let playingId = null, earUrl = null;
+  let playingId = null, earUrl = null, limit = null;   // limit: seconds after which it stops (the Title Game), null = to the end
   const keyOf = (song) => song.player?.data?.file?.key;
-  const whole = (song) => !!keyOf(song) && (heard.has(keyOf(song)) || keyOf(song) === host.playerKey?.());   // the whole audio is at hand
+  const whole = (song) => !!keyOf(song) && (heard.has(keyOf(song)) || stored.has(keyOf(song)) || keyOf(song) === host.playerKey?.());   // the whole audio is at hand
   const canPreview = (song) => whole(song) || (!!keyOf(song) && clips.has(keyOf(song)));   // else only its clip
   function paintPlay(b, title) {
     const on = b.dataset.song === playingId;
@@ -521,30 +600,43 @@
   }
   // the time left of the preview in its button: seconds, and m:ss from a minute on
   function countdown() {
-    const c = root.querySelector(`.pl-play[data-song="${playingId}"] .pl-count`);
+    const c = root.querySelector(`[data-song="${playingId}"] .pl-count`);   // a card's preview button, or the game's
     if (!c) return;
-    const left = Number.isFinite(ear.duration) ? Math.max(0, Math.ceil(ear.duration - ear.currentTime)) : null;
+    const left = Number.isFinite(ear.duration) ? Math.max(0, Math.ceil(Math.min(ear.duration, limit ?? Infinity) - ear.currentTime)) : null;
     c.textContent = left === null ? '…' : left < 60 ? String(left) : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   }
   ear.addEventListener('timeupdate', countdown);
+  ear.addEventListener('timeupdate', () => { if (limit && ear.currentTime >= limit) stopPreview(); });
   ear.addEventListener('loadedmetadata', countdown);
-  const paintAll = () => root.querySelectorAll('.pl-play').forEach((b) => paintPlay(b, b.closest('.pl-song').querySelector('.pl-label').textContent));
+  const paintAll = () => {
+    root.querySelectorAll('.pl-play').forEach((b) => paintPlay(b, b.closest('.pl-song').querySelector('.pl-label').textContent));
+    paintGamePlay();
+  };
   function stopPreview() {
     ear.pause();
     if (earUrl) { URL.revokeObjectURL(earUrl); earUrl = null; }
     playingId = null;
+    limit = null;
     if (root) paintAll();
   }
   ear.addEventListener('ended', stopPreview);
+  // a song's audio, the best at hand: the whole song (held, stored, or the player's), else only its first seconds; null if none
+  async function audioOf(song) {
+    const key = keyOf(song);
+    let audio = heard.get(key);
+    if (!audio && stored.has(key)) { try { audio = await songGet(key); } catch {} }
+    if (!audio) { try { audio = await host.playerAudio(key); } catch {} }
+    if (audio) hold(key, audio);   // the whole song
+    else { try { audio = await clipGet(key); } catch {} }   // only its first seconds
+    if (!audio) clips.delete(key);   // not at hand any more
+    return audio || null;
+  }
   async function preview(song, button) {
     if (playingId === song.id) { stopPreview(); return; }
     stopPreview();
     const key = keyOf(song);
-    let audio = heard.get(key);
-    if (!audio) { try { audio = await host.playerAudio(key); } catch {} }
-    if (audio) hold(key, audio);   // the whole song
-    else { try { audio = await clipGet(key); } catch {} }   // only its first seconds
-    if (!audio) { clips.delete(key); render(); return; }   // not at hand any more
+    const audio = await audioOf(song);
+    if (!audio) { render(); return; }
     earUrl = URL.createObjectURL(audio);
     ear.src = earUrl;
     playingId = song.id;
@@ -552,6 +644,206 @@
     try { await ear.play(); } catch { stopPreview(); }
     button.focus();
   }
+  // ---------- Title Game: hear the first seconds of a song of the playlist, guess its title among three ----------
+  // In memory only (like ear training's score): one game at a time, `game = { id: playlist id, right, wrong, round }`,
+  // `round = { song, options: [3 songs], picked: song id | null }`. The playlist's card, while it is on, shows only the game
+  // (`gameBody()`): Play and Exit, the tally, the three titles. Play starts a round (a song with audio at hand, never twice
+  // in a row if there is another) and plays its first CLIP_S seconds with the preview's countdown (`limit`); played again
+  // during a round it replays it; after the answer it starts the next. One try a round.
+  const GAME_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 9a2.5 2.5 0 1 1 3.500 2.3c-.7.4-1 .9-1 1.700M12 17v.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  const RIGHT_ICON = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 16.5l6 6L25 10"/></svg>';
+  const WRONG_ICON = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 9l14 14M23 9L9 23"/></svg>';
+  let game = null;
+  const GAME_S = 15;                             // the seconds of a song heard in a round (a clip has its own, CLIP_S)
+  const NEXT_S = 3;                              // after a pick: the sound stops, this many seconds are counted in Play, then the next round plays by itself
+  let nextTimer = null, nextLeft = 0;
+  const cancelNext = () => { clearInterval(nextTimer); nextTimer = null; };
+  // the round's timer (right of Play, with a bar under it): from the sound's start (each Play restarts it) to the pick, capped at the
+  // seconds that play; after the pick, or a click on Guess! (the sound stops), that time stays
+  let clock = null;
+  const stopClock = () => { clearInterval(clock); clock = null; };
+  const capOf = (r) => r.cap ?? GAME_S;
+  const roundTime = (r) => Math.min(capOf(r), r.t0 != null ? (performance.now() - r.t0) / 1000 : 0);
+  const elapsed = () => { const r = game?.round; return !r ? 0 : r.picked || r.held ? r.time : roundTime(r); };
+  const clockText = () => `${elapsed().toFixed(1)} s`;
+  const barLevel = (f) => (f >= 0.9 ? 'late' : f >= 0.7 ? 'warn' : '');   // the bar: yellow from 70%, red from 90% of the time
+  function paintClock() {
+    const t = root?.querySelector('.pl-game-timer'), bar = root?.querySelector('.pl-game-progress > span'), r = game?.round;
+    if (t) t.textContent = clockText();
+    if (bar) {
+      const f = r ? Math.min(1, elapsed() / capOf(r)) : 0;
+      bar.style.width = `${f * 100}%`;
+      bar.dataset.level = barLevel(f);
+    }
+    if (r && !r.picked && !r.held && r.t0 != null && (performance.now() - r.t0) / 1000 >= capOf(r)) gameTimeout();
+  }
+  function startClock() {
+    stopClock();
+    clock = setInterval(paintClock, 100);
+  }
+  function startNext() {
+    cancelNext();
+    nextLeft = NEXT_S;
+    paintGamePlay();
+    nextTimer = setInterval(() => {
+      if (!game) { cancelNext(); return; }
+      if (--nextLeft > 0) { paintGamePlay(); return; }
+      cancelNext();
+      gamePlay();
+    }, 1000);
+  }
+  const playable = (song) => !!keyOf(song) && canPreview(song);
+  const gameReady = (p) => p.songs.length >= 3 && p.songs.some(playable);
+  const mix = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const gamePlaylist = () => game && lists().find((p) => p.id === game.id);
+  function startGame(p) {
+    if (!gameReady(p)) return;
+    stopPreview();
+    game = { id: p.id, right: 0, wrong: 0, sum: 0, round: null };
+    open.add(p.id);
+    render();
+    root.querySelector('.pl-game-play')?.focus();
+  }
+  function exitGame() {
+    cancelNext();
+    stopClock();
+    stopPreview();
+    const id = game?.id;
+    game = null;
+    render();
+    root.querySelector(`.pl-game-btn[data-id="${id}"]`)?.focus();
+  }
+  function nextRound(p) {
+    const pool = p.songs.filter(playable), prev = game.round?.song.id;
+    const fresh = pool.filter((x) => x.id !== prev), from = fresh.length ? fresh : pool;
+    const song = from[Math.floor(Math.random() * from.length)];
+    game.round = { song, options: mix([song, ...mix(p.songs.filter((x) => x.id !== song.id)).slice(0, 2)]), picked: null };
+  }
+  async function gamePlay() {
+    const waiting = nextTimer !== null;   // Play during the count: no more waiting
+    cancelNext();
+    if (playingId === 'game' && !waiting) {   // a click on Guess!: the sound and the round timer stop (Replay goes on from that time)
+      const r = game?.round;
+      if (r && !r.picked && r.t0 != null) { r.time = roundTime(r); r.held = true; stopClock(); }
+      stopPreview();
+      paintClock();
+      return;
+    }
+    stopPreview();
+    let p = gamePlaylist();
+    if (!p) return;
+    if (!game.round || game.round.picked) { nextRound(p); paintGame(); }
+    const round = game.round, audio = await audioOf(round.song);
+    if (game?.round !== round) return;   // exited, or another round, meanwhile
+    if (!audio) {   // not at hand any more: the game goes on with another song, or ends if none is left
+      p = gamePlaylist();
+      if (!p || !gameReady(p)) game = null; else game.round = null;
+      render();
+      return;
+    }
+    earUrl = URL.createObjectURL(audio);
+    ear.src = earUrl;
+    limit = GAME_S;   // a song with only its clip stored plays the clip's seconds
+    playingId = 'game';
+    paintAll();
+    try { await ear.play(); } catch { stopPreview(); return; }
+    round.cap = Math.min(GAME_S, Number.isFinite(ear.duration) ? ear.duration : GAME_S);   // what plays: a clip's seconds, at most GAME_S
+    round.t0 = performance.now();   // every Play (a replay too) restarts the timer
+    round.held = false;
+    startClock();
+    if (!round.picked) root.querySelector('.pl-choice')?.focus();
+  }
+  function gamePick(song) {
+    const round = game?.round;
+    if (!round || round.picked) return;
+    round.picked = song.id;
+    round.time = round.held ? round.time : roundTime(round);
+    stopClock();
+    const ok = song.id === round.song.id;
+    game[ok ? 'right' : 'wrong']++;
+    if (ok) game.sum += round.time;
+    say(ok ? `${text('gameRight')}: ${song.title}` : `${text('gameWrong')}. ${text('gameWas', { t: round.song.title })}`);
+    stopPreview();   // the song stops at the pick
+    paintGame();
+    startNext();
+    root.querySelector('.pl-game-play')?.focus();
+  }
+  // Time is up: no answer. The right title is shown, it counts as a miss, and the next round is counted in (as after a pick).
+  function gameTimeout() {
+    const round = game?.round;
+    if (!round || round.picked) return;
+    round.picked = 'timeout';
+    round.time = capOf(round);
+    stopClock();
+    game.wrong++;
+    say(`${text('gameWrong')}. ${text('gameWas', { t: round.song.title })}`);
+    stopPreview();
+    paintGame();
+    startNext();
+  }
+  function paintGamePlay() {   // its label: Start, Replay (a round is open), Ready… 3 (the wait), Guess! 9 (the sound)
+    const b = root?.querySelector('.pl-game-play');
+    if (!b) return;
+    const on = playingId === 'game', waiting = nextTimer !== null;
+    const label = on ? text('gameGuess') : waiting ? text('gameReady') : game?.round && !game.round.picked ? text('gameReplay') : text('gameStart');
+    b.replaceChildren(Object.assign(el('span', 'pl-game-label'), { textContent: label }));
+    if (waiting) b.append(Object.assign(el('span', 'pl-count'), { textContent: String(nextLeft) }));   // only the wait is counted
+    b.toggleAttribute('data-waiting', waiting);   // yellow while the next round is counted
+    b.setAttribute('aria-pressed', String(on));
+    b.title = b.ariaLabel = on ? text('gameStop') : text('gamePlay', { t: CLIP_S });
+  }
+  function paintGame() {   // the game's part of the card only (the rest of the list stays as it is)
+    const old = root?.querySelector('.pl-game'), p = gamePlaylist();
+    if (old && p) { old.replaceWith(gameBody(p)); paintGamePlay(); }
+  }
+  function gameBody(p) {
+    const box = el('div', 'pl-game'), bar = el('div', 'pl-game-bar');
+    const play = Object.assign(el('button', 'pl-game-play'), { type: 'button' });
+    play.dataset.song = 'game';
+    play.addEventListener('click', gamePlay);
+    const exit = Object.assign(el('button', 'pl-btn pl-game-exit'), { type: 'button', textContent: text('gameExit') });
+    exit.addEventListener('click', exitGame);
+    const clockBox = el('div', 'pl-game-clock'), timer = Object.assign(el('span', 'pl-game-timer'), { textContent: clockText() });
+    const progress = el('div', 'pl-game-progress'), fill = document.createElement('span');
+    clockBox.setAttribute('aria-hidden', 'true');
+    if (game.round) { const f = Math.min(1, elapsed() / capOf(game.round)); fill.style.width = `${f * 100}%`; fill.dataset.level = barLevel(f); }
+    progress.append(fill);
+    clockBox.append(timer, progress);
+    bar.append(play, clockBox, exit);
+    const tally = el('p', 'pl-tally');
+    for (const [cls, n, icon, label] of [['right', game.right, RIGHT_ICON, text('gameRight')], ['wrong', game.wrong, WRONG_ICON, text('gameWrong')]]) {
+      const span = el('span', cls);
+      span.title = label;
+      span.innerHTML = icon;
+      span.append(Object.assign(document.createElement('b'), { textContent: n }), Object.assign(el('span', 'pl-sr'), { textContent: label }));
+      tally.append(span);
+    }
+    const avg = el('span', 'pl-avg');
+    avg.append(Object.assign(el('span', ''), { textContent: text('gameAvg') }), ' ', Object.assign(document.createElement('b'), { textContent: game.right ? `${(game.sum / game.right).toFixed(1)} s` : '–' }));
+    tally.append(avg);
+    box.append(bar, tally);
+    box.prepend(Object.assign(el('h3', 'pl-game-title'), { textContent: text('gameTitle') }));
+    const round = game.round;
+    if (round) {
+      const list = el('div', 'pl-choices');
+      list.setAttribute('role', 'group');
+      for (const song of round.options) {
+        const b = Object.assign(el('button', 'pl-choice'), { type: 'button' });
+        b.append(Object.assign(el('span', ''), { textContent: song.title }));
+        if (round.picked) {
+          b.disabled = true;
+          if (song.id === round.song.id) { b.dataset.state = 'right'; b.insertAdjacentHTML('beforeend', RIGHT_ICON); }
+          else if (song.id === round.picked) { b.dataset.state = 'wrong'; b.insertAdjacentHTML('beforeend', WRONG_ICON); }
+        }
+        b.addEventListener('click', () => gamePick(song));
+        list.append(b);
+      }
+      box.append(list);
+    }
+    queueMicrotask(paintGamePlay);   // the Play button is in the page by then
+    return box;
+  }
+
   // A song's audio is at hand: kept for its preview. A .1pr: its audio part (header "PRF1", its length, the JSON, the audio).
   async function keepAudio(key, file) {
     if (!key || !file) return;
@@ -911,7 +1203,8 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
   function playlistCard(p, songs, unfold) {
     const li = el('li', 'pl-card'), body = el('div', 'pl-body');
     if (p.color !== tasks.white) { li.dataset.tinted = ''; li.style.setProperty('--pl-bg', shade(p.color)); }
-    body.hidden = !(unfold || open.has(p.id));
+    const playing = game?.id === p.id;   // the Title Game is on in this card: only the game is shown
+    body.hidden = !(unfold || playing || open.has(p.id));
     const subs = el('ul', 'pl-songs');
     subs.append(...songs.map((song) => songCard(song, p.color)));
     const add = el('button', 'pl-add');
@@ -927,8 +1220,17 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       render();
     }));
     body.append(subs, add);
-    // the + in the middle of its line, the export at its right end
-    const line = el('div', 'pl-add-row'), out = el('button', 'pl-export');
+    // the Title Game at the left of its line, the + in the middle, the export at its right end
+    const line = el('div', 'pl-add-row'), out = el('button', 'pl-export'), gb = el('button', 'pl-game-btn');
+    gb.type = 'button';
+    gb.dataset.id = p.id;
+    gb.innerHTML = GAME_ICON;
+    gb.append(Object.assign(el('span', ''), { textContent: text('game') }));
+    const ready = gameReady(p);
+    gb.title = ready ? text('game') : text('gameNeeds');
+    gb.setAttribute('aria-label', `${text('game')}: ${p.name}`);
+    if (!ready) gb.setAttribute('aria-disabled', 'true');   // not disabled: its tooltip says what is missing
+    gb.addEventListener('click', () => startGame(p));
     out.type = 'button';
     out.innerHTML = EXPORT;
     out.append(Object.assign(el('span', ''), { textContent: text('exportShort') }));
@@ -936,8 +1238,9 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     out.setAttribute('aria-label', `${text('export')}: ${p.name}`);
     out.addEventListener('click', () => askExport(p));
     subs.after(line);
-    line.append(el('span', ''), add, out);
-    if (!body.hidden) body.append(calendar(p));   // at the bottom of the card
+    line.append(gb, add, out);
+    if (playing) body.replaceChildren(gameBody(p));
+    else if (!body.hidden) body.append(calendar(p));   // at the bottom of the card
     const toggle = head('pl-card-head', p.id, p.name, text('songs', { n: p.songs.length }), body);
     // folded: right of its name, the memory of its songs (their bars averaged), as learn2learn's folded cards
     const level = p.songs.length ? p.songs.reduce((sum, s) => sum + (s.level ?? 0), 0) / p.songs.length : 0;
@@ -951,13 +1254,23 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     memFill.style.background = deep(p.color);
     mem.append(memFill);
     toggle.querySelector('.pl-label').after(mem);
-    toggle.addEventListener('click', () => { if (!body.hidden && !body.querySelector('.pl-calendar')) body.append(calendar(p)); });   // drawn when first unfolded
+    toggle.addEventListener('click', () => { if (!playing && !body.hidden && !body.querySelector('.pl-calendar')) body.append(calendar(p)); });   // drawn when first unfolded
     li.append(toggle, body);
     return li;
   }
 
   function render() {
+    if (game) {   // its playlist gone, or too small now: the game ends
+      const gp = gamePlaylist();
+      if (!gp || gp.songs.length < 3) { cancelNext(); stopClock(); if (playingId === 'game') stopPreview(); game = null; }
+    }
     search.placeholder = text('search');
+    const addList = root.querySelector('.pl-add-list');   // its label follows the language
+    if (addList) { addList.lastElementChild.textContent = text('newShort'); addList.title = addList.ariaLabel = text('newTitle'); }
+    const manageBtn = root.querySelector('.pl-manage-btn');
+    if (manageBtn) manageBtn.lastElementChild.textContent = text('manageShort');
+    const importBtn = root.querySelector('.pl-import-btn');
+    if (importBtn) importBtn.lastElementChild.textContent = text('importOk');
     search.setAttribute('aria-label', text('search'));
     const q = fold(search.value.trim());
     const all = lists(), cards = [];
@@ -980,7 +1293,22 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     ul = el('ul', 'pl-list');
     empty = el('p', 'pl-empty');
     const scroll = el('div', 'pl-scroll');
-    scroll.append(empty, ul);
+    // a + under the last playlist: a new playlist (as the head's +)
+    const addList = Object.assign(el('button', 'pl-add pl-add-list'), { type: 'button', innerHTML: PLUS });
+    addList.append(Object.assign(el('span', ''), { textContent: text('newShort') }));
+    addList.title = addList.ariaLabel = text('newTitle');   // the whole name for screen readers and the tooltip
+    addList.addEventListener('click', () => askNew());
+    // next to it, Manage: the playlists' dialog, with the head button's four coloured dots
+    const manageBtn = Object.assign(el('button', 'pl-add pl-add-list pl-manage-btn'), { type: 'button', innerHTML: MANAGE_ICON });
+    manageBtn.append(Object.assign(el('span', ''), { textContent: text('manageShort') }));
+    manageBtn.addEventListener('click', () => manage());
+    // and Import: an exported playlist file, as the head's import button
+    const importBtn = Object.assign(el('button', 'pl-add pl-add-list pl-import-btn'), { type: 'button', innerHTML: IMPORT_ICON });
+    importBtn.append(Object.assign(el('span', ''), { textContent: text('importOk') }));
+    importBtn.addEventListener('click', () => importList());
+    const actions = el('div', 'pl-list-actions');
+    actions.append(addList, manageBtn, importBtn);
+    scroll.append(empty, ul, actions);
     live = el('p', 'pl-live');   // "Copied: Metronome", for screen readers
     live.setAttribute('aria-live', 'polite');
     toast = el('p', 'pl-toast');   // the backup reminder, shown each time the view is
@@ -1093,11 +1421,47 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
           d.append(Object.assign(el('p', 'pl-text pl-question'), { textContent: text('confirmDelete', { t: p.name }) }));
           setTimeout(() => cancel.focus());
         }));
-        row.append(Object.assign(el('span', 'pl-row-name'), { textContent: p.name }), tint, edit, remove);
+        const name = el('span', 'pl-row-text');
+        name.append(Object.assign(el('span', 'pl-row-name'), { textContent: p.name }), Object.assign(el('span', 'pl-row-count'), { textContent: [text('songs', { n: p.songs.length }), sizeOf(p)].filter(Boolean).join(', ') }));
+        row.append(tint, name, edit, remove);
         return row;
       }));
       box.hidden = !all.length;
     }
+    // the songs kept on this device: how many, how much, and a button to clear them (their clips stay)
+    const space = el('div', 'pl-space'), spaceText = el('span', 'pl-space-text'), clear = Object.assign(el('button', 'pl-link'), { type: 'button', textContent: text('storedClear') });
+    const meter = el('div', 'pl-meter'), fillBar = el('span', '');
+    meter.setAttribute('role', 'meter');
+    meter.setAttribute('aria-valuemin', '0');
+    meter.append(fillBar);
+    const spaceFill = async () => {
+      const mb = (storedBytes() / 1048576).toFixed(storedBytes() < 10485760 ? 1 : 0), max = await budget();
+      spaceText.textContent = text('stored', { n: stored.size, t: mb });
+      meter.setAttribute('aria-valuemax', String(Math.round(max)));
+      meter.setAttribute('aria-valuenow', String(storedBytes()));
+      meter.setAttribute('aria-label', spaceText.textContent);
+      fillBar.style.width = `${Math.min(100, (storedBytes() / max) * 100)}%`;
+      meter.dataset.full = String(storedBytes() > max * 0.9);
+      clear.disabled = !stored.size;
+    };
+    clear.addEventListener('click', () => small('pl-confirm', (d, f) => {
+      const cancel = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('cancel') });
+      const ok = Object.assign(el('button', 'pl-btn pl-danger'), { type: 'button', textContent: text('storedClear') });
+      cancel.addEventListener('click', () => d.close());
+      ok.addEventListener('click', async () => {
+        for (const k of [...stored.keys()]) await idb('readwrite', (st) => st.delete(k), 'songs').catch(() => {});
+        stored.clear();
+        d.close();
+        spaceFill();
+        render();
+      });
+      f.append(cancel, ok);
+      d.append(Object.assign(el('p', 'pl-title'), { textContent: text('storedClear') }), Object.assign(el('p', ''), { textContent: text('storedClearAsk') }));
+    }));
+    spaceFill();
+    const spaceHead = el('div', 'pl-space-head');
+    spaceHead.append(spaceText, clear);
+    space.append(spaceHead, meter);
     const add = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('newPlaylist') });
     const close = Object.assign(el('button', 'pl-btn pl-primary'), { type: 'button', textContent: text('close') });
     add.addEventListener('click', () => askNew(() => fill()));
@@ -1105,7 +1469,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     dialog.addEventListener('close', () => dialog.remove());
     fill();
     foot.append(add, close);
-    dialog.append(Object.assign(el('p', 'pl-title'), { textContent: text('playlists') }), box, foot);
+    dialog.append(Object.assign(el('p', 'pl-title'), { textContent: text('playlists') }), box, space, foot);
     document.body.append(dialog);
     dialog.showModal();
     close.focus();
@@ -1163,6 +1527,6 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
         host.playerAudio(key).then((a) => { if (a) { hold(key, a); render(); } }).catch(() => {});
       }
     },
-    stopPreview() { stopPreview(); },
+    stopPreview() { cancelNext(); stopPreview(); },
   };
 })();

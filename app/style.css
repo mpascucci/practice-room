@@ -315,7 +315,7 @@ body {
 @media (max-width: 459px) {   /* the tracker and Playlists side by side, as a pair: one line still, down to 375 px */
   .copyright { padding-left: 4px; padding-right: 4px; }
   .copyright .pair-sep { display: none; }
-  .copyright #playlistBtn { margin-left: 3px; }
+  .copyright #playlistBtn, .copyright #playlistBtn[aria-pressed="true"] { margin-left: 3px; }   /* also when lit: its lit rule sets margin: 0 */
   .copyright :is(#trackBtn, #playlistBtn), .copyright :is(#trackBtn, #playlistBtn)[aria-pressed="true"] { padding: 0 .25rem; }
   #installBtn { padding: 0 .3rem; }
 }

@@ -56,21 +56,37 @@
 /* the playlist's calendar (learn2learn's .l2l-cal squares) and today's share */
 .pl-calendar { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line, #c3c8ce); }
 .pl-share { margin: 6px 0 0; color: var(--muted, #5d646c); font-size: .78rem; }
-/* the playlists' dialog: a row per playlist, its name then its colour, rename and delete */
-.pl-rows { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; margin-top: 4px; }
+/* the playlists' dialog: each playlist a round colour swatch (it opens the colour choice), its name and song count, rename and delete; below, the room the stored songs take */
+.pl-rows { display: flex; flex-direction: column; max-height: 50vh; overflow: auto; margin: 0 -8px; padding: 0 8px; }
 .pl-rows[hidden] { display: none; }
-.pl-row { display: flex; align-items: center; gap: 6px; }
-.pl-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line, #c3c8ce); }
+.pl-row:last-child { border-bottom: 0; }
+.pl-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.pl-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.pl-row-count { color: var(--muted, #5d646c); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.pl-manage .pl-row .pl-icon:not(.pl-tint) { width: 34px; height: 34px; border-color: var(--line, #c3c8ce); color: var(--muted, #5d646c); transition: background-color .12s, color .12s; }
+.pl-manage .pl-row .pl-icon:not(.pl-tint):hover { background: var(--hover, rgba(128, 128, 128, .15)); color: var(--text, #1b1e22); }
 .pl-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line, #c3c8ce); border-radius: 50%; background: none; color: var(--text, #1b1e22); cursor: pointer; }
 .pl-icon svg { width: 16px; height: 16px; }
 .pl-icon.pl-edit { width: 22px; height: 22px; border-color: transparent; color: var(--muted, #5d646c); }
 .pl-icon.pl-edit:hover { color: var(--text, #1b1e22); background: var(--hover, rgba(128, 128, 128, .15)); }
 .pl-icon.pl-edit svg { width: 13px; height: 13px; }
 .pl-icon:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
-.pl-delete { color: var(--warn, #b3261e); }
+.pl-delete, .pl-manage .pl-row .pl-icon.pl-delete, .pl-manage .pl-row .pl-icon.pl-delete:hover { color: var(--warn, #b3261e); }
 .pl-question { white-space: pre-line; overflow-wrap: anywhere; color: var(--text, #1b1e22); }
-.pl-danger { border-color: var(--warn, #b3261e); background: var(--warn, #b3261e); color: #fff; }
-.pl-manage .pl-foot { justify-content: space-between; }
+.pl-btn.pl-danger { border-color: var(--warn, #b3261e); background: var(--warn, #b3261e); color: #fff; }   /* after .pl-btn would also do; this wins wherever it is */
+.pl-manage .pl-foot { justify-content: space-between; margin-top: 14px; }
+.pl-space { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line, #c3c8ce); }
+.pl-space-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.pl-space-text { color: var(--muted, #5d646c); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.pl-link { padding: 4px 0; border: 0; background: none; color: var(--focus, #2462c4); font: 600 .85rem system-ui, sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pl-link:disabled { color: var(--muted, #5d646c); text-decoration: none; cursor: default; opacity: .6; }
+.pl-link:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; border-radius: 3px; }
+.pl-meter { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--hover, rgba(128, 128, 128, .15)); overflow: hidden; }
+.pl-meter > span { display: block; height: 100%; min-width: 2px; border-radius: 3px; background: var(--focus, #2462c4); transition: width .3s ease; }
+.pl-meter[data-full="true"] > span { background: var(--warn, #b3261e); }
+@media (max-width: 480px) { .pl-manage .pl-row .pl-icon:not(.pl-tint) { width: 40px; height: 40px; } }
+@media (prefers-reduced-motion: reduce) { .pl-meter > span, .pl-manage .pl-row .pl-icon:not(.pl-tint) { transition: none; } }
 /* the colours of a new playlist */
 .pl-colors { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
 .pl-color { height: 36px; padding: 0; border: 1px solid var(--line, #c3c8ce); border-radius: 9px; cursor: pointer; }
@@ -85,9 +101,52 @@
 .pl-export:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .pl-add { display: grid; place-items: center; width: 32px; height: 32px; margin: 8px auto 0; padding: 0; border: 0; border-radius: 50%; background: var(--hover, #0001); color: var(--muted, #5d646c); cursor: pointer; }
 .pl-songs:empty + .pl-add-row .pl-add { margin-top: 0; }
+.pl-list-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.pl-add-list svg { flex: none; }
+.pl-add-list { display: flex; width: auto; height: 34px; margin: 12px 0 0; padding: 0 14px 0 10px; gap: 6px; border-radius: 17px; font: 600 .85rem system-ui, sans-serif; }   /* under the last playlist: a pill, + and its name */
 .pl-add:hover { color: var(--text, #1b1e22); background: var(--press, #0002); }
 .pl-add:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .pl-add svg { width: 18px; height: 18px; }
+/* the Title Game: its button at the left of the + line; while it is on, the card shows only Play and Exit, the tally and the three titles */
+.pl-game-btn { justify-self: start; display: inline-flex; align-items: center; gap: 4px; min-height: 30px; margin-top: 8px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted, #5d646c); font: 600 .75rem system-ui, sans-serif; cursor: pointer; }
+.pl-game-btn svg { flex: none; width: 16px; height: 16px; }
+.pl-game-btn:hover { color: var(--text, #1b1e22); background: var(--hover, #0001); }
+.pl-game-btn[aria-disabled="true"] { opacity: .5; cursor: default; background: none; color: var(--muted, #5d646c); }
+.pl-game-btn:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.pl-songs:empty + .pl-add-row .pl-game-btn { margin-top: 0; }
+.pl-game { display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }
+.pl-game-title { margin: 0; font: 600 1.05rem system-ui, sans-serif; color: var(--text, #1b1e22); }
+.pl-game-bar { display: flex; align-items: center; gap: 12px; }
+.pl-game-bar .pl-game-exit { margin-left: auto; }
+.pl-game-clock { display: flex; flex-direction: column; gap: 4px; min-width: 64px; }
+.pl-game-timer { font: 600 1.05rem system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--text, #1b1e22); }
+.pl-game-progress { height: 4px; border-radius: 2px; background: var(--hover, rgba(128, 128, 128, .15)); overflow: hidden; }
+.pl-game-progress > span { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--play, #2e7d32); transition: width .1s linear, background-color .2s; }
+.pl-game-progress > span[data-level="warn"] { background: #f5c518; }
+.pl-game-progress > span[data-level="late"] { background: #d63527; }
+@media (prefers-reduced-motion: reduce) { .pl-game-progress > span { transition: none; } }
+.pl-avg { margin-left: auto; font: 400 .85rem system-ui, sans-serif; color: var(--muted, #5d646c); }
+.pl-avg b { font-weight: 600; color: var(--text, #1b1e22); font-variant-numeric: tabular-nums; }
+.pl-game-play { flex: 0 1 150px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--text, #1b1e22); color: var(--tab-active, #fff); font: 700 .85rem system-ui, sans-serif; cursor: pointer; }
+.pl-game-play .pl-count { font-size: 1rem; min-width: 1ch; text-align: center; }
+.pl-game-play[aria-pressed="true"] { background: var(--play, #2e7d32); color: #fff; }   /* Guess! while the sound plays */
+.pl-game-play[data-waiting] { background: #f5c518; color: #1b1e22; }   /* Ready… while the next round is counted */
+.pl-game-play:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.pl-tally { display: flex; gap: 18px; margin: 0; font: 600 1.05rem system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--text, #1b1e22); }
+.pl-tally > span { display: inline-flex; align-items: center; gap: 5px; }
+.pl-tally svg, .pl-choice svg { width: 20px; height: 20px; fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.pl-tally .right svg, .pl-choice[data-state="right"] svg { stroke: #1e9e35; }
+.pl-tally .wrong svg, .pl-choice[data-state="wrong"] svg { stroke: #d63527; }
+.pl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pl-choices { display: flex; flex-direction: column; gap: 8px; }
+.pl-choice { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; padding: 8px 14px; border: 1px solid var(--line, #c3c8ce); border-radius: 10px; background: none; color: var(--text, #1b1e22); font: 600 .95rem system-ui, sans-serif; text-align: left; cursor: pointer; overflow-wrap: anywhere; transition: background-color .15s, border-color .15s; }
+.pl-choice:hover:not(:disabled) { background: var(--hover, #0001); }
+.pl-choice:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
+.pl-choice:disabled { cursor: default; color: var(--text, #1b1e22); opacity: 1; }
+.pl-choice:disabled:not([data-state]) { opacity: .55; }
+.pl-choice[data-state="right"] { border-color: #1e9e35; background: color-mix(in srgb, #1e9e35 20%, transparent); }
+.pl-choice[data-state="wrong"] { border-color: #d63527; background: color-mix(in srgb, #d63527 20%, transparent); }
+@media (prefers-reduced-motion: reduce) { .pl-choice { transition: none; } }
 /* a song's copies: one line per app, its button (in the app's colour, filled when the song holds a copy) then the
    summary of what was copied; the buttons share one width (grid), the summaries wrap */
 .pl-song-body { container: plsong / inline-size; }
