@@ -16,7 +16,7 @@
 .pl-toggle:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: -2px; }
 .pl-toggle svg { flex: none; width: 16px; height: 16px; color: var(--muted, #5d646c); transition: rotate .15s; }
 .pl-toggle[aria-expanded="true"] svg { rotate: 90deg; }
-.pl-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pl-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* one line, cut with an ellipsis (the whole name in its tooltip) */
 .pl-card-head .pl-label { font-weight: 600; }
 .pl-note { flex: none; color: var(--muted, #5d646c); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .pl-body { padding: 0 10px 10px; }
@@ -143,3 +143,14 @@
 .pl-toast.show { animation: pl-toast 7s ease forwards; }
 @keyframes pl-toast { 0% { opacity: 0; transform: translateY(6px); } 6%, 80% { opacity: .96; transform: none; } 100% { opacity: 0; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .pl-toast.show { animation-name: pl-toast-rm; } @keyframes pl-toast-rm { 0%, 85% { opacity: .96; } 100% { opacity: 0; } } }
+
+/* reordering a song: a grip at the left, centred on the whole card (closed or open); the card follows the pointer, a line shows where it lands */
+.pl-song { position: relative; padding-left: 18px; }
+.pl-grip { position: absolute; left: 1px; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 20px; height: 40px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted, #5d646c); cursor: grab; touch-action: none; }
+.pl-grip svg { width: 16px; height: 16px; }
+.pl-grip:hover { color: var(--text, #1b1e22); background: var(--hover, rgba(128, 128, 128, .15)); }
+.pl-grip:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: -2px; }
+.pl-song.pl-dragging { z-index: 5; opacity: .92; box-shadow: 0 6px 18px var(--shadow, rgba(0, 0, 0, .3)); background: var(--tab-active, #fff); pointer-events: none; }
+.pl-song.pl-dragging .pl-grip { cursor: grabbing; pointer-events: auto; }
+.pl-song.pl-drop-before { box-shadow: 0 -3px 0 0 var(--focus, #2462c4); }
+.pl-song.pl-drop-after { box-shadow: 0 3px 0 0 var(--focus, #2462c4); }

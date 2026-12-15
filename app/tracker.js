@@ -280,7 +280,7 @@
       copied: 'playlistsCopied', copyFailed: 'playlistsCopyFailed', copy_metronome: 'playlistsCopyMetronome', copy_drone: 'playlistsCopyDrone', copy_player: 'playlistsCopyPlayer', structure: 'playlistsStructure',
       metronome: 'metronome', drone: 'drone', player: 'player', life: 'l2lLife',
       playlists: 'playlists', rename: 'l2lRename', delete: 'l2lDelete', save: 'l2lSave', newPlaylist: 'playlistsAdd', confirmDelete: 'playlistsConfirmDelete', confirmSong: 'l2lConfirm', daysDone: 'playlistsDaysDone',
-      play: 'playlistsPlay', stop: 'playlistsStop', export: 'playlistsExport', exportShort: 'playlistsExportShort', exported: 'playlistsExported', imported: 'playlistsImported', importHint: 'playlistsImportHint', backupHint: 'playlistsBackupHint', importAsk: 'playlistsImportAsk', importOk: 'playlistsImportOk', importFailed: 'playlistsImportFailed',
+      play: 'playlistsPlay', stop: 'playlistsStop', export: 'playlistsExport', exportShort: 'playlistsExportShort', exported: 'playlistsExported', imported: 'playlistsImported', importHint: 'playlistsImportHint', backupHint: 'playlistsBackupHint', reorder: 'playlistsReorder', importAsk: 'playlistsImportAsk', importOk: 'playlistsImportOk', importFailed: 'playlistsImportFailed',
       tick: 'playlistsTick', doneShare: 'playlistsDoneShare', color: 'playlistsColor', colorN: 'playlistsColorN',
       load: 'playlistsLoad', loadTitle: 'playlistsLoadTitle', loaded: 'playlistsLoaded', loadFailed: 'playlistsLoadFailed',
       openFile: 'playlistsOpenFile', otherFile: 'playlistsOtherFile',

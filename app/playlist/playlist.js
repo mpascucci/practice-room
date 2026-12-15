@@ -66,16 +66,31 @@
     try { localStorage.setItem(`${OLD_KEY}:done`, localStorage.getItem(OLD_KEY)); localStorage.removeItem(OLD_KEY); } catch {}
   }
   // The place of a new song: after all the others (songs added in the same millisecond keep their order).
-  const nextN = () => Math.max(Date.now() * 1000, ...Object.values(extras).map((s) => (Number.isFinite(s.n) ? s.n + 1 : 0)));
+  const STEP = 1024;   // a place is about 1.7e18: a float there cannot tell n from n + 1, so places are this far apart
+  const nextN = () => Math.max(Date.now() * 1000, ...Object.values(extras).map((s) => (Number.isFinite(s.n) ? s.n + STEP : 0)));
   // The playlists, from the tracker: [{ id, name, color (1..10), songs }], each song
   // its copies' object with the tracker's id, title, level (0..1), today (ticked today); songs in the order added.
   function lists() {
-    return tasks.areas().filter((a) => a.type === 'tasks').map((a) => ({
+    let fixed = false;
+    const out = tasks.areas().filter((a) => a.type === 'tasks').map((a) => ({
       id: a.id, name: a.name, color: a.color ?? tasks.white,
       songs: tasks.list(a.id).filter((it) => it.title !== undefined)
-        .map((it) => Object.assign(extras[it.id] ??= { n: it.made * 1000 }, { id: it.id, title: it.title, level: it.level, today: it.today, days: it.days }))
-        .sort((x, y) => (x.n ?? 0) - (y.n ?? 0)),
+        .map((it) => {
+          const e = extras[it.id] ??= {};
+          // a song without a place (older saves) takes the time it was made, once and for good: the tracker's own order is
+          // by memory level, which a tick changes, and the cards must not move then
+          if (!Number.isFinite(e.n)) { e.n = (it.made || 0) * 1000; fixed = true; }
+          return Object.assign(e, { id: it.id, title: it.title, level: it.level, today: it.today, days: it.days, made: it.made });
+        })
+        .sort((x, y) => x.n - y.n || (x.made ?? 0) - (y.made ?? 0) || x.id.localeCompare(y.id)),
     }));
+    // the same place twice (songs added within one millisecond: at this size 1 is lost in a float, so they came out equal and
+    // the tracker's order, by memory level, decided): handed out again, in the order they are shown now, once and for good
+    for (const p of out) for (let k = 1; k < p.songs.length; k++) {
+      if (p.songs[k].n <= p.songs[k - 1].n) { p.songs[k].n = p.songs[k - 1].n + STEP; fixed = true; }
+    }
+    if (fixed) save();
+    return out;
   }
 
   // search: case and accents ignored ("cafe" finds "Café")
@@ -93,7 +108,7 @@
     button.setAttribute('aria-expanded', String(!body.hidden));
     button.setAttribute('aria-controls', body.id = `pl-${id}`);
     button.innerHTML = CHEVRON;
-    button.append(Object.assign(el('span', 'pl-label'), { textContent: label }));
+    button.append(Object.assign(el('span', 'pl-label'), { textContent: label, title: label }));
     if (note) button.append(Object.assign(el('span', 'pl-note'), { textContent: note }));
     button.addEventListener('click', () => {   // from what is shown (a search may have unfolded it)
       const show = body.hidden;
@@ -459,7 +474,7 @@
     heard.set(key, audio);
   }
 
-  // A playlist as a file (downloaded): a printable page with only its title and its songs, alphabetically, each with its
+  // A playlist as a file (downloaded): a printable page with only its title and its songs, in the playlist's order, each with its
   // final tempo (its metronome copy's bpm × multiplier); inside it, as
   // JSON for a later import, the playlist (name, colour, songs in their order, each with its copies: the player's file by
   // reference and the name of its .1pr, never the audio; no history):
@@ -472,7 +487,7 @@
     const lang = document.documentElement.lang || 'en';
     // each song's final tempo: its metronome copy's, multiplier included (none without a copy)
     const bpm = (s) => { const m = s.metronome?.data; return Number.isFinite(m?.bpm) ? Math.round(m.bpm * (Number.isFinite(m.mult) ? m.mult : 1)) : null; };
-    const rows = p.songs.map((s) => ({ title: s.title, bpm: bpm(s) })).sort((a, b) => a.title.localeCompare(b.title, lang, { sensitivity: 'base', numeric: true }));
+    const rows = p.songs.map((s) => ({ title: s.title, bpm: bpm(s) }));   // in the playlist's own order
     const html = `<!DOCTYPE html>
 <html lang="${esc(lang)}">
 <head>
@@ -582,6 +597,86 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
   const shade = (n) => `var(--l2l-c${n})`;
   const deep = (n) => (n === tasks.white ? 'var(--focus, #2462c4)' : `var(--l2l-d${n}, var(--focus, #2462c4))`);
 
+  // Reordering the songs of a playlist: a grip at the left of the card, centred on it (also when it is open), dragged
+  // with the pointer (mouse or finger: pointer events, so touch screens too); the arrow keys move it too. The order is
+  // the songs' `n`: the dropped song takes the place of the target and the existing `n` values are handed out again in
+  // the new order (a fraction between two does not fit: they are around 1.7e18). It is the user's, never the memory bars'.
+  const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></g></svg>';
+  function moveSong(id, targetId, after) {
+    const p = lists().find((x) => x.songs.some((y) => y.id === id));
+    if (!p || !p.songs.some((y) => y.id === targetId)) return false;
+    const ns = p.songs.map((y) => y.n), ids = p.songs.map((y) => y.id).filter((i) => i !== id);
+    ids.splice(ids.indexOf(targetId) + (after ? 1 : 0), 0, id);
+    ids.forEach((i, k) => { extras[i].n = ns[k]; });
+    save();
+    render();
+    root.querySelector(`.pl-song[data-song="${id}"] .pl-grip`)?.focus({ preventScroll: true });
+    return true;
+  }
+  function gripFor(li, song) {
+    const grip = el('button', 'pl-grip');
+    grip.type = 'button';
+    grip.innerHTML = GRIP;
+    grip.title = text('reorder');
+    grip.setAttribute('aria-label', `${text('reorder')}: ${song.title}`);
+    li.dataset.song = song.id;
+    const clear = () => { for (const e of li.parentElement?.querySelectorAll('.pl-drop-before, .pl-drop-after') || []) e.classList.remove('pl-drop-before', 'pl-drop-after'); };
+    let drag = null;
+    const others = () => [...li.parentElement.children].filter((x) => x !== li);
+    // where it would land: the card under the pointer, above or below its middle
+    const target = (y) => {
+      for (const x of others()) { const r = x.getBoundingClientRect(); if (y >= r.top && y <= r.bottom) return { x, after: y > r.top + r.height / 2 }; }
+      const all = others();
+      if (!all.length) return null;
+      const first = all[0], last = all[all.length - 1];
+      return y < first.getBoundingClientRect().top ? { x: first, after: false } : y > last.getBoundingClientRect().bottom ? { x: last, after: true } : null;
+    };
+    let scroller = null;   // found at the press: the card is not in the page yet when it is made
+    const frame = () => {   // near the edge of the list: it scrolls under the finger
+      if (!drag) return;
+      const r = scroller.getBoundingClientRect(), edge = 44;
+      const d = drag.y < r.top + edge ? -(r.top + edge - drag.y) / 3 : drag.y > r.bottom - edge ? (drag.y - (r.bottom - edge)) / 3 : 0;
+      if (d) { scroller.scrollTop += d; place(); }
+      drag.raf = requestAnimationFrame(frame);
+    };
+    const place = () => {
+      li.style.translate = `0 ${drag.y - drag.startY + scroller.scrollTop - drag.startScroll}px`;
+      clear();
+      drag.to = target(drag.y);
+      if (drag.to) drag.to.x.classList.add(drag.to.after ? 'pl-drop-after' : 'pl-drop-before');
+    };
+    const end = (drop) => {
+      if (!drag) return;
+      cancelAnimationFrame(drag.raf);
+      const to = drag.to;
+      drag = null;
+      li.classList.remove('pl-dragging');
+      li.style.translate = '';
+      clear();
+      if (drop && to) moveSong(song.id, to.x.dataset.song, to.after);
+    };
+    grip.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      scroller = li.closest('.pl-scroll') || document.scrollingElement;
+      drag = { y: e.clientY, startY: e.clientY, startScroll: scroller.scrollTop, to: null, raf: 0 };
+      li.classList.add('pl-dragging');
+      drag.raf = requestAnimationFrame(frame);
+    });
+    grip.addEventListener('pointermove', (e) => { if (drag) { drag.y = e.clientY; place(); } });
+    grip.addEventListener('pointerup', () => end(true));
+    grip.addEventListener('pointercancel', () => end(false));
+    grip.addEventListener('lostpointercapture', () => end(false));
+    grip.addEventListener('keydown', (e) => {   // the keyboard: one place up or down
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const next = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
+      if (next?.dataset.song) moveSong(song.id, next.dataset.song, e.key === 'ArrowDown');
+    });
+    return grip;
+  }
+
   // A song: its title line (folds it) with the tick beside it, then its memory bar, then what it holds.
   function songCard(song, color) {
     const li = el('li', 'pl-song'), top = el('div', 'pl-song-top'), body = el('div', 'pl-song-body');
@@ -622,6 +717,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     bar.append(fill);
     top.insertBefore(bar, tick);   // after the title and its preview button, before the tick
     li.append(top, body);
+    li.append(gripFor(li, song));   // centred on the card by its CSS
     return li;
   }
 
