@@ -653,6 +653,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     open.add(id);
     search.value = '';
     render();
+    host.showPlaylists?.();   // the panel opens on them, wherever the import came from
     say(text('imported', { t: clean(d.name) }));
   }
   function importList() {
@@ -802,7 +803,12 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       paintPlay(play, song.title);
     }
     top.append(tick);
-    top.addEventListener('click', (e) => { if (!e.target.closest('button')) top.querySelector('.pl-toggle').click(); });   // the free space of the line folds / unfolds too
+    // the free space of the line folds / unfolds too. A button is looked for in the path the click took, not from its target:
+    // a handler may already have replaced the icon clicked (the preview's repaint, the tick's render), detaching it.
+    top.addEventListener('click', (e) => {
+      const path = e.composedPath();
+      if (!path.slice(0, path.indexOf(top)).some((n) => n.tagName === 'BUTTON')) top.querySelector('.pl-toggle').click();
+    });
     const pct = Math.round((song.level ?? 0) * 100);
     const bar = el('div', 'pl-bar'), fill = el('i', '');
     bar.setAttribute('role', 'meter');

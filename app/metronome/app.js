@@ -1960,7 +1960,7 @@ $('presetFile').addEventListener('change', async (e) => {
   try { p = normPreset(readPresetFile(await file.text())); } catch {}
   addImportedPreset(p);
 });
-// A preset from a link, once confirmed: added to the list, which is shown.
+// A preset from a link, once confirmed: added to the list and loaded.
 const presetImportDialog = $('presetImportDialog');
 let presetToImport = null;
 function askImportPreset(p) {
@@ -1973,9 +1973,8 @@ $('presetImportCancel').addEventListener('click', () => presetImportDialog.close
 $('presetImportForm').addEventListener('submit', (e) => {
   e.preventDefault();
   presetImportDialog.close();
-  renderPresets();
-  if (!presetsDialog.open) presetsDialog.showModal();
-  addImportedPreset(presetToImport);
+  if (addImportedPreset(presetToImport)) applyPreset(presetToImport);   // in the list, and loaded: the metronome shows it
+  else if (!presetsDialog.open) presetsDialog.showModal();   // the list is full: its message
 });
 // Adds an imported preset (a file, or a link: #preset= in the shell, see presetLink) to the list: the same label is overwritten.
 function addImportedPreset(p) {

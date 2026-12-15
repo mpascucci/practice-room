@@ -338,16 +338,17 @@
       tasks: window.Learn2learn?.tasks,   // a playlist is an area of tasks of the tracker, its songs tasks
       text: (key, params) => t(KEYS[key], params), icon: appIcon, color: (app) => `var(--${app})`,
       capture, apply, savePrf, saveTake, pickFile, pickAny, fileKey, dataSaved, playerKey: () => playerKey, playerAudio,
+      showPlaylists: () => { setView('playlists'); set(true, false, false); },   // after an import: the panel shows the playlists
     });
-    // A link made by an exported playlist (#import=…): the panel opens on Playlists and asks to import; the fragment is dropped.
+    // A link made by an exported playlist (#import=…): it asks to import and, once imported, the panel opens on the playlists; the fragment is dropped.
     // #playlists (or #tracker) alone opens the panel on that view.
     const fromLink = () => {
       const m = /^#import=([zj][\w-]+)$/.exec(location.hash), v = /^#(playlists|tracker)$/.exec(location.hash);
       if (!m && !v) return;
       history.replaceState(null, '', location.pathname + location.search);
-      setView(m ? 'playlists' : v[1]);
+      if (m) { Playlist.importLink(m[1]); return; }   // asks first; the panel opens on the playlists once imported
+      setView(v[1]);
       set(true, false, false);
-      if (m) Playlist.importLink(m[1]);
     };
     fromLink();
     addEventListener('hashchange', fromLink);
