@@ -602,10 +602,12 @@
   async function songGet(key) {
     const rec = await idb('readonly', (st) => st.get(key), 'songs');
     if (!rec?.blob) return null;
+    // read whole before the record is written back: in WebKit writing it kills the blob just read (NotSupportedError on play)
+    const blob = new Blob([await rec.blob.arrayBuffer()], { type: rec.blob.type || rec.type });
     rec.used = Date.now();
     stored.set(key, { size: rec.size, used: rec.used });
-    idb('readwrite', (st) => st.put(rec, key), 'songs').catch(() => {});
-    return rec.blob;
+    idb('readwrite', (st) => st.put({ ...rec, blob }, key), 'songs').catch(() => {});
+    return rec.name ? new File([blob], rec.name, { type: blob.type }) : blob;
   }
   const storedBytes = () => [...stored.values()].reduce((n, v) => n + v.size, 0);
   async function budget() {
@@ -647,7 +649,9 @@
       if (stored.has(key)) {   // already there: only used again
         stored.get(key).used = Date.now();
       } else {
-        const rec = { blob: audio, name: audio.name || '', type: audio.type || '', size: audio.size, used: Date.now() };
+        // a copy of the bytes: WebKit stored the audio sliced out of an imported ZIP as the whole ZIP
+        const blob = new Blob([await audio.arrayBuffer()], { type: audio.type });
+        const rec = { blob, name: audio.name || '', type: audio.type || '', size: audio.size, used: Date.now() };
         await idb('readwrite', (st) => st.put(rec, key), 'songs');
         stored.set(key, { size: rec.size, used: rec.used });
         navigator.storage?.persist?.().catch?.(() => {});
@@ -663,7 +667,8 @@
       const keys = await idb('readonly', (st) => st.getAllKeys());
       for (const k of keys) { if (used.has(k)) clips.add(k); else idb('readwrite', (st) => st.delete(k)).catch(() => {}); }
       const recs = await idb('readonly', (st) => st.getAll(), 'songs'), skeys = await idb('readonly', (st) => st.getAllKeys(), 'songs');
-      skeys.forEach((k, i) => { if (used.has(k)) stored.set(k, { size: recs[i].size || 0, used: recs[i].used || 0 }); else idb('readwrite', (st) => st.delete(k), 'songs').catch(() => {}); });
+      // (a blob that is not of the size noted was stored whole with the file it was cut from, see storeSong: unplayable)
+      skeys.forEach((k, i) => { if (used.has(k) && recs[i].blob?.size === recs[i].size) stored.set(k, { size: recs[i].size || 0, used: recs[i].used || 0 }); else idb('readwrite', (st) => st.delete(k), 'songs').catch(() => {}); });
       render();
     } catch {}
   }
