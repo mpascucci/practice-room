@@ -1134,6 +1134,48 @@
     flush();
     return new Blob(parts, { type: 'application/zip' });
   }
+  // The exported page's own player (ZIP with audio, once unzipped): one song at a time, the button showing the time left,
+  // as the preview's; a click stops it. A button shows only if its file can be read.
+  const PLAY_RING = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8.5v7l5.5-3.500z" fill="currentColor"/></svg>';
+  const PAGE_PLAYER = `
+(function () {
+  var ear = new Audio(), on = null, icon = '';
+  function stop() {
+    if (!on) return;
+    ear.pause();
+    on.innerHTML = icon;
+    on.setAttribute('aria-pressed', 'false');
+    on = null;
+  }
+  function count() {
+    if (!on) return;
+    var left = Math.ceil(ear.duration - ear.currentTime);
+    on.textContent = !isFinite(left) ? '…' : left < 60 ? left : Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2);
+  }
+  function fail(b) { if (on === b) stop(); b.hidden = true; }
+  ear.addEventListener('timeupdate', count);
+  ear.addEventListener('loadedmetadata', count);
+  ear.addEventListener('ended', stop);
+  ear.addEventListener('error', function () { if (on) fail(on); });
+  Array.prototype.forEach.call(document.querySelectorAll('.play'), function (b) {
+    // shown only once its file is found (not when the page is opened without the audio folder, e.g. inside the ZIP)
+    var probe = new Audio();
+    probe.preload = 'metadata';
+    probe.onloadedmetadata = function () { b.hidden = false; probe.onloadedmetadata = null; probe.removeAttribute('src'); probe.load(); };
+    probe.src = b.getAttribute('data-src');
+    b.addEventListener('click', function () {
+      if (on === b) { stop(); return; }
+      stop();
+      on = b;
+      icon = b.innerHTML;
+      b.setAttribute('aria-pressed', 'true');
+      ear.src = b.getAttribute('data-src');
+      count();
+      ear.play().catch(function (e) { if (e.name !== 'AbortError') fail(b); });
+    });
+  });
+})();
+`;
   async function buildPage(p, { tempo = true, markers = true, links = true } = {}, audio = null) {
     const data = { app: 'One Practice Room', kind: 'playlist', version: 1, exported: new Date().toISOString(), name: p.name, color: p.color,
       songs: p.songs.map((s) => { const { n, ...c } = copies(s); return { title: s.title, ...c }; }) };
@@ -1141,7 +1183,8 @@
     const lang = document.documentElement.lang || 'en';
     // each song's final tempo: its metronome copy's, multiplier included (none without a copy)
     const bpm = (s) => { const m = s.metronome?.data; return Number.isFinite(m?.bpm) ? Math.round(m.bpm * (Number.isFinite(m.mult) ? m.mult : 1)) : null; };
-    const rows = p.songs.map((s) => ({ title: s.title, bpm: tempo ? bpm(s) : null, marks: markers ? markerNames(s) : [], url: links ? copies(s).link : '' }));   // in the playlist's own order
+    const rows = p.songs.map((s) => ({ title: s.title, bpm: tempo ? bpm(s) : null, marks: markers ? markerNames(s) : [], url: links ? copies(s).link : '', audio: audio?.find((a) => a.key === keyOf(s))?.path }));   // in the playlist's own order
+    const playable = rows.some((r) => r.audio);
     const html = `<!DOCTYPE html>
 <html lang="${esc(lang)}">
 <head>
@@ -1156,20 +1199,37 @@
   .bpm { margin-left: .4em; color: #5d646c; font-size: calc(1em - 2pt); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .marks { color: #5d646c; font: .8rem/1.3 system-ui, sans-serif; }
   .marks b { font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
-  .import { margin: 2rem 0 0; padding: 12px 16px; border: 1px solid #ccd; border-radius: 10px; color: #5d646c; font: .85rem/1.4 system-ui, sans-serif; }
+  .import { margin: 2rem 0 0; padding: 16px; border: 1px solid #ccd; border-radius: 10px; color: #5d646c; font: .85rem/1.4 system-ui, sans-serif; }
   .import a { color: #2462c4; }
+  .import p { margin: .5em 0; }
+  .import p:first-child { margin-top: 0; }
+  .import p:last-child { margin-bottom: 0; }
+  .import .import-lead { text-align: center; }
+  .import .import-go { margin: 1em 0; text-align: center; }
+  .import .import-go ~ p { text-align: justify; }
+  .import-go a { display: inline-block; padding: .6em 1.2em; border-radius: 999px; background: #dbe8fb; color: #1b4f99; font-weight: 600; text-decoration: none; }
+  .import-go a:hover { background: #c8dbf8; }
   .open-link { margin-left: .4em; color: #2462c4; }
-  .open-link svg { width: .9em; height: .9em; vertical-align: -.08em; }
-  @media print { body { margin: 0 auto; } .import, .open-link { display: none; } }
+  .open-link svg { width: .9em; height: .9em; vertical-align: -.08em; }${playable ? `
+  .play { display: inline; margin: 0 0 0 .4em; padding: 0; border: 0; background: none; color: #2462c4; font: inherit; cursor: pointer; }
+  .play svg { width: 1.17em; height: 1.17em; vertical-align: -.22em; }
+  .play[aria-pressed="true"] { padding: .15em .45em; border: 1.5px solid currentColor; border-radius: 999px; font: 600 .98rem/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .play[hidden] { display: none; }` : ''}
+  @media print { body { margin: 0 auto; } .import, .open-link, .play { display: none; } }
 </style>
 </head>
 <body>
 <h1>${esc(p.name)}</h1>
 <ol>
-${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} BPM)</span>` : ''}${r.url ? `<a class="open-link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" title="${esc(text('linkOpen'))}" aria-label="${esc(text('linkOpen'))}">${GLOBE_ICON}</a>` : ''}${r.marks.length ? `<div class="marks"><b>${esc(text('markersLabel'))}:</b> ${r.marks.map(esc).join(', ')}</div>` : ''}</li>`).join('\n')}
+${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} BPM)</span>` : ''}${r.audio ? `<button type="button" class="play" hidden aria-pressed="false" aria-label="Play ${esc(r.title)}" data-src="${esc(r.audio.split('/').map(encodeURIComponent).join('/'))}">${PLAY_RING}</button>` : ''}${r.url ? `<a class="open-link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" title="${esc(text('linkOpen'))}" aria-label="${esc(text('linkOpen'))}">${GLOBE_ICON}</a>` : ''}${r.marks.length ? `<div class="marks"><b>${esc(text('markersLabel'))}:</b> ${r.marks.map(esc).join(', ')}</div>` : ''}</li>`).join('\n')}
 </ol>
-<p class="import">${esc(text('importHint', { app: '\u0001' })).replace('\u0001', () => `<a href="${esc(link)}">One Practice Room</a>`)}</p>
-<script type="application/json" id="one-practice-room-playlist">${JSON.stringify(audio ? { ...data, audio } : data).replace(/</g, '\\u003c')}</script>
+<div class="import" lang="en">
+  <p class="import-lead">This playlist can be imported in <a href="https://mpascucci.github.io/practice-room/#metronome">One Practice Room</a>, an app for music practice.</p>
+  <p class="import-go"><a href="${esc(link)}">Open the app online and import the playlist</a></p>
+  <p>Already have the app <b>installed</b>? Open it, go to Playlists, click Import and select the file you received.</p>${audio?.length ? `
+  <p>This playlist was exported with audio files: directly import the playlist <b>ZIP</b> file to import the audios.</p>` : ''}
+</div>
+<script type="application/json" id="one-practice-room-playlist">${JSON.stringify(audio ? { ...data, audio } : data).replace(/</g, '\\u003c')}</script>${playable ? `\n<script>${PAGE_PLAYER}</script>` : ''}
 </body>
 </html>
 `;
