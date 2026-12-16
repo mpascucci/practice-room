@@ -12,7 +12,7 @@
 .pl-card { border: 1px solid var(--line, #c3c8ce); border-radius: 10px; background: var(--tab-active, #fff); color: var(--text, #1b1e22); }
 .pl-song { border: 1px solid var(--line, #c3c8ce); border-radius: 8px; background: var(--hover, transparent); }
 .pl-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 40px; padding: 8px 10px 8px 6px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.pl-song-head { min-height: 34px; padding: 6px 8px 6px 4px; font-size: .92rem; }
+.pl-song-head { min-height: 34px; padding: 6px 4px; }
 .pl-toggle:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: -2px; }
 .pl-toggle svg { flex: none; width: 16px; height: 16px; color: var(--muted, #5d646c); transition: rotate .15s; }
 .pl-toggle[aria-expanded="true"] svg { rotate: 90deg; }
@@ -26,11 +26,12 @@
 /* a playlist in its area's colour (the tracker's light shades, light in any theme: dark text on them) */
 .pl-card[data-tinted] { --text: #1b1e22; --muted: #4f565e; --line: #0000001f; --hover: #ffffff73; --press: #ffffffa6; background: var(--pl-bg); color: var(--text); }
 .pl-card[data-tinted] .pl-song { background: #ffffff8c; }
-/* a song: its title line its preview button right after the title, then the memory bar and the tick */
+/* a song: its title line: the fold chevron, the preview button, the title, then the memory bar and the tick */
 .pl-song-top { display: flex; align-items: center; cursor: pointer; }   /* a click on its free space folds / unfolds the card too (playlist.js) */
 .pl-song-top > button { cursor: pointer; }
 .pl-song-top > .pl-grip { cursor: grab; }
-.pl-song-top .pl-toggle { flex: 0 1 auto; width: auto; min-width: 0; }   /* as wide as the title: the preview button follows it */
+.pl-song-top .pl-toggle { flex: none; width: auto; }   /* the chevron only */
+.pl-song-top .pl-label { flex: 0 1 auto; margin-right: 8px; font-size: .92rem; }
 .pl-song-top .pl-bar { flex-basis: 21%; min-width: 28px; margin: 0 10px 0 auto; }   /* 70% of the playlist bar (30%), at the right, before the tick */
 .pl-play { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-right: 6px; padding: 0; border: 0; border-radius: 50%; background: var(--play, #2e7d32); color: #fff; cursor: pointer; }
 .pl-play svg { width: 13px; height: 13px; }

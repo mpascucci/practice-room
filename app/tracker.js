@@ -91,6 +91,8 @@
   }, true);
   closeBtn.addEventListener('click', () => set(false, true));
   twinBtn.addEventListener('click', () => setView(other()));
+  // the icon beside the title switches too (the keyboard has the twin button)
+  for (const icon of root.querySelectorAll('.tracker-title > svg')) icon.addEventListener('click', () => setView(other()));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open && !WIDE.matches && !document.querySelector('dialog[open]')) set(false, true); });
 
   // The guided tour points at the app: the drawer makes way for it.

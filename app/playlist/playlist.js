@@ -354,7 +354,7 @@
       b.title = label;
       b.setAttribute('aria-label', `${label}: ${song.title}`);
       const icon = host.icon(app);
-      b.append(Object.assign(el('span', ''), { textContent: text('copy') }));   // "Copy", then the app's icon (its name is in the tooltip)
+      b.append(Object.assign(el('span', ''), { textContent: text('copy') }));   // "Save", then the app's icon (its name is in the tooltip)
       if (icon) b.append(icon);
       b.addEventListener('click', async () => {
         b.disabled = true;
@@ -1123,7 +1123,10 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       render();
       root.querySelector(`.pl-song [aria-controls="pl-${song.id}"]`)?.closest('.pl-song')?.querySelector('.pl-tick')?.focus();
     });
-    top.append(head('pl-song-head', song.id, song.title, '', body));
+    // the fold button holds only the chevron: the preview button sits between it and the title (a click on the title folds too)
+    const fold = head('pl-song-head', song.id, song.title, '', body), title = fold.querySelector('.pl-label');
+    fold.title = fold.ariaLabel = song.title;
+    top.append(fold);
     // its audio at hand: a preview from here (seen also folded)
     if (canPreview(song)) {
       const play = el('button', 'pl-play');
@@ -1134,7 +1137,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       top.append(play);
       paintPlay(play, song.title);
     }
-    top.append(tick);
+    top.append(title, tick);
     // the free space of the line folds / unfolds too. A button is looked for in the path the click took, not from its target:
     // a handler may already have replaced the icon clicked (the preview's repaint, the tick's render), detaching it.
     top.addEventListener('click', (e) => {
@@ -1151,7 +1154,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     fill.style.width = `${pct}%`;
     fill.style.background = deep(color);
     bar.append(fill);
-    top.insertBefore(bar, tick);   // after the title and its preview button, before the tick
+    top.insertBefore(bar, tick);   // after the title, before the tick
     li.append(top, body);
     top.prepend(gripFor(li, song));   // first in the title line: centred with the title, the card open or not
     return li;

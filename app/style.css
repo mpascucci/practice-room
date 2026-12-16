@@ -493,7 +493,7 @@ body {
 .tracker.open .tracker-panel { transform: none; visibility: visible; transition: transform .25s ease; box-shadow: -12px 0 32px var(--shadow); }
 .tracker-head { display: flex; align-items: center; justify-content: space-between; gap: 2px; padding: 10px 8px 10px 14px; border-bottom: 1px solid var(--line); }
 .tracker-title { display: flex; align-items: center; gap: 8px; }
-.tracker-title > svg { flex: none; width: 2rem; height: 2rem; }
+.tracker-title > svg { flex: none; width: 2rem; height: 2rem; cursor: pointer; }
 .tracker-head h2 { margin: 0; font-size: 1rem; }
 .tracker-sub { display: block; width: fit-content; font-size: .8rem; color: var(--muted); }
 .tracker-sub:hover { color: var(--text); }
