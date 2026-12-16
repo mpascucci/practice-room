@@ -134,6 +134,13 @@ output { font-variant-numeric: tabular-nums; color: var(--text); margin-left: 6p
     conic-gradient(rgb(0 0 0 / .28) var(--sweep), transparent 0);
 }
 .play.counting .sweep { display: block; animation: sweep 1s linear var(--n, 1); }
+/* An intro is playing (introPlaying() in app.js): the stop button turns hollow, running but not in the music yet,
+   with "intro" and the seconds left (s.0) in place of the square (a click still stops) */
+.play.leading { background: var(--panel); color: var(--stop); box-shadow: inset 0 0 0 3px var(--stop); }
+.play .lead { display: none; grid-area: 1 / 1; font: 700 .95rem/1 system-ui, sans-serif; pointer-events: none; }
+.play.leading .lead { display: grid; place-content: center; justify-items: center; gap: 2px; }
+#leadLeft { font-size: .7rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.play.leading .icon-stop { display: none; }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .row-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
@@ -487,6 +494,12 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .loop-pause .intro { flex: 0 0 auto; min-height: 0; height: 28px; padding: 0 10px; font-size: .8rem; }   /* tiny toggle; the label is the same in every language */
 .loop-pause .intro { width: var(--loop-toggle-w, auto); }   /* as wide as the Start/Stop Loop button, at every screen size (width measured in app.js) */
 .intro[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+/* While it plays: the intro button stays lit yellow, after fading twice on the first intro of a Play. Two iterations only: see "No infinite CSS
+   animation" in ARCHITECTURE. */
+.loop-pause .intro.leading { background: var(--mark); border-color: var(--mark); color: #1a1400; }
+.loop-pause .intro.leading:not(.flashed) { animation: introFlash .6s ease-in-out 2; }
+@keyframes introFlash { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .loop-pause .intro.leading:not(.flashed) { animation: none; } }
 
 /* Intro dialog: one section per mode, each opened by its radio; the other sections are dimmed and disabled */
 #introDialog, #dlDialog, #speedUpDialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 0; width: min(92vw, 400px); }
