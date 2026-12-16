@@ -96,7 +96,7 @@ const state = {
   tune: DEFAULT_TUNE,   // tune structure, music grid markdown (Structure dialog): shown above the beats; with Instrument its chords replace the notes
   structOn: false,   // the |A7| toggle: the structure is used (grid shown, even empty; chords; loop); off, it is ignored
   structPlay: { normal: 'chord', accent: 'bass' },   // Instrument with a structure: what each beat plays ('bass' | 'chord' | 'click' | 'perc')
-  transpose: { on: false, by: 5, dir: 1, every: 1 },   // Structure dialog: the chords move `by` semitones up (1) or down (-1) every `every` metronome cycles
+  transpose: { on: false, by: 5, dir: 1, every: 1 },   // Structure dialog: the chords move `by` semitones up (1) or down (-1) every `every` passes of the grid
   seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal' },   // beat sequence dialog: its controls, as last confirmed
 };
 const MODES = ['click', 'instrument', 'percussion', 'mute'];   // 'mute': no sound, light only
@@ -124,7 +124,7 @@ let nextBeat = 0;
 let barCounter = 0;      // measures played since start: picks the bar of the tune (playBars())
 let loopRestart = false; // a new loop: barCounter back to 0 at the next bar line
 let trShift = 0;         // semitones (0-11) the structure is transposed by now
-let trCycles = 0;        // metronome cycles (passes of all the measures) since the last transposition
+let trCycles = 0;        // passes of the whole grid since the last transposition
 let measureShift = 0;    // trShift of the measure being scheduled, chosen with measureBar
 let measureBar;          // the tune's bar of the measure being scheduled, chosen on its first beat (undefined: to choose)        // beat index of the next beat to schedule
 let queue = [];          // scheduled beats awaiting display: {m, i, t}
@@ -523,7 +523,8 @@ function scheduler() {
       nextBeat = 0;
       nextMeasure = (nextMeasure + 1) % state.measures.length;
       barCounter++;
-      if (nextMeasure === 0 && state.transpose.on && ++trCycles >= state.transpose.every) {   // a metronome cycle ended
+      const gridLen = playBars().length;   // the grid restarts when all its bars (or the selected ones) have been played
+      if (gridLen && barCounter % gridLen === 0 && state.transpose.on && ++trCycles >= state.transpose.every) {
         trShift = (trShift + state.transpose.by * state.transpose.dir + 12) % 12;
         trCycles = 0;
       }
@@ -1418,7 +1419,7 @@ structBtn.addEventListener('click', () => {
 syncStructBtn();
 $('gridEdit').addEventListener('click', openStructDialog);   // the same, from the full-screen grid (redrawn as the text changes)
 structDialog.addEventListener('click', (e) => { if (e.target === structDialog) structDialog.close(); });
-// Transpose controls (Structure dialog): on / off, interval, up / down, every N metronome cycles. A change while
+// Transpose controls (Structure dialog): on / off, interval, up / down, every N passes of the grid. A change while
 // playing takes effect at the next bar line; off goes back to the written key.
 const trOn = $('trOn'), trBy = $('trBy'), trDir = $('trDir'), trEvery = $('trEvery');
 function syncTranspose() {
