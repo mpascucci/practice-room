@@ -402,8 +402,8 @@
   function linkRow(song) {
     const li = el('li', 'pl-copy-row'), info = el('span', 'pl-info'), link = song.link;
     const opens = (node) => Object.assign(node, { href: link, target: '_blank', rel: 'noopener noreferrer', title: link });
-    // its coloured label, as the Save buttons: filled and opening the link once there is one
-    const tag = el(link ? 'a' : 'span', 'pl-copy pl-url-tag');
+    // its coloured label, as the Save buttons: once there is a link, filled and opening the link's dialog
+    const tag = el(link ? 'button' : 'span', 'pl-copy pl-url-tag');
     tag.innerHTML = URL_ICON;
     tag.prepend(Object.assign(el('span', ''), { textContent: text('linkTag') }));
     tag.dataset.held = String(!!link);
@@ -413,7 +413,8 @@
     edit.setAttribute('aria-label', `${edit.title}: ${song.title}`);
     edit.addEventListener('click', () => askLink(song));
     if (link) {
-      opens(tag).setAttribute('aria-label', `${text('linkOpen')}: ${song.title}`);
+      Object.assign(tag, { type: 'button', title: edit.title }).setAttribute('aria-label', `${edit.title}: ${song.title}`);
+      tag.addEventListener('click', () => askLink(song));
       const a = Object.assign(opens(el('a', 'pl-line pl-url')), { textContent: link.replace(/^https?:\/\/(www\.)?/, '') });
       const remove = Object.assign(el('button', 'pl-icon pl-edit'), { type: 'button', innerHTML: CROSS_ICON });
       remove.title = text('linkRemove');

@@ -170,7 +170,7 @@
 .pl-copies .pl-line { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-copies .pl-note-line { flex-basis: 100%; }
 span.pl-url-tag { cursor: default; }
-.pl-url-tag { justify-content: flex-end; text-decoration: none; }   /* the link's label: a coloured chip, as the Save buttons (.pl-copy) */
+.pl-url-tag { justify-content: flex-end; }   /* the link's label: a coloured chip, as the Save buttons (.pl-copy) */
 .pl-url { color: inherit; text-decoration: underline; }
 .pl-url:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 /* small text buttons beside the summaries: save the .1pr, Load, open the song's file */
