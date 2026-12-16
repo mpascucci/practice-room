@@ -488,12 +488,6 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .loop-pause .intro { width: var(--loop-toggle-w, auto); }   /* as wide as the Start/Stop Loop button, at every screen size (width measured in app.js) */
 .intro[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 
-/* Link dialog */
-#urlDialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 0; width: min(92vw, 400px); }
-#urlDialog::backdrop { background: var(--backdrop); }
-#urlInput { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: 1rem system-ui, sans-serif; }   /* 1rem: iOS zooms into smaller fields */
-#urlMsg { overflow-wrap: anywhere; }
-
 /* Intro dialog: one section per mode, each opened by its radio; the other sections are dimmed and disabled */
 #introDialog, #dlDialog, #speedUpDialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 0; width: min(92vw, 400px); }
 #introDialog::backdrop, #dlDialog::backdrop, #speedUpDialog::backdrop { background: var(--backdrop); }

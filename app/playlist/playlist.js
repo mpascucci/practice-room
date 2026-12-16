@@ -35,6 +35,10 @@
       out[app] = { data: c.data, info: typeof c.info === 'string' ? c.info.slice(0, 120) : '', at: Number(c.at) || 0 };
       if (typeof c.prf === 'string') out[app].prf = c.prf.slice(0, 200);   // the player's: the .1pr saved for it
     }
+    // the song's link, on its own (kept even if it cannot be downloaded); v6.57.45 kept it in the player's copy
+    const file = out.player?.data.file, link = s?.link || file?.url;
+    if (file?.url) { const { url, ...rest } = file; out.player.data = { ...out.player.data, file: rest }; }
+    if (link) { try { out.link = AudioUrl.address(link).slice(0, 2000); } catch {} }
     return out;
   }
   function loadExtras() {
@@ -130,6 +134,8 @@
   };
   const OPEN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   const GLOBE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.500 3.500 5.500 3.500 9s-1 6.500-3.500 9c-2.500-2.500-3.500-5.500-3.500-9s1-6.500 3.500-9z"/></g></svg>';
+  const CROSS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  const URL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const LOAD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h11M11 7l5 5-5 5M20 4v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const refocus = (song, sel) => root.querySelector(`.pl-song [aria-controls="pl-${song.id}"]`)?.closest('.pl-song')?.querySelector(sel)?.focus();
   const say = (msg) => { live.textContent = ''; live.textContent = msg; };
@@ -208,88 +214,79 @@
     audio.focus();
   }
 
-  // What a song keeps of its file: the name, its fingerprint and the link it was downloaded from.
-  const fileRef = (name, key, url) => ({ name, ...(key && { key }), ...(key && url && { url }) });
+  // What a song keeps of its file: the name and its fingerprint.
+  const fileRef = (name, key) => ({ name, ...(key && { key }) });
   // A link's audio (../audio-url.js; errors with a `code`). Downloads count: the app does not reload for an update meanwhile.
   let downloads = 0;
   async function fetchAudio(url, options) {
     downloads++;
     try { return await AudioUrl.download(AudioUrl.parse(url), options); } finally { downloads--; }
   }
-  const LINK_ERRORS = { cloud: 'linkCloud', bad: 'linkBad', insecure: 'linkInsecure', blocked: 'linkBlocked', offline: 'linkOffline', status: 'linkStatus', page: 'linkPage', big: 'linkBig', audio: 'linkNotAudio' };
+  const LINK_ERRORS = { bad: 'linkBad', insecure: 'linkInsecure', blocked: 'linkBlocked', offline: 'linkOffline', status: 'linkStatus', page: 'linkPage', big: 'linkBig', audio: 'linkNotAudio' };
   const linkError = (err) => text(LINK_ERRORS[err?.code] || 'linkBlocked', { t: err?.status });
   const sizeSoFar = (bytes, total) => (total ? `${Math.min(99, Math.round((100 * bytes) / total))}%`
     : new Intl.NumberFormat(document.documentElement.lang || 'en', { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 }).format(bytes / 1048576));
   const linkHost = (url) => { try { return new URL(AudioUrl.parse(url)).hostname; } catch { return ''; } };   // '': no usable link
 
-  // The song's file becomes this one (picked, or downloaded from `url`): by name and fingerprint, its audio kept at hand.
-  async function setFile(song, file, url = '') {
+  // The song's link, kept at once ('' removes it).
+  function setLink(song, link) {
+    const s = extras[song.id] ??= {};
+    if (link) s.link = song.link = link;
+    else { delete s.link; delete song.link; }
+    save();
+    render();
+  }
+
+  // The song's file becomes this one (picked, or downloaded): by name and fingerprint, its audio kept at hand.
+  // required: an unreadable file (no fingerprint) changes nothing and throws.
+  async function setFile(song, file, required = false) {
     let key = '';
     try { key = await host.fileKey(file); } catch {}
-    if (url && !key) throw Object.assign(new Error('audio'), { code: 'audio' });   // unreadable: a link is not lost silently
+    if (required && !key) throw Object.assign(new Error('audio'), { code: 'audio' });
     if (key) await keepAudio(key, file);   // at hand: loaded in the playlist
-    const s = extras[song.id] ??= {}, old = s.player?.data?.file;
-    s.player = { data: { file: fileRef(file.name, key, url || (old?.key === key ? old.url : '')) }, info: file.name, at: Date.now() };
+    const s = extras[song.id] ??= {};
+    s.player = { data: { file: fileRef(file.name, key) }, info: file.name, at: Date.now() };
     failed.delete(song.id);
     loads.delete(song.id);
     save();
     render();
   }
 
-  // The globe: a link to the song's audio, typed or pasted; downloaded at once, then kept with the song.
+  // The link row's pencil: the song's link, typed or pasted, and kept. Left empty, it is removed.
   function askLink(song) {
-    const abort = new AbortController();
     small('pl-link-dialog', (dialog, foot) => {
       const form = el('form', ''), row = el('div', 'pl-link-row'), input = el('input', ''), msg = el('p', 'pl-text pl-link-msg');
       const cancel = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('cancel') });
       const ok = Object.assign(el('button', 'pl-btn pl-primary'), { type: 'button', textContent: text('linkOk') });
-      Object.assign(input, { type: 'url', inputMode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, placeholder: 'https://…', value: song.player?.data?.file?.url || '' });
+      Object.assign(input, { type: 'url', inputMode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, placeholder: 'https://…', value: song.link || '' });
       input.setAttribute('aria-label', text('linkTitle'));
       msg.setAttribute('aria-live', 'polite');
       msg.textContent = text('linkHint');
       const tell = (t, bad = false) => { msg.textContent = t; msg.classList.toggle('pl-error', bad); };
-      // a cloud drive's link: said at once (typed or pasted), with what to do instead
-      const check = () => {
-        try { AudioUrl.parse(input.value); } catch (err) { if (err.code === 'cloud') { tell(linkError(err), true); return; } }
-        tell(text('linkHint'));
-      };
-      input.addEventListener('input', check);
+      input.addEventListener('input', () => tell(text('linkHint')));
       row.append(input);
       if (navigator.clipboard?.readText) {
         const paste = Object.assign(el('button', 'pl-btn pl-paste'), { type: 'button', textContent: text('paste') });
         paste.addEventListener('click', async () => {
-          try { input.value = (await navigator.clipboard.readText()).trim(); check(); }
+          try { input.value = (await navigator.clipboard.readText()).trim(); tell(text('linkHint')); }
           catch { tell(text('pasteFailed'), true); }   // not allowed: the field takes it by hand
           input.focus();
         });
         row.append(paste);
       }
-      const submit = async () => {
-        if (ok.disabled) return;
-        let url;
-        try { url = AudioUrl.parse(input.value); } catch (err) { tell(linkError(err), true); return; }
-        ok.disabled = input.disabled = true;
-        cancel.focus();
-        tell(text('linkLoading', { t: '' }));
-        try {
-          const file = await fetchAudio(url, { signal: abort.signal, onProgress: (b, total) => tell(text('linkLoading', { t: sizeSoFar(b, total) })) });
-          if (!/^(audio|video)\//.test(file.type) && !/\.1pr$/i.test(file.name)) throw Object.assign(new Error('audio'), { code: 'audio' });
-          if (abort.signal.aborted) return;
-          await setFile(song, file, url);
-          dialog.close();
-          refocus(song, '.pl-globe');
-        } catch (err) {
-          if (abort.signal.aborted) return;
-          ok.disabled = input.disabled = false;
-          tell(linkError(err), true);
-          input.focus();
+      const submit = () => {
+        let link = '';
+        if (input.value.trim()) {
+          try { link = AudioUrl.address(input.value); } catch (err) { tell(linkError(err), true); return; }
         }
+        if (link || song.link) setLink(song, link);
+        dialog.close();
+        refocus(song, '.pl-link-edit');
       };
       form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
       ok.addEventListener('click', submit);
       cancel.addEventListener('click', () => dialog.close());
-      dialog.addEventListener('close', () => abort.abort());   // Cancel or Esc: the download stops
       form.noValidate = true;
       form.append(Object.assign(el('p', 'pl-title'), { textContent: text('linkTitle') }), row, msg);
       dialog.append(form);
@@ -311,10 +308,8 @@
       name = await host.saveTake(format);
       if (!name) throw Object.assign(new Error('no file'), { noFile: true });
     }
-    // the link its audio comes from: the player's, else the one the song had for this same file
-    const old = song.player?.data?.file, link = d.fileUrl || (key && old?.key === key ? old.url : '');
     if (key) host.playerAudio(key).then((a) => { if (a) { hold(key, a); render(); } }).catch(() => {});   // at hand for the preview
-    return { data: { file: fileRef(name, key, link) }, info: name, at: Date.now() };
+    return { data: { file: fileRef(name, key) }, info: name, at: Date.now() };
   }
 
   // Load: every copy back into its app. The player needs the song's file: open there, or picked (Open …).
@@ -403,6 +398,33 @@
     else explainFile(song, 'needFileText', (f) => loadSong(song, { ...again, file: f }), () => loadSong(song, { ...again, noAudio: true }), from);
   }
 
+  // The third row: the song's link (opens in a new tab) with a cross that removes it, or "not set"; the pencil adds or changes it.
+  function linkRow(song) {
+    const li = el('li', 'pl-copy-row'), info = el('span', 'pl-info'), link = song.link;
+    const opens = (node) => Object.assign(node, { href: link, target: '_blank', rel: 'noopener noreferrer', title: link });
+    // its coloured label, as the Save buttons: filled and opening the link once there is one
+    const tag = el(link ? 'a' : 'span', 'pl-copy pl-url-tag');
+    tag.innerHTML = URL_ICON;
+    tag.prepend(Object.assign(el('span', ''), { textContent: text('linkTag') }));
+    tag.dataset.held = String(!!link);
+    li.style.setProperty('--pl-app', '#8a5cd0');
+    const edit = Object.assign(el('button', 'pl-icon pl-edit pl-link-edit'), { type: 'button', innerHTML: RENAME_ICON });
+    edit.title = text(link ? 'linkChange' : 'linkAdd');
+    edit.setAttribute('aria-label', `${edit.title}: ${song.title}`);
+    edit.addEventListener('click', () => askLink(song));
+    if (link) {
+      opens(tag).setAttribute('aria-label', `${text('linkOpen')}: ${song.title}`);
+      const a = Object.assign(opens(el('a', 'pl-line pl-url')), { textContent: link.replace(/^https?:\/\/(www\.)?/, '') });
+      const remove = Object.assign(el('button', 'pl-icon pl-edit'), { type: 'button', innerHTML: CROSS_ICON });
+      remove.title = text('linkRemove');
+      remove.setAttribute('aria-label', `${remove.title}: ${song.title}`);
+      remove.addEventListener('click', () => { setLink(song, ''); refocus(song, '.pl-link-edit'); });
+      info.append(a, remove, edit);
+    } else info.append(Object.assign(el('span', 'pl-line pl-unset'), { textContent: text('linkNotSet') }), edit);
+    li.append(tag, info);
+    return li;
+  }
+
   // One line per app: its copy button, then the summary of what the song holds from it; then Load and its outcome.
   function songBody(song, body) {
     // as a task's card in learn2learn: delete and rename, and the days it was done
@@ -484,16 +506,13 @@
           await setFile(song, file);
           refocus(song, '.pl-edit');
         });
-        const globe = Object.assign(el('button', 'pl-icon pl-edit pl-globe'), { type: 'button', innerHTML: GLOBE_ICON });
-        globe.title = text('linkAdd');
-        globe.setAttribute('aria-label', `${text('linkAdd')}: ${song.title}`);
-        globe.addEventListener('click', () => askLink(song));
-        info.append(edit, globe);
+        info.append(edit);
       }
       if (app === 'player' && failed.get(song.id) === 'prf') info.append(Object.assign(el('span', 'pl-note-line pl-error'), { textContent: text('prfGone') }));
       li.append(b, info);
       rows.append(li);
     }
+    rows.append(linkRow(song));   // the third row
     body.append(Object.assign(el('p', 'pl-muted pl-hint'), { textContent: text('songEmpty') }), rows);   // how the buttons work
     // Load, and what happened. Its label says what it loads: the metronome's copy, the player's (only once its audio is at hand:
     // until then, the file is asked by "Load audio file"), or both; with neither, "Load", disabled.
@@ -527,7 +546,8 @@
         db.disabled = true;
         try {
           const file = await fetchAudio(url, { onProgress: (b, total) => { label.textContent = text('linkLoading', { t: sizeSoFar(b, total) }); } });
-          reopen(song, file);   // checks that it is the song's audio, and keeps it
+          if (keyOf(song)) reopen(song, file);   // checks that it is the song's audio, and keeps it
+          else await setFile(song, file, true);   // the song has no file yet: this one
         } catch (err) {
           db.disabled = false;
           label.textContent = text('download');
@@ -543,10 +563,10 @@
     else {
       // Shown as soon as the card is open: without the audio at hand, the button to open it.
       if (res && Object.values(res).every((r) => r === 'ok' || r === 'noAudio') && !key) out.append(text('loaded'));
-      if (key && !inList) {   // its audio is nowhere at hand
-        const url = song.player.data.file.url, from = linkHost(url);
-        if (from) out.append(askDownload(url, from), ' ');   // an imported link: fetched only on this click
-        out.append(askFile());
+      if (!inList) {   // its audio is nowhere at hand
+        const from = song.link ? linkHost(song.link) : '';
+        if (from) out.append(askDownload(song.link, from), ' ');   // an imported link: fetched only on this click
+        if (key) out.append(askFile());
       }
     }
     if (out.firstChild) foot.append(out);
@@ -982,7 +1002,7 @@
   // What the page shows, asked before the download: its tempo and the song's markers; the heading and the
   // songs are always there. The last choices are kept under EXPORT_KEY. The hidden JSON and the link keep everything.
   const EXPORT_KEY = 'playlist:export';
-  const exportChoice = () => { let c = null; try { c = JSON.parse(localStorage.getItem(EXPORT_KEY)); } catch {} return { tempo: c?.tempo !== false, markers: c?.markers !== false }; };
+  const exportChoice = () => { let c = null; try { c = JSON.parse(localStorage.getItem(EXPORT_KEY)); } catch {} return { tempo: c?.tempo !== false, markers: c?.markers !== false, links: c?.links !== false }; };
   function askExport(p) {
     const saved = exportChoice(), boxes = {};
     small('pl-confirm', (d, f) => {
@@ -990,14 +1010,14 @@
       const ok = Object.assign(el('button', 'pl-btn pl-primary'), { type: 'button', textContent: text('exportShort') });
       cancel.addEventListener('click', () => d.close());
       ok.addEventListener('click', () => {
-        const choice = { tempo: boxes.tempo.checked, markers: boxes.markers.checked };
+        const choice = { tempo: boxes.tempo.checked, markers: boxes.markers.checked, links: boxes.links.checked };
         try { localStorage.setItem(EXPORT_KEY, JSON.stringify(choice)); } catch {}
         d.close();
         exportList(p, choice);
       });
       f.append(cancel, ok);
       d.append(Object.assign(el('p', 'pl-title'), { textContent: text('export') }));
-      for (const [k, key] of [['tempo', 'exportTempo'], ['markers', 'exportMarkers']]) {
+      for (const [k, key] of [['tempo', 'exportTempo'], ['markers', 'exportMarkers'], ['links', 'exportLinks']]) {
         const label = el('label', 'pl-check'), box = boxes[k] = el('input', '');
         box.type = 'checkbox';
         box.checked = saved[k];
@@ -1019,14 +1039,14 @@
         .sort((a, b) => a.t - b.t).map((x) => x.name.trim());
     } catch { return []; }
   }
-  async function exportList(p, { tempo = true, markers = true } = {}) {
+  async function exportList(p, { tempo = true, markers = true, links = true } = {}) {
     const data = { app: 'One Practice Room', kind: 'playlist', version: 1, exported: new Date().toISOString(), name: p.name, color: p.color,
       songs: p.songs.map((s) => { const { n, ...c } = copies(s); return { title: s.title, ...c }; }) };
     const link = `${APP_URL}#import=${await pack({ ...data, exported: undefined })}`;   // the app imports it when opened
     const lang = document.documentElement.lang || 'en';
     // each song's final tempo: its metronome copy's, multiplier included (none without a copy)
     const bpm = (s) => { const m = s.metronome?.data; return Number.isFinite(m?.bpm) ? Math.round(m.bpm * (Number.isFinite(m.mult) ? m.mult : 1)) : null; };
-    const rows = p.songs.map((s) => ({ title: s.title, bpm: tempo ? bpm(s) : null, marks: markers ? markerNames(s) : [] }));   // in the playlist's own order
+    const rows = p.songs.map((s) => ({ title: s.title, bpm: tempo ? bpm(s) : null, marks: markers ? markerNames(s) : [], url: links ? copies(s).link : '' }));   // in the playlist's own order
     const html = `<!DOCTYPE html>
 <html lang="${esc(lang)}">
 <head>
@@ -1042,14 +1062,16 @@
   .marks { color: #5d646c; font: .8rem/1.3 system-ui, sans-serif; }
   .marks b { font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
   .import { margin: 2rem 0 0; padding: 12px 16px; border: 1px solid #ccd; border-radius: 10px; color: #5d646c; font: .85rem/1.4 system-ui, sans-serif; }
-  .import a { color: inherit; }
-  @media print { body { margin: 0 auto; } .import { display: none; } }
+  .import a { color: #2462c4; }
+  .open-link { margin-left: .4em; color: #2462c4; }
+  .open-link svg { width: .9em; height: .9em; vertical-align: -.08em; }
+  @media print { body { margin: 0 auto; } .import, .open-link { display: none; } }
 </style>
 </head>
 <body>
 <h1>${esc(p.name)}</h1>
 <ol>
-${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} BPM)</span>` : ''}${r.marks.length ? `<div class="marks"><b>${esc(text('markersLabel'))}:</b> ${r.marks.map(esc).join(', ')}</div>` : ''}</li>`).join('\n')}
+${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} BPM)</span>` : ''}${r.url ? `<a class="open-link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" title="${esc(text('linkOpen'))}" aria-label="${esc(text('linkOpen'))}">${GLOBE_ICON}</a>` : ''}${r.marks.length ? `<div class="marks"><b>${esc(text('markersLabel'))}:</b> ${r.marks.map(esc).join(', ')}</div>` : ''}</li>`).join('\n')}
 </ol>
 <p class="import">${esc(text('importHint', { app: '\u0001' })).replace('\u0001', () => `<a href="${esc(link)}">One Practice Room</a>`)}</p>
 <script type="application/json" id="one-practice-room-playlist">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>

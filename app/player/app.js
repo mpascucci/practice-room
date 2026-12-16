@@ -196,17 +196,15 @@ function idb(mode, fn) {
 // reopen an older file instead. Quota errors or private mode: silently not kept.
 // `saving` counts writes in progress: the shell does not auto-update (reload) during one, so a take is never lost.
 let saving = 0;
-let fetching = 0;   // downloads of a link in progress (Open a link): busy too
-const keepAudio = (file, isTake, link = '') => {
+const keepAudio = (file, isTake) => {
   saving++;
   report();
   return idb('readwrite', (st) => (file.size > MAX_KEEP_BYTES
     ? st.delete(IDB_SLOT)
-    : st.put({ blob: file, name: file.name, type: file.type, isTake, link }, IDB_SLOT)))
+    : st.put({ blob: file, name: file.name, type: file.type, isTake }, IDB_SLOT)))
     .catch(() => {})
     .finally(() => { saving--; report(); });
 };
-let curLink = '';   // the link the open track was downloaded from, '' for a file or a take
 const recallAudio = () => idb('readonly', (st) => st.get(IDB_SLOT)).catch(() => null);
 
 // ---------- Helpers ----------
@@ -1692,7 +1690,6 @@ function unloadTrack() {
   viewStart = 0; viewSpan = 1;
   el.zoomReset.hidden = true;
   curFile = null;
-  curLink = '';
   el.name.classList.remove('loaded');
   el.name.classList.add('placeholder');
   el.name.textContent = PLACEHOLDER;
@@ -1793,7 +1790,7 @@ function confirmBox(textKey, okKey) {
 }
 
 // ---------- Files ----------
-function openFile(file, isTake = false, restored = false, link = '') {
+function openFile(file, isTake = false, restored = false) {
   if (!file) return;
   el.name.classList.remove('placeholder');
   // Video containers are accepted too: <audio> plays their audio track (most systems report .mp4 as video/mp4).
@@ -1818,13 +1815,12 @@ function openFile(file, isTake = false, restored = false, link = '') {
   LoopEngine.clear();
   rawPeak = 0;
   curFile = file;
-  curLink = link;
   renderEnabled();
   viewStart = 0; viewSpan = 1;
   el.zoomReset.hidden = true;
   computePeaks(file, ++loadToken);
   const token = loadToken;
-  if (!restored) keepAudio(file, isTake, link);   // replaces the previous file / take in the one storage slot
+  if (!restored) keepAudio(file, isTake);   // replaces the previous file / take in the one storage slot
   fingerprint(file).then((k) => { if (token === loadToken) { trackKey = k; syncTrack(); report(); } }).catch(() => {});
   el.name.classList.add('loaded');
   el.name.textContent = trackName;
@@ -1859,78 +1855,12 @@ audio.addEventListener('durationchange', () => {
   }
 });
 
-async function openChecked(file, link = '') {
+async function openChecked(file) {
   if (!file || !(await okToReplace())) return;
-  if (/\.1pr$/i.test(file.name)) openPrf(file, link);
-  else openFile(file, false, false, link);
+  if (/\.1pr$/i.test(file.name)) openPrf(file);
+  else openFile(file);
 }
 el.file.addEventListener('change', () => { openChecked(el.file.files[0]); el.file.value = ''; });
-
-// ---------- Open a link ----------
-// The link button by the track's name asks for an address; its audio is downloaded (../audio-url.js) and then opened as a
-// picked file is (a .1pr too). `fetching` counts downloads in progress: the shell does not reload for an update meanwhile.
-let linkAbort = null;
-const URL_ERRORS = { cloud: 'urlCloud', bad: 'urlBad', insecure: 'urlInsecure', blocked: 'urlBlocked', offline: 'urlOffline', status: 'urlStatus', page: 'urlPage', big: 'urlBig' };
-function urlMessage(text, warn = false) {
-  $('urlMsg').textContent = text;
-  $('urlMsg').classList.toggle('warn', warn);
-}
-function urlBusy(on) {
-  $('urlInput').disabled = $('urlOk').disabled = on;
-}
-$('openLink').addEventListener('click', () => {
-  urlBusy(false);
-  urlMessage(t('urlHint'));
-  $('urlInput').value = curLink;
-  $('urlDialog').showModal();
-  $('urlInput').select();
-});
-// A cloud drive's link: said at once, with what to do instead.
-$('urlInput').addEventListener('input', () => {
-  try { AudioUrl.parse($('urlInput').value); } catch (err) {
-    if (err.code === 'cloud') { urlMessage(t('urlCloud'), true); return; }
-  }
-  urlMessage(t('urlHint'));
-});
-$('urlForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  if (linkAbort) return;
-  let link;
-  try { link = AudioUrl.parse($('urlInput').value); } catch (err) { urlMessage(t(URL_ERRORS[err.code]), true); return; }
-  const abort = linkAbort = new AbortController();
-  urlBusy(true);
-  $('urlCancel').focus();   // the focused field is disabled now
-  urlMessage(t('urlLoading', { size: '' }));
-  fetching++;
-  report();
-  let file = null;
-  try {
-    file = await AudioUrl.download(link, {
-      signal: abort.signal,
-      onProgress: (bytes, total) => {
-        if (linkAbort !== abort) return;
-        const size = total ? `${Math.min(99, Math.round((100 * bytes) / total))}%` : new Intl.NumberFormat(document.documentElement.lang || 'en', { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 }).format(bytes / 1048576);
-        urlMessage(t('urlLoading', { size }));
-      },
-    });
-  } catch (err) {
-    if (!abort.signal.aborted) {
-      urlBusy(false);
-      $('urlInput').focus();
-      urlMessage(t(URL_ERRORS[err.code] || 'urlBlocked', { status: err.status }), true);
-    }
-  }
-  fetching--;
-  if (linkAbort === abort) linkAbort = null;
-  report();
-  if (!file || abort.signal.aborted) return;
-  $('urlDialog').close();
-  openChecked(file, link);
-});
-// Cancel, Esc and the backdrop close the dialog, and closing it stops the download.
-$('urlCancel').addEventListener('click', () => $('urlDialog').close());
-$('urlDialog').addEventListener('click', (e) => { if (e.target === $('urlDialog')) $('urlDialog').close(); });
-$('urlDialog').addEventListener('close', () => { linkAbort?.abort(); linkAbort = null; });
 
 // ---------- Download / .1pr ----------
 // The Download button (shown whenever a track is loaded) asks for the format: the audio alone, or a One Practice Room file
@@ -1969,7 +1899,7 @@ async function unpackPrf(file) {
     return { audio, track };
   } catch { return null; }
 }
-async function openPrf(file, link = '') {
+async function openPrf(file) {
   const p = await unpackPrf(file);
   if (!p) {
     el.name.classList.remove('placeholder', 'loaded');
@@ -1983,7 +1913,7 @@ async function openPrf(file, link = '') {
     files[k] = { ...p.track, name: p.audio.name.replace(/\.[^.]+$/, ''), used: Date.now() };
     writeFiles(files);
   } catch {}
-  openFile(p.audio, false, false, link);
+  openFile(p.audio);
 }
 el.takeDownload.addEventListener('click', () => {
   if (!curFile) return;
@@ -2140,7 +2070,6 @@ function replaceAudio(file) {
   if (url) URL.revokeObjectURL(url);
   url = URL.createObjectURL(file);
   curFile = file;
-  curLink = '';   // not the link's audio any more
   trackName = file.name.replace(/\.[^.]+$/, '');
   el.name.textContent = trackName;
   loaded = false;
@@ -2878,7 +2807,7 @@ if (EMBEDDED) document.documentElement.classList.add('embedded');
 function report() {
   if (!EMBEDDED) return;
   const info = loaded || trackName ? `${trackName}${state.speed !== 100 ? ` · ${state.speed}%` : ''}${state.transpose ? ` · ${state.transpose > 0 ? '+' : '−'}${Math.abs(state.transpose)} ${t('stShort')}` : ''}` : t('noFile');
-  parent.postMessage({ type: 'status', app: 'player', key: trackKey, playing, busy: playing || recording || !!recStream || saving > 0 || fetching > 0, info: recording ? `● rec · ${info}` : info }, '*');
+  parent.postMessage({ type: 'status', app: 'player', key: trackKey, playing, busy: playing || recording || !!recStream || saving > 0, info: recording ? `● rec · ${info}` : info }, '*');
 }
 function blocked() {
   if (EMBEDDED) parent.postMessage({ type: 'blocked', app: 'player' }, '*');
@@ -2893,7 +2822,7 @@ window.addEventListener('message', (e) => {
   else if (a === 'ping') report();
   else if (a === 'snapshot') {   // Playlists: the settings, for a song; the file by reference (its fingerprint), never the audio
     const file = trackKey ? { key: trackKey, name: trackName, duration: Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) / 1000 : null } : null;
-    parent.postMessage({ type: 'snapshot', app: 'player', id: e.data.id, data: { file, speed: state.speed, transpose: state.transpose, track: trackKey ? trackSnapshot() : null, fileName: curFile ? curFile.name : '', fileUrl: curLink, unsaved: !!(curFile && takeUnsaved) } }, '*');
+    parent.postMessage({ type: 'snapshot', app: 'player', id: e.data.id, data: { file, speed: state.speed, transpose: state.transpose, track: trackKey ? trackSnapshot() : null, fileName: curFile ? curFile.name : '', unsaved: !!(curFile && takeUnsaved) } }, '*');
   }
   else if (a === 'apply') applySong(e.data).then((status) => parent.postMessage({ type: 'applied', app: 'player', id: e.data.id, status }, '*'));
   else if (a === 'audio') {   // Playlists: the open track's audio, for a song's preview and storage in Playlists
@@ -2953,9 +2882,7 @@ async function applySong({ data, file, noAudio }) {
       const audioFile = /\.1pr$/i.test(file.name) ? (await unpackPrf(file))?.audio : file;
       if (!audioFile || await fingerprint(audioFile) !== f.key) return 'other';
       remember(f.key);
-      let link = '';   // the song's link, if any (an imported one may be anything: checked)
-      try { if (f.url) link = AudioUrl.parse(f.url); } catch {}
-      openFile(audioFile, false, false, link);
+      openFile(audioFile);
       rest();
       return 'ok';
     }
@@ -3012,5 +2939,5 @@ renderPlay();
 report();
 // Reopen the audio that was loaded last time (unless something was opened in the meantime).
 recallAudio().then((r) => {
-  if (r?.blob && !trackName && !recording) openFile(new File([r.blob], r.name || 'audio', { type: r.type || r.blob.type }), !!r.isTake, true, r.link || '');
+  if (r?.blob && !trackName && !recording) openFile(new File([r.blob], r.name || 'audio', { type: r.type || r.blob.type }), !!r.isTake, true);
 }).catch(() => {});

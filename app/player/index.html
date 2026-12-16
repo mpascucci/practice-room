@@ -29,7 +29,6 @@
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="label" data-i18n="openFile">Open audio file…</span>
         </label>
         <input id="file" type="file" accept="audio/*,video/mp4,video/quicktime,video/webm,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm,.mp4,.m4v,.mov,.1pr,application/octet-stream" hidden>
-        <button type="button" class="btn" id="openLink" aria-haspopup="dialog" aria-label="Open an audio link" title="Open an audio link" data-i18n-attr="aria-label:openLink title:openLink"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.500 3.500 5.500 3.500 9s-1 6.500-3.500 9c-2.500-2.500-3.500-5.500-3.500-9s1-6.500 3.500-9z"/></g></svg></button>
       </div>
     </header>
 
@@ -204,18 +203,6 @@
     </div>
   </dialog>
 
-  <dialog id="urlDialog" aria-labelledby="urlTitle">
-    <form id="urlForm" class="rec-body intro-body" novalidate>
-      <p class="rec-title" id="urlTitle" data-i18n="openLink">Open an audio link</p>
-      <input id="urlInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…" aria-labelledby="urlTitle" aria-describedby="urlMsg">
-      <p class="hint" id="urlMsg" aria-live="polite"></p>
-      <div class="confirm-btns">
-        <button type="button" id="urlCancel" data-i18n="cancel">Cancel</button>
-        <button type="submit" id="urlOk" class="rec-stop" data-i18n="urlOpen">Open</button>
-      </div>
-    </form>
-  </dialog>
-
   <dialog id="dlDialog" aria-labelledby="dlTitle">
     <div class="rec-body intro-body">
       <p class="rec-title" id="dlTitle" data-i18n="download">Download</p>
@@ -273,7 +260,6 @@
 
   <script src="../i18n.js" defer></script>
   <script src="strings.js" defer></script>
-  <script src="../audio-url.js" defer></script>
   <script src="wsola.js" defer></script>
   <script src="clicktrack.js" defer></script>
   <script src="loopengine.js" defer></script>

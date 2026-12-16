@@ -169,6 +169,10 @@
 .pl-copies .pl-info:has(.pl-edit) .pl-line { flex: 0 1 auto; }
 .pl-copies .pl-line { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-copies .pl-note-line { flex-basis: 100%; }
+span.pl-url-tag { cursor: default; }
+.pl-url-tag { justify-content: flex-end; text-decoration: none; }   /* the link's label: a coloured chip, as the Save buttons (.pl-copy) */
+.pl-url { color: inherit; text-decoration: underline; }
+.pl-url:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 /* small text buttons beside the summaries: save the .1pr, Load, open the song's file */
 .pl-tiny { display: inline-flex; align-items: center; gap: 3px; min-height: 20px; padding: 0 7px 0 5px; border: 1px solid var(--line, #c3c8ce); border-radius: 6px; background: none; color: var(--text, #1b1e22); font: 600 .7rem/1.2 system-ui, sans-serif; vertical-align: middle; cursor: pointer; }
 .pl-tiny svg { flex: none; width: 12px; height: 12px; }

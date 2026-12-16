@@ -1,4 +1,4 @@
-// An audio file taken from a link: AudioUrl.parse() checks the address, AudioUrl.download() fetches it into a File.
+// An audio file taken from a link: AudioUrl.address() / parse() check the address, AudioUrl.download() fetches it into a File.
 // Failures are thrown as errors with a `code`: bad, insecure, cloud, blocked, offline, status (and `status`), page, big, cancelled.
 // The server has to allow the download from another site (CORS): a browser cannot tell that apart from a network error.
 'use strict';
@@ -15,17 +15,23 @@
 
   const fail = (code, more) => Object.assign(new Error(code), { code }, more);
 
-  // The address as it is fetched. https only (http too on a page that is itself on http, else the browser blocks it).
-  // A GitHub file page becomes the file itself.
-  function parse(text, pageProtocol = globalThis.location?.protocol) {
+  // A web address as typed (the scheme may be left out): what a song keeps, downloadable or not.
+  function address(text) {
     let url;
     try {
       const s = String(text ?? '').trim();
       url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`);
     } catch { throw fail('bad'); }
-    if (url.protocol === 'http:' && pageProtocol !== 'http:') throw fail('insecure');
     if (url.protocol !== 'https:' && url.protocol !== 'http:') throw fail('bad');
     if (!url.hostname.includes('.') && url.hostname !== 'localhost') throw fail('bad');
+    return url.href;
+  }
+
+  // The address as it is fetched. https only (http too on a page that is itself on http, else the browser blocks it).
+  // A GitHub file page becomes the file itself.
+  function parse(text, pageProtocol = globalThis.location?.protocol) {
+    const url = new URL(address(text));
+    if (url.protocol === 'http:' && pageProtocol !== 'http:') throw fail('insecure');
     if (CLOUDS.test(url.hostname)) throw fail('cloud');
     const file = url.hostname === 'github.com' && url.pathname.match(/^\/([^/]+)\/([^/]+)\/(?:blob|raw)\/(.+)$/);
     if (file) return `https://raw.githubusercontent.com/${file[1]}/${file[2]}/${file[3]}`;
@@ -74,5 +80,5 @@
     } catch (err) { throw lost(err); }
   }
 
-  globalThis.AudioUrl = { parse, describe, download, MAX_BYTES };
+  globalThis.AudioUrl = { address, parse, describe, download, MAX_BYTES };
 })();
