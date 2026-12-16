@@ -119,23 +119,31 @@
   }
   try { setWidth(Number(localStorage.getItem(W_KEY)) || W_DEFAULT); } catch { setWidth(W_DEFAULT); }
   addEventListener('resize', () => setWidth(width));
-  grip.addEventListener('pointerdown', (e) => {
+  // The handle on that border collapses the panel, unless it was dragged: then it resized it, as the border does.
+  const handle = document.getElementById('trackerHandle');
+  let dragged = false;
+  handle.addEventListener('click', () => { if (!dragged) set(false, true); dragged = false; });
+  for (const el of [grip, handle]) el.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    grip.setPointerCapture(e.pointerId);
+    dragged = false;
+    el.setPointerCapture(e.pointerId);
     const x0 = e.clientX, w0 = width;   // wherever the strip was grabbed
     root.classList.add('resizing');
     document.documentElement.classList.add('resizing-tracker');
-    const move = (ev) => setWidth(w0 + x0 - ev.clientX);
+    const move = (ev) => {
+      if (Math.abs(ev.clientX - x0) > 3) dragged = true;
+      if (dragged) setWidth(w0 + x0 - ev.clientX);
+    };
     const end = () => {
-      grip.removeEventListener('pointermove', move);
+      el.removeEventListener('pointermove', move);
       root.classList.remove('resizing');
       document.documentElement.classList.remove('resizing-tracker');
       setWidth(width, true);
     };
-    grip.addEventListener('pointermove', move);
-    grip.addEventListener('pointerup', end, { once: true });
-    grip.addEventListener('pointercancel', end, { once: true });
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', end, { once: true });
+    el.addEventListener('pointercancel', end, { once: true });
   });
   grip.addEventListener('dblclick', () => setWidth(W_DEFAULT, true));
   grip.addEventListener('keydown', (e) => {   // the border is on the left: left arrow = wider
@@ -356,8 +364,9 @@
     document.getElementById('playlistManage').addEventListener('click', Playlist.manage);
   }
   I18N.onChange(() => { labelTwin(); window.Playlist?.render(); });
-  let saved = 'tracker';
-  try { if (localStorage.getItem(VIEW_KEY) === 'playlists' && window.Playlist) saved = 'playlists'; } catch {}   // no Playlists, no such view
+  // Playlists until the user has chosen a view (no Playlists, no such view).
+  let saved = window.Playlist ? 'playlists' : 'tracker';
+  try { if (localStorage.getItem(VIEW_KEY) === 'tracker') saved = 'tracker'; } catch {}
   setView(saved, false);
 
   WIDE.addEventListener('change', layout);

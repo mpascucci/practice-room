@@ -473,13 +473,17 @@ body {
 /* the tracker's panel: slate, its own colour, under the cards of all the apps */
 :root { --bg-tracker: #1b222b; }
 :root[data-theme="light"] { --bg-tracker: #f6f7f9; }
+/* the panel's two views: the tracker in slate, Playlists in violet; --view-ink is the text on either */
+:root { --view-tracker: #a9b8cc; --view-playlists: #b7a6ff; --view-ink: #14161c; }
+:root[data-theme="light"] { --view-tracker: #46566d; --view-playlists: #5a3fc0; --view-ink: #fff; }
 
 /* ---------- Practice tracker side panel (tracker.js) ----------
    Small windows (default): the panel is a drawer over the app, opened from the footer.
-   Wide windows: a rail beside the panes that expands into a column. No accent colour: the colours name instruments. */
+   Wide windows: a rail beside the panes that expands into a column. The instruments' colours name instruments only:
+   the panel's views have their own (--view-*). */
 .stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
 .stage .panes { min-width: 0; }
-.tracker-rail, .tracker-resize { display: none; }   /* wide windows only */
+.tracker-rail, .tracker-resize, .tracker-handle { display: none; }   /* wide windows only */
 .tracker-rail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tracker-rail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tracker-panel {
@@ -507,6 +511,15 @@ body {
    and the twin button the icon of the other */
 .tracker[data-view="tracker"] [data-for="playlists"], .tracker[data-view="playlists"] [data-for="tracker"],
 .tracker[data-view="tracker"] .tracker-twin .to-tracker, .tracker[data-view="playlists"] .tracker-twin .to-playlists { display: none; }
+/* each view's colour: the head, its title icon and lit footer item; the twin button wears the view it opens */
+.tracker[data-view="tracker"] { --view: var(--view-tracker); --next: var(--view-playlists); }
+.tracker[data-view="playlists"] { --view: var(--view-playlists); --next: var(--view-tracker); }
+.tracker-head { background: color-mix(in srgb, var(--view) 16%, var(--bg-tracker)); border-bottom: 3px solid var(--view); }
+.tracker-title > svg { color: var(--view); }
+.tracker-twin, .tracker-twin:hover { background: var(--next); color: var(--view-ink); }
+.tracker-twin:hover { filter: brightness(1.12); }
+.copyright #trackBtn[aria-pressed="true"] { background: var(--view-tracker); border-color: var(--view-tracker); color: var(--view-ink); }
+.copyright #playlistBtn[aria-pressed="true"] { background: var(--view-playlists); border-color: var(--view-playlists); color: var(--view-ink); }
 .tracker-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px; color: var(--muted); }
 .tracker-body p { margin: 0; }
 /* with the tracker: the cards scroll, the overview stays at the bottom */
@@ -539,6 +552,11 @@ body {
   /* the left border, dragged to resize the open panel: a 7 px strip, the line lit while hovered or dragged; above the
      panel (z-index 9, which counts on a grid item), inside the column's own stacking context (isolation) */
   .tracker.open .tracker-resize { display: block; position: absolute; z-index: 10; inset: 0 auto 0 0; width: 7px; cursor: ew-resize; touch-action: none; }
+  /* the handle half way down that border: a click collapses the panel, a drag resizes it like the border */
+  .tracker.open .tracker-handle { display: grid; place-items: center; position: absolute; z-index: 11; left: 0; top: 50%; translate: 0 -50%; width: 14px; height: 56px; padding: 0; border: 1px solid var(--line); border-left: 0; border-radius: 0 8px 8px 0; background: var(--tab-active); color: var(--view); cursor: pointer; touch-action: none; }
+  .tracker-handle svg { width: 10px; height: 20px; }
+  .tracker.open .tracker-handle:hover { border-color: var(--view); }
+  .tracker-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   .tracker-resize::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: transparent; transition: background .15s; }
   .tracker-resize:hover::after, .tracker.resizing .tracker-resize::after { background: var(--focus); }
   .tracker-resize:focus-visible { outline: none; }
