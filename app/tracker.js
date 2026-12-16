@@ -344,7 +344,11 @@
       tasks: window.Learn2learn?.tasks,   // a playlist is an area of tasks of the tracker, its songs tasks
       text: (key, params) => t(KEYS[key], params), icon: appIcon, color: (app) => `var(--${app})`,
       capture, apply, savePrf, saveTake, pickFile, pickAny, fileKey, dataSaved, playerKey: () => playerKey, playerAudio,
-      leave: (app) => { set(false, false, false); if (typeof select === 'function') select(app); },   // after a Load: the panel closes, on that app
+      // after a Load: on that app; the drawer of small windows closes (it covers the app), the column of wide ones stays
+      leave: (app) => {
+        if (WIDE.matches) window.Playlist.stopPreview(); else set(false, false, false);   // closing stops the preview too
+        if (typeof select === 'function') select(app);
+      },
       showPlaylists: () => { setView('playlists'); set(true, false, false); },   // after an import: the panel shows the playlists
     });
     // A link made by an exported playlist (#import=…): it asks to import and, once imported, the panel opens on the playlists; the fragment is dropped.
