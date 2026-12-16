@@ -692,7 +692,7 @@
     for (let i = 0; i < n; i++) out.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, mono[i])) * 32767), true);
     return new Blob([out], { type: 'audio/wav' });
   }
-  // a song deleted: its stored audio and clip go, unless another song has the same file
+  // a song or playlist deleted: the stored audio and clip go, unless a remaining song has the same file
   function dropAudio(key) {
     if (!key || lists().some((p) => p.songs.some((x) => keyOf(x) === key))) return;
     clips.delete(key); stored.delete(key); heard.delete(key);
@@ -1756,11 +1756,15 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
           const ok = Object.assign(el('button', 'pl-btn pl-danger'), { type: 'button', textContent: text('delete') });
           cancel.addEventListener('click', () => d.close());
           ok.addEventListener('click', () => {
+            if (p.songs.some((song) => song.id === playingId)) stopPreview();
+            const fileKeys = p.songs.map(keyOf);
             for (const song of p.songs) delete extras[song.id];   // their copies go with them
             tasks.removeArea(p.id);
+            fileKeys.forEach(dropAudio);   // their stored audio too, unless another playlist has it
             save();
             d.close();
             changed('.pl-manage .pl-btn');
+            spaceFill();
           });
           f.append(cancel, ok);
           d.append(Object.assign(el('p', 'pl-text pl-question'), { textContent: text('confirmDelete', { t: p.name }) }));
