@@ -1116,7 +1116,8 @@ tempoRange.addEventListener('input', () => {
 
 // Stepper buttons, with press-and-hold auto-repeat.
 const stepActions = {
-  tempo: (d) => setTempo(state.bpm + 5 * d),
+  tempo: (d) => setTempo(state.bpm + d),        // −/+ beside the number: fine
+  tempoBig: (d) => setTempo(state.bpm + 5 * d),  // −5/+5 at the ends of the slider
   beatCount: (d) => setBeatCount(beatCount() + d),
   measureCount: (d) => setMeasureCount(state.measures.length + d),
   denom: (d) => stepLen(d),
@@ -1135,12 +1136,12 @@ document.querySelectorAll('[data-step]').forEach((btn) => {
   btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); step(); } });
 });
 
-// Keyboard: Space = play/stop, T = tap, ←/→ = tempo ∓1 (Shift: ∓10), ↑/↓ = beats.
+// Keyboard: Space = play/stop, T = tap, ←/→ = tempo ∓1 (Shift: ∓5), ↑/↓ = beats.
 document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;   // a dialog handles its own keys
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
   if (e.target instanceof HTMLInputElement && e.key !== ' ' && e.key.toLowerCase() !== 't') return;
-  const big = e.shiftKey ? 10 : 1;
+  const big = e.shiftKey ? 5 : 1;
   switch (e.key) {
     case ' ':
       if (e.target instanceof HTMLButtonElement) return; // buttons handle their own Space
@@ -2189,7 +2190,7 @@ function setDrawer(open) {
   // collapsed: Play and the tempo slider move to the mini bar (same nodes, so their listeners go along)
   if (open) {
     $('presetsBtn').after($('play'));
-    document.querySelector('.field.tempo').append(tempoRange);
+    document.querySelector('.tempo-slider').lastElementChild.before(tempoRange);   // back between −5 and +5
   } else {
     $('miniSlider').append(tempoRange);
     miniBar.append($('play'));

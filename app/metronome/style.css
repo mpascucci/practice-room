@@ -363,7 +363,13 @@ body {
   gap: 3px;
 }
 .field.tempo { flex: 1 1 240px; padding-top: 6px; }
-.field.tempo input[type="range"] { margin: 6px 0 -6px; }   /* a little more room above the slider, less below */
+.tempo-slider { align-self: stretch; display: flex; align-items: center; gap: 8px; margin-top: 6px; }   /* −5, slider, +5 */
+.tempo-slider input[type="range"] { flex: 1 1 auto; min-width: 0; margin: 0; }
+.nudge { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 .95rem system-ui, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.nudge:hover { background: var(--btn-hover); }
+.nudge:active { background: var(--press-2); }
+.nudge:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@media (max-height: 480px) and (orientation: landscape) { .tempo-slider { margin-top: 0; } .tempo-slider .nudge { height: 30px; } }   /* short screens: barely taller than the slider, the stage keeps its height */
 
 label {
   font-size: .85rem;
@@ -518,6 +524,7 @@ input[type="range"] {
   .controls .field.tempo .mult select { height: 36px; padding: 0 4px; font-size: .95rem; }
   .controls .field.tempo .tap { min-width: 56px; height: 36px; padding: 0 8px; }
   .controls .field.tempo .tap-label { font-size: .8rem; }
+  .controls .field.tempo .nudge { width: 36px; height: 36px; font-size: .85rem; }
 }
 
 /* Embedded in the home page: the tab already names the app */

@@ -120,7 +120,11 @@
             <span class="tap-info" id="tapInfo" aria-live="polite"></span>
           </button>
         </div>
-        <input id="tempoRange" type="range" min="5" max="300" step="5" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
+        <div class="tempo-slider">
+          <button type="button" class="nudge" data-step="tempoBig" data-dir="-1" aria-label="Slower by 5" data-i18n-attr="aria-label:slowerBig">−5</button>
+          <input id="tempoRange" type="range" min="5" max="300" step="5" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
+          <button type="button" class="nudge" data-step="tempoBig" data-dir="1" aria-label="Faster by 5" data-i18n-attr="aria-label:fasterBig">+5</button>
+        </div>
       </div>
     </div>
     </div>
@@ -187,7 +191,11 @@
           </div>
         </div>
         <!-- 1–120 BPM; the slider from 0 in steps of 5 (0, 5 … 120: from 1 it would never reach 120), 0 to be taken as 1 -->
-        <input id="precTempoRange" type="range" min="0" max="120" step="5" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
+        <div class="tempo-slider">
+          <button type="button" class="nudge" data-step="tempoBig" data-dir="-1" aria-label="Slower by 5" data-i18n-attr="aria-label:slowerBig">−5</button>
+          <input id="precTempoRange" type="range" min="0" max="120" step="5" value="120" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
+          <button type="button" class="nudge" data-step="tempoBig" data-dir="1" aria-label="Faster by 5" data-i18n-attr="aria-label:fasterBig">+5</button>
+        </div>
       </div>
     </div>
     </div>

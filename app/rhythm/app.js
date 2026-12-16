@@ -441,7 +441,8 @@ for (const u of Object.values(UI)) {
 
 // Stepper buttons, with press-and-hold auto-repeat.
 const stepActions = {
-  tempo: (d) => setTempo(settings().bpm + 5 * d),
+  tempo: (d) => setTempo(settings().bpm + d),        // −/+ beside the number: fine
+  tempoBig: (d) => setTempo(settings().bpm + 5 * d),  // −5/+5 at the ends of the slider
   total: (d) => setTotal(state.total + d),
   active: (d) => setActive(state.active + d),
 };
@@ -460,7 +461,7 @@ document.querySelectorAll('[data-step]').forEach((btn) => {
 });
 
 // Keyboard: Space = a tap on the pad (even with a button or radio focused), Enter = play/stop, T = tap tempo,
-// ←/→ = tempo ∓1 (Shift: ∓10), ↑/↓ = beats (Precision: no tap tempo or beats).
+// ←/→ = tempo ∓1 (Shift: ∓5), ↑/↓ = beats (Precision: no tap tempo or beats).
 document.addEventListener('keydown', (e) => {
   if (calibDialog.open) return;   // its own keys (Escape, Enter, Space on its buttons)
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range' && e.target.type !== 'radio') return;
@@ -472,7 +473,7 @@ document.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.key !== ' ' && e.key.toLowerCase() !== 't') return;
   if (e.target instanceof HTMLSelectElement) return;
   if (e.target.type === 'radio' && e.key.toLowerCase() !== 't') return;   // Space and arrows pick the up beats
-  const big = e.shiftKey ? 10 : 1;
+  const big = e.shiftKey ? 5 : 1;
   switch (e.key) {
     case 'Enter':
       if (e.target instanceof HTMLButtonElement) return; // buttons handle their own Enter
