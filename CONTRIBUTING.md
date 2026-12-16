@@ -16,7 +16,7 @@ If you are not comfortable with this, please do not submit code, but feel free t
 
 ## Third-party material
 
-- The app has no third-party code dependencies, and we'd like to keep it that way. Please do not add libraries without discussing it first.
+- The app's only third-party code is fflate (MIT, in `app/vendor/`), and we'd like to keep it that way. Please do not add libraries without discussing it first.
 - Any new sound, image or font must come with its source and license, which must allow redistribution and non-commercial use. Add it to [app/CREDITS.md](app/CREDITS.md) in the same pull request.
 - Do not copy code from projects whose license is incompatible with this one (for example GPL code).
 

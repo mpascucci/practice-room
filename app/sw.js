@@ -12,6 +12,7 @@ const FILES = [
   'style.css',
   'app.js',
   'tracker.js',
+  'vendor/fflate.js',
   'playlist/playlist.js',
   'playlist/playlist.css',
   'learn2learn/merge.js',

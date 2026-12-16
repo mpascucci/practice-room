@@ -202,6 +202,10 @@ span.pl-url-tag { cursor: default; }
 .pl-text { margin: -4px 0 0; color: var(--muted, #5d646c); font-size: .92rem; line-height: 1.4; }
 .pl-check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: .9rem; cursor: pointer; }
 .pl-check input { width: auto; margin: 0; accent-color: var(--focus, #2462c4); }
+.pl-check:has(input:disabled) { opacity: .45; cursor: default; }
+.pl-group { min-width: 0; margin: 14px 0 0; padding: 2px 12px 12px; border: 1px solid var(--line, #c3c8ce); border-radius: 10px; }
+.pl-group legend { padding: 0 6px; font-size: .85rem; font-weight: 600; }
+.pl-group .pl-check { margin-top: 10px; }
 .pl-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .pl-split-foot { justify-content: space-between; align-items: center; }
 .pl-choices { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }   /* a narrow dialog (or a long translation): the two actions share the row under Cancel, equal width */

@@ -581,6 +581,7 @@
   // always made, so a song whose audio was dropped (too big, evicted, no room) still previews (its button is then only
   // outlined). Both are made when the audio comes to the playlist (`hold`); the ones no song uses any more go at mount.
   const CLIP_S = 9, CLIP_HZ = 22050;
+  let working = 0;   // exports and imports under way
   const clips = new Set(), making = new Set();   // the fingerprints that have a clip; the ones being made
   const SONG_MAX = 50 * 1024 * 1024;             // a bigger audio is not stored (as the player's own slot)
   const SONG_BUDGET = 1024 * 1024 * 1024;        // the most the stored songs take in all (less, 40% of the quota, if that is smaller)
@@ -631,7 +632,9 @@
   // the size of a playlist's stored audio ("12 MB", in the page's language), '' when none of its songs is stored
   function sizeOf(p) {
     const bytes = [...new Set(p.songs.map(keyOf).filter(Boolean))].reduce((n, k) => n + (stored.get(k)?.size || 0), 0);
-    if (!bytes) return '';
+    return bytes ? fmtBytes(bytes) : '';
+  }
+  function fmtBytes(bytes) {
     const big = bytes >= 1024 ** 3, v = bytes / (big ? 1024 ** 3 : 1048576);
     try { return new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'unit', unit: big ? 'gigabyte' : 'megabyte', unitDisplay: 'narrow', maximumFractionDigits: v < 10 ? 1 : 0 }).format(v); }
     catch { return `${v.toFixed(v < 10 ? 1 : 0)} ${big ? 'GB' : 'MB'}`; }
@@ -1003,28 +1006,63 @@
   // What the page shows, asked before the download: its tempo and the song's markers; the heading and the
   // songs are always there. The last choices are kept under EXPORT_KEY. The hidden JSON and the link keep everything.
   const EXPORT_KEY = 'playlist:export';
-  const exportChoice = () => { let c = null; try { c = JSON.parse(localStorage.getItem(EXPORT_KEY)); } catch {} return { tempo: c?.tempo !== false, markers: c?.markers !== false, links: c?.links !== false }; };
+  const exportChoice = () => { let c = null; try { c = JSON.parse(localStorage.getItem(EXPORT_KEY)); } catch {} return { tempo: c?.tempo !== false, markers: c?.markers !== false, links: c?.links !== false, audio: c?.audio === true, format: c?.format === 'zip' ? 'zip' : 'html' }; };
+  // The dialog: the format (the page alone, or a ZIP, which can also hold the audio: including it forces the ZIP), then
+  // what the page shows.
   function askExport(p) {
     const saved = exportChoice(), boxes = {};
+    let format = saved.format;   // the one chosen by hand: back when the audio is unticked
     small('pl-confirm', (d, f) => {
       const cancel = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('cancel') });
       const ok = Object.assign(el('button', 'pl-btn pl-primary'), { type: 'button', textContent: text('exportShort') });
+      const check = (name, label, on, type = 'checkbox') => {
+        const line = el('label', 'pl-check'), box = el('input', '');
+        Object.assign(box, { type, name, checked: on });
+        line.append(box, Object.assign(el('span', ''), { textContent: label }));
+        return [line, box];
+      };
+      const group = (title) => {
+        const set = el('fieldset', 'pl-group');
+        set.append(Object.assign(el('legend', ''), { textContent: title }));
+        d.append(set);
+        return set;
+      };
+      d.append(Object.assign(el('p', 'pl-title'), { textContent: text('export') }));
+
+      const file = group(text('exportFormat')), radios = {};
+      for (const [value, key] of [['html', 'exportHtml'], ['zip', 'exportZip']]) {
+        const [line, box] = check('plFormat', text(key), false, 'radio');
+        box.addEventListener('change', () => { format = value; });
+        radios[value] = box;
+        file.append(line);
+      }
+      // the audio (in a ZIP only), with its size
+      const keys = [...new Set(p.songs.filter(whole).map(keyOf))], bytes = keys.reduce((n, k) => n + (stored.get(k)?.size || heard.get(k)?.size || 0), 0);
+      const [line, audio] = check('plAudio', bytes ? `${text('exportAudio')} (${fmtBytes(bytes)})` : text('exportAudio'), saved.audio && !!keys.length);
+      audio.disabled = !keys.length;
+      file.append(line);
+      const sync = () => {
+        radios[audio.checked ? 'zip' : format].checked = true;
+        radios.html.disabled = audio.checked;
+      };
+      audio.addEventListener('change', sync);
+      sync();
+
+      const page = group(text('exportPage'));
+      for (const [k, key] of [['tempo', 'exportTempo'], ['markers', 'exportMarkers'], ['links', 'exportLinks']]) {
+        const [line, box] = check(k, text(key), saved[k]);
+        boxes[k] = box;
+        page.append(line);
+      }
+
       cancel.addEventListener('click', () => d.close());
       ok.addEventListener('click', () => {
-        const choice = { tempo: boxes.tempo.checked, markers: boxes.markers.checked, links: boxes.links.checked };
+        const choice = { tempo: boxes.tempo.checked, markers: boxes.markers.checked, links: boxes.links.checked, audio: audio.checked, format };
         try { localStorage.setItem(EXPORT_KEY, JSON.stringify(choice)); } catch {}
         d.close();
-        exportList(p, choice);
+        exportList(p, { ...choice, format: choice.audio ? 'zip' : format });
       });
       f.append(cancel, ok);
-      d.append(Object.assign(el('p', 'pl-title'), { textContent: text('export') }));
-      for (const [k, key] of [['tempo', 'exportTempo'], ['markers', 'exportMarkers'], ['links', 'exportLinks']]) {
-        const label = el('label', 'pl-check'), box = boxes[k] = el('input', '');
-        box.type = 'checkbox';
-        box.checked = saved[k];
-        label.append(box, Object.assign(el('span', ''), { textContent: text(key) }));
-        d.append(label);
-      }
       setTimeout(() => ok.focus());
     });
   }
@@ -1040,7 +1078,63 @@
         .sort((a, b) => a.t - b.t).map((x) => x.name.trim());
     } catch { return []; }
   }
-  async function exportList(p, { tempo = true, markers = true, links = true } = {}) {
+  const fileBase = (name) => name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim() || 'playlist';
+  function download(blob, name) {
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    say(text('exported', { t: name }));
+  }
+  async function exportList(p, choice = {}) {
+    if (choice.format !== 'zip') { download(new Blob([await buildPage(p, choice)], { type: 'text/html' }), `${fileBase(p.name)}.html`); return; }
+    working++;
+    notice(text('zipping'));
+    try { download(await buildZip(p, choice), `${fileBase(p.name)}_1PR-playlist.zip`); }
+    catch { notice(text('exportFailed')); }
+    working--;
+  }
+  // The ZIP: the same page, and beside it, if asked, the songs' audio, stored as it is (already compressed). `audio` in the page's
+  // data says which file is which: [{ key (fingerprint), path, name, type }]. A song whose whole audio is not at hand
+  // (never its clip) goes without. The output is gathered in Blobs, so that the archive is never whole in JS memory.
+  async function buildZip(p, choice) {
+    const files = [], used = new Set();
+    for (const [i, song] of (choice.audio ? p.songs : []).entries()) {
+      const key = keyOf(song);
+      if (!key || used.has(key)) continue;
+      let blob = heard.get(key);
+      if (!blob && stored.has(key)) blob = await songGet(key).catch(() => null);
+      if (!blob) blob = await host.playerAudio(key).catch(() => null);
+      if (!blob) continue;
+      used.add(key);
+      const name = blob.name || song.player.data.file.name || song.title, ext = /\.[a-z0-9]{1,5}$/i.exec(name)?.[0] || '';
+      files.push({ key, blob, name, type: blob.type || '', path: `audio/${String(i + 1).padStart(2, '0')} ${fileBase(song.title)}${ext}` });
+    }
+    const page = await buildPage(p, choice, files.map(({ key, path, name, type }) => ({ key, path, name, type })));
+    const parts = [];
+    let chunks = [], size = 0, failed = null;
+    const flush = () => { if (chunks.length) parts.push(new Blob(chunks)); chunks = []; size = 0; };
+    const zip = new fflate.Zip((err, chunk) => { if (err) { failed = err; return; } chunks.push(chunk); size += chunk.length; if (size > 8 * 1024 * 1024) flush(); });
+    const add = async (path, blob) => {
+      const entry = new fflate.ZipPassThrough(path);
+      zip.add(entry);
+      const reader = blob.stream().getReader();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        entry.push(value);
+      }
+      entry.push(new Uint8Array(0), true);
+    };
+    await add(`${fileBase(p.name)}.html`, new Blob([page]));
+    for (const f of files) await add(f.path, f.blob);
+    zip.end();
+    if (failed) throw failed;
+    flush();
+    return new Blob(parts, { type: 'application/zip' });
+  }
+  async function buildPage(p, { tempo = true, markers = true, links = true } = {}, audio = null) {
     const data = { app: 'One Practice Room', kind: 'playlist', version: 1, exported: new Date().toISOString(), name: p.name, color: p.color,
       songs: p.songs.map((s) => { const { n, ...c } = copies(s); return { title: s.title, ...c }; }) };
     const link = `${APP_URL}#import=${await pack({ ...data, exported: undefined })}`;   // the app imports it when opened
@@ -1075,17 +1169,11 @@
 ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} BPM)</span>` : ''}${r.url ? `<a class="open-link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" title="${esc(text('linkOpen'))}" aria-label="${esc(text('linkOpen'))}">${GLOBE_ICON}</a>` : ''}${r.marks.length ? `<div class="marks"><b>${esc(text('markersLabel'))}:</b> ${r.marks.map(esc).join(', ')}</div>` : ''}</li>`).join('\n')}
 </ol>
 <p class="import">${esc(text('importHint', { app: '\u0001' })).replace('\u0001', () => `<a href="${esc(link)}">One Practice Room</a>`)}</p>
-<script type="application/json" id="one-practice-room-playlist">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
+<script type="application/json" id="one-practice-room-playlist">${JSON.stringify(audio ? { ...data, audio } : data).replace(/</g, '\\u003c')}</script>
 </body>
 </html>
 `;
-    const blob = new Blob([html], { type: 'text/html' });
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${p.name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim() || 'playlist'}.html` });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    say(text('exported', { t: a.download }));
+    return html;
   }
 
   // The playlist in a link (the page's fragment, never sent to a server): 'z' + deflate-raw, or 'j' + plain JSON where
@@ -1125,17 +1213,75 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     say(text('imported', { t: clean(d.name) }));
   }
   function importList() {
-    const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.html,text/html' });
-    input.addEventListener('change', async () => {
-      const file = input.files[0];
-      if (!file) return;
-      try {
-        const node = new DOMParser().parseFromString(await file.text(), 'text/html').getElementById('one-practice-room-playlist');
-        addPlaylist(JSON.parse(node.textContent));
-      } catch { say(text('importFailed')); }
-    });
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.html,text/html,.zip,application/zip' });
+    input.addEventListener('change', () => { if (input.files[0]) importPicked(input.files[0]); });
     input.click();   // in the user's click
   }
+  const pageData = (html) => JSON.parse(new DOMParser().parseFromString(html, 'text/html').getElementById('one-practice-room-playlist').textContent);
+  async function importPicked(file) {
+    working++;
+    try {
+      const magic = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+      if (String.fromCharCode(...magic) === 'PK\u0003\u0004') await importZip(file);
+      else addPlaylist(pageData(await file.text()));
+    } catch { notice(text('importFailed')); }
+    working--;
+  }
+  // The entries of a ZIP, by path, from its central directory: each is read only when asked, as a slice of the file
+  // (fflate's readers want the whole archive in memory, or cannot find the end of the stored entries of a streamed one).
+  // Stored entries cost no copy; deflated ones (a ZIP made again by the user) are inflated one at a time. No ZIP64.
+  async function zipEntries(file) {
+    const bytes = async (from, to) => new DataView(await file.slice(from, to).arrayBuffer());
+    const tail = await bytes(Math.max(0, file.size - 65557), file.size);
+    let end = tail.byteLength - 22;
+    while (end >= 0 && tail.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) throw new Error('not a zip');
+    const count = tail.getUint16(end + 10, true), length = tail.getUint32(end + 12, true), start = tail.getUint32(end + 16, true);
+    const dir = await bytes(start, start + length), entries = new Map();
+    for (let i = 0, o = 0; i < count; i++) {
+      const method = dir.getUint16(o + 10, true), size = dir.getUint32(o + 20, true), n = dir.getUint16(o + 28, true), at = dir.getUint32(o + 42, true);
+      const path = new TextDecoder().decode(new Uint8Array(dir.buffer, o + 46, n));
+      entries.set(path, async () => {
+        const local = await bytes(at, at + 30), from = at + 30 + local.getUint16(26, true) + local.getUint16(28, true);
+        const data = file.slice(from, from + size);
+        if (method === 0) return data;
+        if (method !== 8) throw new Error('unknown compression');
+        return new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+      });
+      o += 46 + n + dir.getUint16(o + 30, true) + dir.getUint16(o + 32, true);
+    }
+    return entries;
+  }
+  // A ZIP: its page (found anywhere in it, e.g. zipped again with its folder) gives the playlist, then the audio is
+  // stored for its songs, those already there included. Only what fits is stored (nothing stored before is dropped for
+  // it); an audio whose fingerprint is not the one announced is left out.
+  async function importZip(file) {
+    const entries = await zipEntries(file);
+    const pagePath = [...entries.keys()].find((n) => /\.html$/i.test(n) && !/(^|\/)(__MACOSX\/|\._)/.test(n));
+    const d = pageData(await (await entries.get(pagePath)()).text()), root_ = pagePath.slice(0, pagePath.lastIndexOf('/') + 1);
+    if (d.audio?.length) notice(text('importing'));
+    addPlaylist(d);
+    let left = 0;
+    const max = await budget();
+    for (const a of Array.isArray(d.audio) ? d.audio : []) {
+      const key = a?.key;
+      if (!lists().some((p) => p.songs.some((x) => keyOf(x) === key))) continue;
+      try {
+        const read = entries.get(root_ + a.path) || entries.get(String(a.path).normalize('NFD'));
+        const audio = new File([await read()], String(a.name), { type: String(a.type) });
+        if (await host.fileKey(audio) !== key) throw new Error('other audio');
+        if (!stored.has(key)) {
+          if (audio.size > SONG_MAX || storedBytes() + audio.size > max) heard.set(key, audio);   // for this session only
+          else await storeSong(key, audio);
+          if (!stored.has(key)) left++;
+        }
+        await makeClip(key, audio);
+      } catch { left++; }
+    }
+    render();
+    if (left) notice(text('importLeft', { n: left }));
+  }
+
   // The link of an exported file (#import=…): asks first, since anyone can send a link. Resolves false if it holds no playlist.
   async function importLink(payload) {
     let d;
@@ -1642,7 +1788,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       loadClips();
     },
     render() { if (root) render(); },
-    busy: () => downloads > 0,   // a link is downloading: no reload for an update
+    busy: () => downloads > 0 || working > 0,   // a link downloading, a ZIP being written or read: no reload for an update
     // the view was just shown: the backup reminder, a toast that fades out by itself
     remind() {
       if (!toast) return;

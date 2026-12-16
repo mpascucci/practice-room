@@ -27,6 +27,10 @@ If you want, you can support my work in at least three ways:
 - Contribute to the project on [GitHub](https://github.com/mpascucci/practice-room). Read the [CONTRIBUTING.md](../CONTRIBUTING.md) file for more information.
 - [Buy me a coffee](https://buymeacoffee.com/mpascucci)
 
+## Libraries
+
+[fflate](https://github.com/101arrowz/fflate) 0.8.4, by Arjun Barrett, under the [MIT License](https://github.com/101arrowz/fflate/blob/master/LICENSE), writes the ZIP files of exported playlists. Its notice is kept in `app/vendor/fflate.js`.
+
 ## Sounds and samples
 
 The **Tapan** percussion sounds (`app/metronome/sounds/tapan/`) are davul recordings from [Freesound](https://freesound.org), both released under [Creative Commons 0](https://creativecommons.org/publicdomain/zero/1.0/):
