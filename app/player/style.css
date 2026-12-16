@@ -275,12 +275,17 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .norm-info { margin: 0; text-align: center; font-size: .9rem; color: var(--muted); }
 .norm-info.warn { color: var(--caution); }
 @media (max-width: 600px) {
+  .top, .title-wrap { gap: 6px; }
+  .actions { gap: 5px; }
   .actions .label { display: none; }
-  .actions .open, .actions .btn, .actions .rec, .actions #normalize { flex: 0 0 44px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 50%; }   /* fixed round buttons, never shrink */
-  .actions #takeDownload { flex: 0 0 auto; width: auto; padding: 0 12px; border-radius: 22px; gap: 6px; }   /* icon only (download + share): a fixed-height pill */
+  .actions .open, .actions .btn, .actions .rec, .actions #normalize { flex: 0 0 36px; width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; border-radius: 50%; }   /* fixed round buttons, never shrink: all on one row */
+  .actions #takeDownload { flex: 0 0 auto; width: auto; padding: 0 8px; border-radius: 18px; gap: 4px; }   /* icon only (download + share): a fixed-height pill */
   .actions .rec[aria-pressed="true"] .label { display: inline; }   /* keep the timer visible while recording */
-  .actions .rec[aria-pressed="true"] { flex: 0 0 auto; width: auto; border-radius: 22px; padding: 0 12px; }
+  .actions .rec[aria-pressed="true"] { flex: 0 0 auto; width: auto; border-radius: 18px; padding: 0 10px; }
 }
+
+/* phones: no room for the title beside the buttons (the tab already names the app); it stays for screen readers */
+@media (max-width: 420px) { .top .title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 
 /* Download dialog: each button as wide as its content (icon + label), Cancel on the left, Share and Download on the right */
 #dlDialog .confirm-btns { flex-wrap: wrap; justify-content: flex-end; }
@@ -482,6 +487,12 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .loop-pause .intro { flex: 0 0 auto; min-height: 0; height: 28px; padding: 0 10px; font-size: .8rem; }   /* tiny toggle; the label is the same in every language */
 .loop-pause .intro { width: var(--loop-toggle-w, auto); }   /* as wide as the Start/Stop Loop button, at every screen size (width measured in app.js) */
 .intro[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+/* Link dialog */
+#urlDialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 0; width: min(92vw, 400px); }
+#urlDialog::backdrop { background: var(--backdrop); }
+#urlInput { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: 1rem system-ui, sans-serif; }   /* 1rem: iOS zooms into smaller fields */
+#urlMsg { overflow-wrap: anywhere; }
 
 /* Intro dialog: one section per mode, each opened by its radio; the other sections are dimmed and disabled */
 #introDialog, #dlDialog, #speedUpDialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 0; width: min(92vw, 400px); }

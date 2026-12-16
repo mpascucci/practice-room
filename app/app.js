@@ -444,7 +444,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const UPDATE_CHECK_MS = 30 * 60 * 1000;
   const hadController = !!navigator.serviceWorker.controller;   // false on first install: not an update
   let updateReady = false;
-  const idle = () => !APPS.some((a) => busy[a]) && !window.Learn2learn?.timing();   // nor while the tracker times an activity
+  const idle = () => !APPS.some((a) => busy[a]) && !window.Playlist?.busy?.() && !window.Learn2learn?.timing();   // nor while the tracker times an activity
   const reloadIfReady = () => { if (updateReady && idle()) location.reload(); };
 
   navigator.serviceWorker.register('sw.js').then((reg) => {

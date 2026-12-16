@@ -77,6 +77,7 @@ It is completely free and its source code is available (non-commercial license, 
   - A–B loop
   - Speed-up: raise the speed by a few percent every N loops, from a start speed up to a target
   - Record a take with the microphone
+  - Open an audio file from a direct link (the site must allow the download)
   - Files stay on your device
 - **Tabs with transport**: each app has its own play/stop button in the top bar, so you can start and stop either one without switching tabs.
 - **Per-app volume**: a volume button on each tab sets the level of the metronome, drone and player independently.
