@@ -55,6 +55,7 @@
           <option value="slow" data-i18n="speedSlow" selected>Slow</option>
           <option value="normal" data-i18n="speedNormal">Normal</option>
           <option value="fast" data-i18n="speedFast">Fast</option>
+          <option value="veryFast" data-i18n="speedVeryFast">Very fast</option>
         </select>
       </div>
     </div>
@@ -135,10 +136,13 @@
         <button type="button" class="btn mic" id="dynMic" aria-pressed="false" hidden aria-label="Microphone" title="Microphone" data-i18n-attr="aria-label:microphone title:microphone">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
         </button>
-        <!-- Modes: the notes in a random melody instead of up and down the scale, a toggle. Small screens: its icon (shuffle arrows) -->
-        <button type="button" class="btn" id="randomBtn" aria-pressed="false" hidden aria-label="Random" title="Random" data-i18n-attr="aria-label:random title:random">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c5 0 6-10 11-10H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>
-          <span class="label" data-i18n="random">Random</span>
+        <!-- Modes: the direction, a 4-state button (up, down, up-down, a random melody), its icon showing the current one
+             (dirBtn in app.js) -->
+        <button type="button" class="btn mic" id="dirBtn" data-dir="up" hidden aria-label="Up" title="Up">
+          <svg class="dir-up" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+          <svg class="dir-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+          <svg class="dir-updown" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>
+          <svg class="dir-random" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c5 0 6-10 11-10H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>
         </button>
       </div>
       <!-- Tonal grades: what the answer buttons show, the note names or the grades 1, 2, 3... (renderGrades in app.js) -->

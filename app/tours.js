@@ -71,7 +71,7 @@ const TOURS = {
     { app: 'ear', sel: '#replay', text: 'tourReplay' },
     { app: 'ear', sel: '.dlg-panel:not(.off) .answers', text: 'tourAnswers' },
     { app: 'ear', sel: '#drone', text: 'tourEarDrone' },
-    { app: 'ear', sel: '#randomBtn', text: 'tourEarRandom' },   // Modes
+    { app: 'ear', sel: '#dirBtn', text: 'tourEarRandom' },   // Modes
     { app: 'ear', sel: '#mic', text: 'tourEarMic' },
     { app: 'ear', sel: '#dynMic', text: 'tourDynMic' },   // Dynamics
     { app: 'ear', sel: '#calibBtn', text: 'tourDynCalib' },

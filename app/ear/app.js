@@ -43,7 +43,7 @@ function showTab(tab) {
   droneCutBtn.hidden = tab.id !== 'tab-grades';   // its cut: with the microphone, Tonal grades only
   micBtn.hidden = tab.id !== 'tab-grades';   // the microphone answers Tonal grades only
   bassBtn.hidden = giveUpBtn.hidden = tab.id !== 'tab-intervals2';
-  randomBtn.hidden = tab.id !== 'tab-maqam';   // Random: Modes only
+  dirBtn.hidden = tab.id !== 'tab-maqam';   // the direction: Modes only
   if (micBtn.hidden) setMic(false);
   // Dynamics (dynamics.js): Calibrate and its own microphone, no Play or Replay (nothing to play); its microphone off
   // elsewhere. The stage shows only its bar (style.css, data-exercise).
@@ -1074,22 +1074,29 @@ function newMaqam() {
   maqam = { index, missed: false, mel: newMelody(index) };
 }
 // A tetrachord (maqam) or a mode on an octave (western) from time `at`: up and back down, the top note twice
-// (1 2 3 4 4 3 2 1). Returns when the top note first starts. Speed: Slow at the pace of the intervals, its notes ringing 30 % longer than theirs; Normal 30 %
-// quicker and its notes decaying 30 % sooner; Fast 32 % quicker than Normal (× 1.2 × 1.1), its notes decaying as much sooner.
+// (1 2 3 4 4 3 2 1); or only up, or only down (#dirBtn). Returns when the top note first starts (only down: the last note,
+// every note heard by then). Speed: Slow at the pace of the intervals, its notes ringing 30 % longer than theirs; Normal 30 %
+// quicker and its notes decaying 30 % sooner; Fast 32 % quicker than Normal (× 1.2 × 1.1), its notes decaying as much sooner; Very fast 1/3
+// quicker than Fast, the same way.
 const maqamSpeedSel = document.getElementById('maqamSpeed');
+const FAST = 1.3 * 1.2 * 1.1, SPEEDS = { slow: 1, normal: 1.3, fast: FAST, veryFast: FAST * 4 / 3 };
 function playTetrachord(index, at) {
   const root = 60 + +rootSel.value, [, up, down = up] = maqamList()[index];   // down: its own notes, if any
-  const f = { slow: 1, normal: 1.3, fast: 1.3 * 1.2 * 1.1 }[maqamSpeedSel.value];
+  const f = SPEEDS[maqamSpeedSel.value];
   const step = SECOND_AFTER_S / f, dur = NOTE_S * 1.3 / f;
   // The first top note is held twice as long: the way down starts one step later, and it rings twice as long (as long as
-  // the others at Fast).
-  const held = maqamSpeedSel.value === 'fast' ? dur : dur * 2;
-  const top = up.length - 1;
-  [...up, ...[...down].reverse()].forEach((cents, i) => playNote(root + cents / 100, at + (i > top ? i + 1 : i) * step, 0.4, i === top ? held : dur));
+  // the others at Fast and Very fast).
+  const held = f >= FAST ? dur : dur * 2;
+  const top = up.length - 1, back = [...down].reverse();
+  const notes = { up, down: back, updown: [...up, ...back] }[direction];
+  // 'updown': the way down starts a step later, leaving the top note its time
+  notes.forEach((cents, i) => playNote(root + cents / 100, at + (direction === 'updown' && i > top ? i + 1 : i) * step, 0.4,
+    direction !== 'down' && i === top ? held : dur));
   return at + top * step;
 }
-// ---------- Random (#randomBtn, Modes only; off at every load, not saved) ----------
-// Instead of up and down the scale, a random melody on its notes, chosen as Tonal grades chooses its next note
+// ---------- Direction (#dirBtn, Modes only; ascending at every load, not saved) ----------
+// A 4-state button, its icon the current one: up the scale, down it, up and down, or Random.
+// Random: instead of the scale in order, a random melody on its notes, chosen as Tonal grades chooses its next note
 // (newTarget): from the current note, going back towards the root weighs 1, going further from it 1 / (1 + distance)
 // (even at the root); then a leap of n steps weighs 1 / n, at most an octave. No repeated note. Two nudges, so that the
 // melody can meet its rules: a note not heard yet weighs 3 times more, and so does the root once every note is heard.
@@ -1098,10 +1105,20 @@ function playTetrachord(index, at) {
 // A melody is in steps from the root: a western mode spans an octave on each side (as Tonal grades), a maqam's
 // tetrachord only its 4 notes (no octaves). The same steps fit every mode of the Base scale (same number of notes),
 // so a wrong answer replays the melody in the pressed mode.
-const randomBtn = document.getElementById('randomBtn');
-let randomOn = false;
-const renderRandom = () => randomBtn.setAttribute('aria-pressed', String(randomOn));
-randomBtn.addEventListener('click', () => { randomOn = !randomOn; renderRandom(); if (exercise === 'maqam') resetQuestion(); else maqam = null; });
+const DIRS = ['up', 'down', 'updown', 'random'], DIR_KEYS = { up: 'dirUp', down: 'dirDown', updown: 'dirUpDown', random: 'random' };
+const dirBtn = document.getElementById('dirBtn');
+let direction = 'up';
+function renderDirection() {
+  dirBtn.dataset.dir = direction;
+  dirBtn.dataset.i18nAttr = `aria-label:${DIR_KEYS[direction]} title:${DIR_KEYS[direction]}`;
+  dirBtn.setAttribute('aria-label', dirBtn.title = t(DIR_KEYS[direction]));
+}
+renderDirection();   // its label in the page's language
+dirBtn.addEventListener('click', () => {
+  direction = DIRS[(DIRS.indexOf(direction) + 1) % DIRS.length];
+  renderDirection();
+  if (exercise === 'maqam') resetQuestion(); else maqam = null;
+});
 const MEL_MIN = 8, MEL_MAX = 15;
 const stepsOf = (index) => (isMaqam() ? maqamList()[index][1].length : maqamList()[index][1].length - 1);   // notes per octave (western: without the octave)
 function randomMelody(n, octaves) {
@@ -1132,12 +1149,12 @@ function randomMelody(n, octaves) {
   }
   return null;
 }
-const newMelody = (index) => (randomOn ? randomMelody(stepsOf(index), !isMaqam()) : null);
+const newMelody = (index) => (direction === 'random' ? randomMelody(stepsOf(index), !isMaqam()) : null);
 // A melody in the mode `index` from time `at`, at the pace of playTetrachord, its last note held. A maqam's note
 // reached from above takes its way-down pitch. Returns when every note has been heard (answers count from there).
 function playMelody(index, mel, at) {
   const root = 60 + +rootSel.value, [, up, down = up] = maqamList()[index], n = stepsOf(index);
-  const f = { slow: 1, normal: 1.3, fast: 1.3 * 1.2 * 1.1 }[maqamSpeedSel.value];
+  const f = SPEEDS[maqamSpeedSel.value];
   const step = SECOND_AFTER_S / f, dur = NOTE_S * 1.3 / f;
   const heard = new Set();
   let ready = at;
@@ -1148,7 +1165,7 @@ function playMelody(index, mel, at) {
   });
   return ready;
 }
-// The mode `index`: its melody if one is given (Random), else up and down.
+// The mode `index`: its melody if one is given (Random), else the scale in the chosen direction.
 const playMode = (index, at, mel) => (mel ? playMelody(index, mel, at) : playTetrachord(index, at));
 // Answers count once the top note has started (during the way down too), or every note is heard (Random).
 const askMaqam = (at) => { setReady(playMode(maqam.index, at, maqam.mel)); };

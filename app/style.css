@@ -298,6 +298,18 @@ body {
   .copyright .cof-q { display: inline; }   /* over its hidden attribute */
 }
 
+/* Steam rising from the footer's coffee cup at load: one white cartoon cloud, gone after 2 s. */
+.cup { position: relative; display: inline-block; }
+.steam { position: absolute; left: 50%; bottom: 100%; width: 16px; height: 22px; margin-left: -8px; overflow: visible; pointer-events: none; }
+.steam path { fill: #fff; opacity: 0; transform-origin: 50% 100%; animation: steam 2s ease-in-out both; }
+@keyframes steam {   /* appears in place, then rises and grows as it fades */
+  0% { opacity: 0; transform: translateY(2px) scale(.6); }
+  25% { opacity: 1; transform: none; }
+  40% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-20px) scale(1.8); }
+}
+/* no reduced-motion variant: it is meant to move there too (once, 2 s) */
+
 /* The practice tracker's and Playlists' links, left of Install: icon and name; in small windows the icon alone, outlined like Share. */
 .track-ico { vertical-align: -.25em; margin-right: .25em; }
 @media (max-width: 819px) {   /* narrower than this, the names wrap the footer (all languages) */
