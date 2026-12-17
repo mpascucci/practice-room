@@ -32,10 +32,12 @@
 
     <div class="drawer" id="drawer">
       <div class="drawer-inner">
-      <p class="legend" aria-hidden="true">
-        <span data-i18n="silent"><i class="dot silent"></i>silent</span>
-        <span data-i18n="normal"><i class="dot normal"></i>normal</span>
-        <span data-i18n="accent"><i class="dot accent"></i>accent</span>
+      <p class="legend">
+        <span data-i18n="silent" aria-hidden="true"><i class="dot silent"></i>silent</span>
+        <span data-i18n="normal" aria-hidden="true"><i class="dot normal"></i>normal</span>
+        <span data-i18n="accent" aria-hidden="true"><i class="dot accent"></i>accent</span>
+        <!-- grouped / round disks (app.js), shown with two groups or more -->
+        <button class="group-toggle" id="groupToggle" type="button" role="switch" aria-checked="false" hidden><span data-i18n="group">group</span><i aria-hidden="true"></i></button>
       </p>
 
       <div class="transport">
@@ -159,6 +161,7 @@
         </div>
       </div>
 
+      <label class="seq-grouped" data-i18n="grouped"><input type="checkbox" id="seqGrouped">grouped</label>
       <div class="seq-preview" id="seqPreview" aria-hidden="true"></div>
 
       <fieldset class="seg">

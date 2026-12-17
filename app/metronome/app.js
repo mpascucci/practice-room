@@ -63,6 +63,12 @@ const denomInput = $('denom');
 
 const defaultMeasure = (n) => Array.from({ length: n }, (_, i) => (i === 0 ? 'accent' : 'normal'));
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// The groups of a measure as its accents make them now: each accent starts one.
+const groupStarts = (beats) => beats.map((s) => s === 'accent');
+const regroup = () => { if (state.groups) state.groups = state.measures.map(groupStarts); };   // for a new pattern
+// Saved groups checked against their measures; null (grouping off) when there are none.
+const readGroups = (groups, measures) => (Array.isArray(groups)
+  ? measures.map((beats, m) => beats.map((_, i) => groups[m]?.[i] === true)) : null);
 const effBpm = () => state.bpm * state.mult;
 // Effective tempo in the label; highlighted (blue) only when the multiplier is not 1.
 function showEff() {
@@ -86,6 +92,7 @@ const state = {
   mult: 1,          // tempo multiplier 1–4; the effective tempo is bpm × mult
   measures: [defaultMeasure(4)],
   lens: [4],        // active beats per measure (1..N); beats past it are "erased" but keep their state
+  groups: null,     // beats drawn in groups (no space inside one): per measure, true where a group starts; null: off
   playing: false,
   normalMidi: 50,   // D3
   accentMidi: 38,   // D2
@@ -97,7 +104,7 @@ const state = {
   structOn: false,   // the |A7| toggle: the structure is used (grid shown, even empty; chords; loop); off, it is ignored
   structPlay: { normal: 'chord', accent: 'bass' },   // Instrument with a structure: what each beat plays ('bass' | 'chord' | 'click' | 'perc')
   transpose: { on: false, by: 5, dir: 1, every: 1 },   // Structure dialog: the chords move `by` semitones up (1) or down (-1) every `every` passes of the grid
-  seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal' },   // beat sequence dialog: its controls, as last confirmed
+  seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal', grouped: false },   // beat sequence dialog: its controls, as last confirmed
 };
 const MODES = ['click', 'instrument', 'percussion', 'mute'];   // 'mute': no sound, light only
 const PERC_SETS = ['machine', 'bass-snare', 'darabuka', 'tapan', 'pier'];
@@ -143,6 +150,9 @@ function load() {
     state.measures = s.measures.slice(0, MAX_MEASURES).map((m) =>
       Array.from({ length: n }, (_, i) => (STATES.includes(m?.[i]) ? m[i] : 'normal')));
     state.lens = normLens(s.lens, state.measures.length, n);
+    // `true` (written by whoever replaces the beats from outside): group them by their accents.
+    state.groups = s.groups === true ? state.measures.map(groupStarts)
+      : readGroups(s.groups, state.measures);
     if (Number.isInteger(s.normalMidi)) state.normalMidi = clamp(s.normalMidi, MIN_MIDI, MAX_MIDI);
     if (Number.isInteger(s.accentMidi)) state.accentMidi = clamp(s.accentMidi, MIN_MIDI, MAX_MIDI);
     if (MODES.includes(s.mode)) state.mode = s.mode;
@@ -163,16 +173,34 @@ function load() {
     }
     for (const k of ['text', 'total', 'accents']) if (typeof s.seq?.[k] === 'string') state.seq[k] = s.seq[k];
     for (const k of ['down', 'up']) if (STATES.includes(s.seq?.[k])) state.seq[k] = s.seq[k];
+    if (typeof s.seq?.grouped === 'boolean') state.seq.grouped = s.seq.grouped;
   } catch { /* storage unavailable — use defaults */ }
 }
 function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, transpose: state.transpose, seq: state.seq })); } catch {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, groups: state.groups, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, transpose: state.transpose, seq: state.seq })); } catch {}
   report();
 }
 
 // ---------- Rendering ----------
 function diskLabel(m, i) {
   return t('diskAria', { m: m + 1, i: i + 1, state: t(state.measures[m][i]) });
+}
+
+// Groups on the display: the fixed ones, else those grouping would make now.
+function groupCount() {
+  const starts = state.groups ?? state.measures.map(groupStarts);
+  return starts.reduce((sum, g) => sum + 1 + g.slice(1, beatCount()).filter(Boolean).length, 0);
+}
+const groupBtn = $('groupToggle');
+function syncGroupToggle() {
+  const show = groupCount() > 1;
+  groupBtn.hidden = !show;
+  groupBtn.setAttribute('aria-checked', !!state.groups);
+}
+function toggleGroups() {
+  state.groups = state.groups ? null : state.measures.map(groupStarts);   // fixed until toggled again
+  renderBeats();
+  save();
 }
 
 function renderBeats() {
@@ -183,6 +211,10 @@ function renderBeats() {
   stageEl.toggleAttribute('data-single', n === 1);   // one beat: drawn bigger
   // One beat: no silent state (a silent lone beat would play nothing).
   if (n === 1) state.measures.forEach((m) => { if (m[0] === 'silent') m[0] = 'normal'; });
+  // Only one group on the whole display (one measure, nothing split): that is not grouping, so it goes off.
+  if (mCount === 1 && state.groups && !state.groups[0]?.slice(1, n).includes(true)) state.groups = null;
+  stageEl.toggleAttribute('data-grouped', !!state.groups);   // square disks
+  syncGroupToggle();
   // No length handle with one beat (nothing to erase) or one measure (unless it is already erased, so it can still be restored).
   stageEl.toggleAttribute('data-nohandle', n === 1 || (mCount === 1 && !isCustom()));
 
@@ -219,6 +251,7 @@ function renderBeats() {
     paintRow(m);
   });
   if (litEl && !litEl.isConnected) litEl = null;
+  placeGroupRing();   // grouping or lengths may have changed while playing
   renderMiniBeats();
 }
 
@@ -268,6 +301,7 @@ miniBeats.addEventListener('click', (e) => {
 function renderMiniBeats() {
   if ($('gridView').hidden) return;
   miniRows.textContent = '';
+  miniRows.toggleAttribute('data-grouped', !!state.groups);
   state.measures.forEach((beats, m) => {
     const row = miniRows.appendChild(document.createElement('span'));
     row.className = 'mini-row';
@@ -275,6 +309,8 @@ function renderMiniBeats() {
       const d = row.appendChild(document.createElement('i'));
       d.dataset.state = st;
       if (i >= lenOf(m)) d.dataset.erased = '';
+      if (isJoined(m, i)) d.dataset.joined = '';
+      if (endsGroup(m, i)) d.dataset.end = '';
     });
   });
   if (litEl) setMiniLit(litEl.dataset.measure, litEl.dataset.index);
@@ -292,7 +328,12 @@ function setMiniLit(m, i) {
   miniOne.classList.add('flash');
 }
 
-// Marks the erased beats of a measure (those past its length) and positions the strike-through.
+// Grouped beats: a beat touches the one before it unless it starts a group.
+const isJoined = (m, i) => !!state.groups && i > 0 && !state.groups[m]?.[i];
+
+const endsGroup = (m, i) => i === beatCount() - 1 || !isJoined(m, i + 1);
+
+// Marks the erased beats of a measure (those past its length) and the grouped ones, and positions the strike-through.
 function paintRow(m) {
   const cells = measuresEl.children[m]?.firstElementChild;
   if (!cells) return;
@@ -303,7 +344,13 @@ function paintRow(m) {
     const erased = i >= len;
     el.toggleAttribute('data-erased', erased);
     el.disabled = erased;
+    el.toggleAttribute('data-joined', isJoined(m, i));
+    el.toggleAttribute('data-end', endsGroup(m, i));
   });
+  // Spaces left among the active beats and in the whole row: they place the handle and the strike (style.css).
+  const gaps = (count) => state.measures[m].slice(1, count).filter((_, i) => !isJoined(m, i + 1)).length;
+  cells.style.setProperty('--gl', gaps(len));
+  cells.style.setProperty('--gt', gaps(n));
   const h = cells.querySelector('.handle');
   h.setAttribute('aria-label', t('handleAria', { m: m + 1, len, n }));
 }
@@ -313,11 +360,29 @@ function setLen(m, len) {
   if (!Number.isFinite(len) || len === lenOf(m)) return;
   state.lens[m] = len;
   paintRow(m);
+  placeGroupRing();
   save();
 }
 
 function diskAt(m, i) {
   return measuresEl.children[m]?.firstElementChild.children[i] ?? null;
+}
+
+// Grouped beats, playing: one white outline around the whole group of the lit beat (its erased beats left out).
+const groupRing = document.createElement('i');
+groupRing.className = 'group-ring';
+groupRing.setAttribute('aria-hidden', 'true');
+function placeGroupRing() {
+  if (!state.groups || !litEl) { groupRing.remove(); return; }
+  const m = +litEl.dataset.measure, i = +litEl.dataset.index;
+  let first = i, last = i;
+  while (isJoined(m, first)) first--;
+  while (!endsGroup(m, last) && last + 1 < lenOf(m)) last++;
+  const before = state.groups[m].slice(1, first + 1).filter(Boolean).length;   // spaces left of the group
+  groupRing.style.setProperty('--first', first);
+  groupRing.style.setProperty('--before', before);
+  groupRing.style.setProperty('--size', last - first + 1);
+  if (groupRing.parentElement !== litEl.parentElement) litEl.parentElement.append(groupRing);   // last: disks keep their indices
 }
 
 let offTimer = 0;
@@ -331,6 +396,7 @@ function setLit(el) {
     litEl = el;
     el?.classList.add('lit');
   }
+  placeGroupRing();
   setMiniLit(el?.dataset.measure, el?.dataset.index);
   // A lone beat is the only disk, so it would stay lit with no visible change: switch it off for the second half of the beat.
   if (el && state.measures.length === 1 && lenOf(0) === 1) {
@@ -959,6 +1025,7 @@ function setBeatCount(n) {
       state.lens[k] = Math.min(lenOf(k), n);
     }
   });
+  state.groups = state.groups?.map((g) => Array.from({ length: n }, (_, i) => !!g[i])) ?? null;   // new beats join the last group
   renderBeats();
   save();
 }
@@ -967,9 +1034,14 @@ function setMeasureCount(count) {
   count = clamp(Math.round(count), MIN_MEASURES, MAX_MEASURES);
   if (!Number.isFinite(count)) return;
   // New measures copy the pattern of the last one, at full length (its erased beats are ignored).
-  while (state.measures.length < count) { state.measures.push([...state.measures.at(-1)]); state.lens.push(beatCount()); }
+  while (state.measures.length < count) {
+    state.measures.push([...state.measures.at(-1)]);
+    state.lens.push(beatCount());
+    state.groups?.push([...state.groups.at(-1)]);
+  }
   state.measures.length = count;
   state.lens.length = count;
+  if (state.groups) state.groups.length = count;
   renderBeats();
   save();
 }
@@ -1043,8 +1115,21 @@ measuresEl.addEventListener('click', (e) => {
   row[i] = states[(states.indexOf(row[i]) + 1) % states.length];
   disk.dataset.state = row[i];
   disk.setAttribute('aria-label', diskLabel(m, i));
+  syncGroupToggle();   // accents make the groups when not grouped
   save();
 });
+
+// A double click / double tap on the background of the beat display (the panel or the space around it) groups the beats, or spaces them again
+// (timed by hand: dblclick is unreliable on touch).
+const GROUP_TAP_MS = 400;
+let lastPanelTap = -Infinity;
+stageEl.addEventListener('click', (e) => {
+  if (e.target.closest('.disk, .handle')) { lastPanelTap = -Infinity; return; }
+  if (e.timeStamp - lastPanelTap > GROUP_TAP_MS) { lastPanelTap = e.timeStamp; return; }
+  lastPanelTap = -Infinity;
+  toggleGroups();
+});
+$('groupToggle').addEventListener('click', toggleGroups);
 
 // ---------- Measure length handle ----------
 // Drag the arrow at the end of a row left to erase its last beats (right to restore them);
@@ -1270,9 +1355,13 @@ function enteredBeats() {
 function updateSeqOk() {
   const beats = enteredBeats();
   seqOk.disabled = !beats;
-  $('seqPreview').replaceChildren(...(beats ?? []).map((down) => {
+  const grouped = $('seqGrouped').checked;   // drawn as the beats will be: each down beat starts a block
+  $('seqPreview').toggleAttribute('data-grouped', grouped);
+  $('seqPreview').replaceChildren(...(beats ?? []).map((down, i) => {
     const dot = document.createElement('i');
     dot.className = `dot ${seqKind(down ? 'down' : 'up')}`;
+    if (grouped && i > 0 && !down) dot.dataset.joined = '';
+    if (grouped && (i === beats.length - 1 || beats[i + 1])) dot.dataset.end = '';
     return dot;
   }));
 }
@@ -1342,6 +1431,7 @@ $('editSeq').addEventListener('click', () => {
   seqInput.value = state.seq.text;
   seqForm.elements.down.value = state.seq.down;
   seqForm.elements.up.value = state.seq.up;
+  $('seqGrouped').checked = state.seq.grouped;
   seqError.hidden = true;
   seqInput.classList.remove('invalid');
   accTotal.value = state.seq.total;
@@ -1363,7 +1453,8 @@ seqForm.addEventListener('submit', (e) => {
   if (!beats) return;
   state.measures = [beats.map((down) => seqKind(down ? 'down' : 'up'))];
   state.lens = [beats.length];
-  state.seq = { text: seqInput.value, total: accTotal.value, accents: accList.value, down: seqKind('down'), up: seqKind('up') };
+  state.groups = $('seqGrouped').checked ? [beats.map(Boolean)] : null;   // the groups as typed, whatever the beats' states
+  state.seq = { text: seqInput.value, total: accTotal.value, accents: accList.value, down: seqKind('down'), up: seqKind('up'), grouped: $('seqGrouped').checked };
   renderBeats();
   syncInputs();
   save();
@@ -1634,6 +1725,8 @@ function applySong(d) {
   for (const k of ['mode', 'perc', 'timbre', 'normalMidi', 'accentMidi', 'noteLen']) if (d[k] !== undefined) next[k] = d[k];
   if (d.tune != null) Object.assign(next, { tune: d.tune, structPlay: d.structPlay });
   if (d.transpose && typeof d.transpose === 'object') next.transpose = d.transpose;
+  if (d.groups !== undefined) next.groups = d.groups;
+  else if (cur.groups && JSON.stringify(cur.measures) !== JSON.stringify(d.measures)) next.groups = true;   // other beats: regroup
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { return false; }
   reloadSaved();
   if (!state.structOn) {   // a song without a structure: none shown, also while playing, nor in full screen
@@ -1787,6 +1880,7 @@ function normPreset(p) {
       Array.from({ length: n }, (_, i) => (STATES.includes(m?.[i]) ? m[i] : 'normal'))),
   };
   q.lens = normLens(p.lens, q.measures.length, n);
+  if (p.groups !== undefined) q.groups = readGroups(p.groups, q.measures);   // older presets have none
   if (MODES.includes(p.mode) && PERC_SETS.includes(p.perc) && TIMBRES.includes(p.timbre)
       && [p.normalMidi, p.accentMidi].every(Number.isInteger) && readLen(p)) {
     Object.assign(q, {
@@ -1850,11 +1944,15 @@ function presetDots(p) {
   const wrap = document.createElement('span');
   wrap.className = 'preset-dots';
   wrap.setAttribute('aria-hidden', 'true');
-  for (const st of p.measures[0].slice(0, p.lens[0])) {
+  const starts = p.groups?.[0];   // saved grouped: drawn as the beats are, in blocks
+  wrap.toggleAttribute('data-grouped', !!starts);
+  p.measures[0].slice(0, p.lens[0]).forEach((st, i, shown) => {
     const d = document.createElement('i');
     d.className = `dot ${st}`;
+    if (starts && i > 0 && !starts[i]) d.dataset.joined = '';
+    if (starts && (i === shown.length - 1 || starts[i + 1])) d.dataset.end = '';
     wrap.append(d);
-  }
+  });
   return wrap;
 }
 
@@ -1902,6 +2000,7 @@ function currentPreset(name, withTune = presetTune()) {
     name, bpm: state.bpm, mult: state.mult, measures: state.measures.map((m) => [...m]), lens: [...state.lens],
     mode: state.mode, perc: state.perc, timbre: state.timbre,
     normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen,
+    groups: readGroups(state.groups, state.measures),   // a copy; null: not grouped
   };
   if (withTune) Object.assign(p, { tune: state.tune, structPlay: { ...state.structPlay } });
   return p;
@@ -1923,6 +2022,8 @@ function applyPreset(p) {
   state.mult = p.mult;
   state.measures = p.measures.map((m) => [...m]);
   state.lens = [...p.lens];
+  if (p.groups === undefined) regroup();   // an older preset: grouping stays on or off, by its accents
+  else state.groups = readGroups(p.groups, state.measures);
   if (p.mode) {
     Object.assign(state, { mode: p.mode, perc: p.perc, timbre: p.timbre, normalMidi: p.normalMidi, accentMidi: p.accentMidi, noteLen: p.noteLen });
     syncMode();

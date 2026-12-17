@@ -129,7 +129,9 @@ function setMetroTune(m) {
   if (!Number.isFinite(m?.bpm) || !Array.isArray(m.measures) || !m.measures.length) return;
   try {
     const s = JSON.parse(localStorage.getItem(METRO_KEY)) || {};
-    localStorage.setItem(METRO_KEY, JSON.stringify({ ...s, bpm: m.bpm, mult: m.mult ?? 1, measures: m.measures, lens: m.lens }));
+    // Grouped beats (metronome): other beats are grouped again by their accents (`true`).
+    const groups = s.groups && JSON.stringify(s.measures) !== JSON.stringify(m.measures) ? true : s.groups;
+    localStorage.setItem(METRO_KEY, JSON.stringify({ ...s, bpm: m.bpm, mult: m.mult ?? 1, measures: m.measures, lens: m.lens, groups }));
   } catch { return; }
   metroCfg = null;   // no storage event in this page for its own write
   trackBeat = 0;
