@@ -1005,7 +1005,7 @@
   // A playlist as a file (downloaded): a printable page with only its title and its songs, in the playlist's order, each with its
   // final tempo (its metronome copy's bpm × multiplier); inside it, as
   // JSON for a later import, the playlist (name, colour, songs in their order, each with its copies: the player's file by
-  // reference and the name of its .1pr, never the audio; no history):
+  // reference, with its markers, loop, start mark and beat grid, and the name of its .1pr, never the audio; no history):
   // <script type="application/json" id="one-practice-room-playlist">{ app, kind, version, exported, name, color, songs }
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // What the page shows, asked before the download: its tempo and the song's markers; the heading and the
@@ -1071,18 +1071,43 @@
       setTimeout(() => ok.focus());
     });
   }
-  // A song's markers, by its audio's fingerprint, as the player keeps them for that file (same origin): their names in the
-  // order of the track. None without the fingerprint, or if the player never saw the file on this device.
+  // ---------- A file's practice data (markers, loop, start mark, beat grid) ----------
+  // The player keeps it in its own memory, by the audio's fingerprint (same origin), and a song's copy only names the
+  // file. Copies made by older versions may still hold a `track`: used where the memory has nothing for the file.
   const PLAYER_FILES_KEY = 'player:files:v1';   // as FILES_KEY in player/app.js
-  function markerNames(song) {
-    const key = keyOf(song);
-    if (!key) return [];
-    try {
-      const m = JSON.parse(localStorage.getItem(PLAYER_FILES_KEY))?.[key]?.markers;
-      return (Array.isArray(m) ? m : []).filter((x) => x && Number.isFinite(x.t) && typeof x.name === 'string' && x.name.trim())
-        .sort((a, b) => a.t - b.t).map((x) => x.name.trim());
-    } catch { return []; }
+  const sec = (t) => (Number.isFinite(t) && t >= 0 ? Math.round(t * 1000) / 1000 : null);
+  // Validated (an imported one can be anything), as the player reads it; null when it holds nothing.
+  function cleanTrack(r) {
+    if (!r || typeof r !== 'object') return null;
+    const markers = (Array.isArray(r.markers) ? r.markers : []).slice(0, 500)
+      .filter((m) => m && sec(m.t) !== null && typeof m.name === 'string')
+      .map((m) => ({ t: sec(m.t), name: m.name.trim().slice(0, 24) })).sort((x, y) => x.t - y.t);
+    const a = sec(r.a), b = sec(r.b), loop = a !== null && b !== null && b > a, start = sec(r.start) || null, g = r.grid;
+    const grid = g && Number.isFinite(g.t0) && Number.isFinite(g.step) && g.step >= 0.05 && g.step <= 5
+      ? { t0: g.t0, step: g.step, ...(g.fixed === true && { fixed: true }) } : null;
+    if (!markers.length && !loop && start === null && !grid) return null;
+    return { markers, seq: Number.isInteger(r.seq) && r.seq >= 1 ? r.seq : markers.length + 1, a: loop ? a : null, b: loop ? b : null, start, grid };
   }
+  // This device's data for the file `key`: the player's memory, else what `song` (of that file) still holds.
+  function myTrack(key, song) {
+    if (!key) return null;
+    let entry;
+    try { entry = JSON.parse(localStorage.getItem(PLAYER_FILES_KEY))?.[key]; } catch {}
+    return cleanTrack(entry || (song && keyOf(song) === key ? song.player.data.track : null));
+  }
+  // The player does not answer (still loading): into its memory from here, keeping the most recent files as it does.
+  function writeTracks(tracks) {
+    let files = {};
+    try { files = JSON.parse(localStorage.getItem(PLAYER_FILES_KEY)) || {}; } catch {}
+    for (const { key, name, track } of tracks) files[key] = { ...files[key], ...track, name: files[key]?.name || name, used: Date.now() };
+    for (const k of Object.keys(files).sort((x, y) => (files[y]?.used || 0) - (files[x]?.used || 0)).slice(100)) delete files[k];
+    localStorage.setItem(PLAYER_FILES_KEY, JSON.stringify(files));
+  }
+  // a song's markers' names, in the order of the track
+  const markerNames = (song) => (myTrack(keyOf(song), song)?.markers || []).map((m) => m.name).filter(Boolean);
+  const sameMarkers = (x, y) => x.length === y.length && x.every((m, i) => m.name === y[i].name && Math.abs(m.t - y[i].t) < 0.01);
+  // a player copy without the practice data: that goes into the player's memory
+  const bare = (player) => { const { track, ...data } = player.data; return { ...player, data }; };
   const fileBase = (name) => name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim() || 'playlist';
   function download(blob, name) {
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
@@ -1183,7 +1208,15 @@
 `;
   async function buildPage(p, { tempo = true, markers = true, links = true } = {}, audio = null) {
     const data = { app: 'One Practice Room', kind: 'playlist', version: 1, exported: new Date().toISOString(), name: p.name, color: p.color,
-      songs: p.songs.map((s) => { const { n, ...c } = copies(s); return { title: s.title, ...c }; }) };
+      songs: p.songs.map((s) => {
+        const { n, ...c } = copies(s);
+        if (c.player) {   // with this device's markers, loop and grid for the file, as they are now
+          const track = myTrack(keyOf(s), s);
+          c.player = bare(c.player);
+          if (track) c.player.data.track = track;
+        }
+        return { title: s.title, ...c };
+      }) };
     const link = `${APP_URL}#import=${await pack({ ...data, exported: undefined })}`;   // the app imports it when opened
     const lang = document.documentElement.lang || 'en';
     // each song's final tempo: its metronome copy's, multiplier included (none without a copy)
@@ -1257,18 +1290,84 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
   }
 
   // Import: a playlist from an exported file (its .html, the JSON in its script) or from its link. A playlist of that
-  // name already there gets the songs it lacks; the others are added with their copies.
-  function addPlaylist(d) {
+  // name already there gets the songs it lacks; a song of the same title only gets what it lacks (copies, link). For each
+  // file, the imported loop, start mark and beat grid only fill what is empty here; the imported markers are taken where
+  // there are none here, and where they differ the user chooses (askMarkers). For a song of the same title with another
+  // file, the user can keep both: the imported one is added as "title (2)".
+  // Everything is decided before anything is written. Resolves false if cancelled.
+  async function addPlaylist(d) {
     if (d?.kind !== 'playlist' || !clean(d.name) || !Array.isArray(d.songs)) throw new Error('not a playlist');
+    const mine = () => lists().find((p) => p.name.toLowerCase() === clean(d.name).toLowerCase())?.songs || [];
+    const before = new Map();
+    for (const x of mine()) if (!before.has(x.title)) before.set(x.title, x);
+    const songs = [], seen = new Set(), files = new Map(), conflicts = [];
+    for (const raw of d.songs.slice(0, 1000)) {
+      const title = clean(raw?.title);
+      if (!title || seen.has(title)) continue;
+      seen.add(title);
+      const c = copies(raw), key = c.player && keyOf(c), theirs = cleanTrack(c.player?.data.track);
+      const item = { title, c };
+      songs.push(item);
+      let old = before.get(title);
+      if (old && keyOf(old) && key && keyOf(old) !== key) {   // another recording under this title
+        const twin = [...before.values()].find((x) => keyOf(x) === key && x.title === numbered(title, /\((\d+)\)$/.exec(x.title)?.[1]));
+        if (twin) { item.title = twin.title; old = twin; }   // kept both at an earlier import
+        else {
+          let n = 2;
+          while (before.has(numbered(title, n)) || d.songs.some((x) => clean(x?.title) === numbered(title, n))) n++;
+          item.other = { names: [title], take: false, file: fileName(old), otherFile: c.player.data.file.name, newTitle: numbered(title, n),
+            mine: myTrack(keyOf(old), old)?.markers || [], theirs: theirs?.markers || [] };
+          conflicts.push(item.other);
+          old = null;
+        }
+      }
+      if (!key || !theirs) continue;
+      const f = files.get(key);
+      if (!f) files.set(key, { key, name: c.player.data.file.name, names: [item.title], songs: [item], here: myTrack(key, old), theirs });
+      else { f.names.push(item.title); f.songs.push(item); if (!f.theirs.markers.length) f.theirs = theirs; }
+    }
+    for (const f of files.values()) {
+      const have = f.here?.markers || [], got = f.theirs.markers;
+      f.take = !have.length;
+      if (have.length && got.length && !sameMarkers(have, got)) conflicts.push(Object.assign(f, { mine: have, theirs: got, conflict: true, track: f.theirs }));
+    }
+    if (conflicts.length && !(await askMarkers(conflicts))) return false;
+
+    // the files' data into the player's memory, where it changes something
+    const tracks = [];
+    const fill = (here, track, take) => {
+      const loop = here && here.a !== null ? here : track;
+      const markers = take ? track.markers : here?.markers || [];
+      return { markers, seq: (take ? track.seq : here?.seq) || markers.length + 1, a: loop.a, b: loop.b, start: here?.start ?? track.start, grid: here?.grid || track.grid };
+    };
+    for (const f of files.values()) {
+      if (f.songs.every((s) => s.other && !s.other.take)) continue;   // none of its songs is added
+      const next = fill(f.here, f.conflict ? f.track : f.theirs, f.take);
+      if (JSON.stringify(cleanTrack(next)) !== JSON.stringify(f.here)) tracks.push({ key: f.key, name: f.name, track: next });
+    }
+    if (tracks.length) await host.setTracks(tracks).catch(() => writeTracks(tracks));
+
     const color = Number.isInteger(d.color) && d.color >= 1 && d.color <= 10 ? d.color : tasks.white;
     const id = tasks.addArea(clean(d.name), color);
     if (!id) throw new Error('no playlist');
-    const have = new Set((lists().find((p) => p.id === id)?.songs || []).map((x) => x.title));
-    for (const song of d.songs.slice(0, 1000)) {
-      const title = clean(song?.title);
-      if (!title || have.has(title)) continue;
-      const sid = tasks.addTask(title, id);
-      if (sid) { extras[sid] = { ...copies(song), n: nextN() }; have.add(title); }
+    const have = new Map();
+    for (const x of lists().find((p) => p.id === id)?.songs || []) if (!have.has(x.title)) have.set(x.title, x);
+    for (const { title: t, c, other } of songs) {
+      const title = other?.take ? other.newTitle : t, old = have.get(title);
+      if (c.player) c.player = bare(c.player);
+      if (!old) {
+        const sid = tasks.addTask(title, id);
+        if (sid) extras[sid] = { ...c, n: nextN() };
+        continue;
+      }
+      if (c.metronome && !old.metronome) old.metronome = c.metronome;
+      if (c.link && !old.link) old.link = c.link;
+      if (!c.player) continue;
+      if (!old.player) old.player = c.player;
+      else if (!other) {   // the same file: only the settings it lacks
+        const { file, ...settings } = c.player.data;
+        old.player.data = { ...settings, ...old.player.data, ...(!keyOf(old) && file?.key && { file }) };
+      }
     }
     save();
     open.add(id);
@@ -1276,6 +1375,62 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     render();
     host.showPlaylists?.();   // the panel opens on them, wherever the import came from
     say(text('imported', { t: clean(d.name) }));
+    return true;
+  }
+  // a title with a number, "title (2)", for a second song of that title
+  const numbered = (title, n) => `${title.slice(0, MAX_NAME - 6)} (${n})`;
+  // One dialog, mine chosen at first: for a file whose imported markers differ from this device's, mine or the imported
+  // ones; for a title with another file, mine alone or both songs. Both sides' markers are listed. Sets each item's
+  // `take`; resolves false on Cancel.
+  const markTime = (t) => { const s = Math.round(t * 10) / 10; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
+  function askMarkers(items) {
+    return new Promise((resolve) => {
+      let done = false;
+      const dialog = small('pl-marks', (d, foot) => {
+        const all = [[], []];
+        d.append(Object.assign(el('p', 'pl-title'), { textContent: text('marksTitle') }), Object.assign(el('p', 'pl-text'), { textContent: text('marksHint') }));
+        items.forEach((item, i) => {
+          const set = el('fieldset', 'pl-marks-song');
+          set.append(Object.assign(el('legend', ''), { textContent: item.names.join(', ') }));
+          if (item.otherFile) set.append(Object.assign(el('p', 'pl-text'), { textContent: text('marksOtherFile') }));
+          const second = item.otherFile ? 'keepBoth' : 'useImported';
+          for (const [n, key, marks, file] of [[0, 'keepMine', item.mine, item.file], [1, second, item.theirs, item.otherFile]]) {
+            const col = el('label', 'pl-marks-col'), head = el('span', 'pl-marks-head'), radio = el('input', '');
+            Object.assign(radio, { type: 'radio', name: `pl-mk-${i}`, checked: n === 0 });
+            radio.addEventListener('change', () => { item.take = n === 1; });
+            if (!item.otherFile) all[n].push(radio);
+            head.append(radio, Object.assign(el('span', ''), { textContent: text(key) }));
+            col.append(head);
+            if (file) col.append(Object.assign(el('span', 'pl-marks-file'), { textContent: file }));
+            if (n && item.newTitle) col.append(Object.assign(el('span', 'pl-marks-file'), { textContent: text('addedAs', { t: item.newTitle }) }));
+            const ul = el('ul', '');
+            for (const m of marks) {
+              const li = el('li', '');
+              li.append(Object.assign(el('span', 'pl-marks-time'), { textContent: markTime(m.t) }), m.name);
+              ul.append(li);
+            }
+            col.append(marks.length ? ul : Object.assign(el('span', 'pl-marks-file'), { textContent: text('noMarkers') }));
+            set.append(col);
+          }
+          d.append(set);
+        });
+        if (all[0].length > 1) {   // for the markers' choices
+          const row = el('div', 'pl-marks-all');
+          for (const [n, key] of [[0, 'allMine'], [1, 'allImported']]) {
+            const b = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text(key) });
+            b.addEventListener('click', () => { for (const r of all[n]) r.click(); });
+            row.append(b);
+          }
+          d.append(row);
+        }
+        const cancel = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('cancel') });
+        const ok = Object.assign(el('button', 'pl-btn pl-primary'), { type: 'button', textContent: text('importOk') });
+        cancel.addEventListener('click', () => d.close());
+        ok.addEventListener('click', () => { done = true; d.close(); });
+        foot.append(cancel, ok);
+      });
+      dialog.addEventListener('close', () => resolve(done));
+    });
   }
   function importList() {
     const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.html,text/html,.zip,application/zip' });
@@ -1288,7 +1443,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     try {
       const magic = new Uint8Array(await file.slice(0, 4).arrayBuffer());
       if (String.fromCharCode(...magic) === 'PK\u0003\u0004') await importZip(file);
-      else addPlaylist(pageData(await file.text()));
+      else await addPlaylist(pageData(await file.text()));
     } catch { notice(text('importFailed')); }
     working--;
   }
@@ -1324,8 +1479,8 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     const entries = await zipEntries(file);
     const pagePath = [...entries.keys()].find((n) => /\.html$/i.test(n) && !/(^|\/)(__MACOSX\/|\._)/.test(n));
     const d = pageData(await (await entries.get(pagePath)()).text()), root_ = pagePath.slice(0, pagePath.lastIndexOf('/') + 1);
+    if (!(await addPlaylist(d))) return;
     if (d.audio?.length) notice(text('importing'));
-    addPlaylist(d);
     let left = 0;
     const max = await budget();
     for (const a of Array.isArray(d.audio) ? d.audio : []) {
@@ -1356,7 +1511,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     Object.assign(cancel, { type: 'button', textContent: text('cancel') });
     Object.assign(ok, { type: 'submit', textContent: text('importOk') });
     cancel.addEventListener('click', () => dialog.close());
-    form.addEventListener('submit', (e) => { e.preventDefault(); dialog.close(); try { addPlaylist(d); } catch { say(text('importFailed')); } });
+    form.addEventListener('submit', (e) => { e.preventDefault(); dialog.close(); addPlaylist(d).catch(() => say(text('importFailed'))); });
     dialog.addEventListener('close', () => dialog.remove());
     foot.append(cancel, ok);
     form.append(Object.assign(el('p', 'pl-title'), { textContent: text('importAsk', { t: clean(d.name) }) }),
@@ -1501,14 +1656,21 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     fill.style.width = `${pct}%`;
     fill.style.background = deep(color);
     bar.append(fill);
+    const [low, high] = tasks.best, best = !song.today && (song.level ?? 0) >= low && song.level <= high;   // as the tracker's cards
+    bar.toggleAttribute('data-best', best);
+    bar.toggleAttribute('data-low', (song.level ?? 0) < low);
+    if (best) {
+      bar.title = text('bestNow');
+      bar.setAttribute('aria-label', `${song.title}: ${text('life')}, ${text('bestNow')}`);
+    }
     top.insertBefore(bar, tick);   // after the title, before the tick
     li.append(top, body);
     top.prepend(gripFor(li, song));   // first in the title line: centred with the title, the card open or not
     return li;
   }
 
-  // The playlist's last weeks (as many as fit), a column per week, a row per weekday (Monday first), each day as deep as
-  // the share of its songs ticked that day; and today's share. As learn2learn's calendar of an area of tasks.
+  // The playlist's last weeks (as many as fit), a column per week, a row per weekday (Monday first), each day with a tick
+  // as deep as the score of that day (see history()); and its songs' bars now, averaged.
   const CELL = 11, GAP = 2, DAY_STARTS = 4;
   function calendar(p) {
     const box = el('div', 'pl-calendar');
@@ -1544,7 +1706,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       if (first) labelled = w;
       grid.append(Object.assign(el('span', 'l2l-month'), { textContent: first ? month.format(first.date) : '' }), ...cells.slice(w * 7, w * 7 + 7));
     }
-    const share = Math.round((history.at(-1)?.share ?? 0) * 100);
+    const share = Math.round(100 * p.songs.reduce((sum, s) => sum + (s.level ?? 0), 0) / (p.songs.length || 1));   // the bars as they are now
     box.append(grid, Object.assign(el('p', 'pl-share'), { textContent: text('doneShare', { t: share }) }));
     return box;
   }

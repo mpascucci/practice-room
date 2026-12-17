@@ -32,9 +32,18 @@
 .l2l-time { flex: none; margin-left: auto; }
 .l2l-time, .l2l-percent { color: var(--muted, #5d646c); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .l2l-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.l2l-bar { flex: 1; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line, #c3c8ce); }
+.l2l-bar { position: relative; flex: 1; height: 8px; border-radius: 4px; background: var(--line, #c3c8ce); }
+/* One Practice Room: own activities only. Between the marks: the best moment to practise (BEST in learn2learn.js) */
+.l2l-bar[data-marks]::before { content: ''; position: absolute; left: 35%; width: 30%; top: 0; bottom: 0; background: #a9dfb4; }   /* the best moment to practise (BEST in learn2learn.js) */
+.l2l-bar[data-marks]::after { content: ''; position: absolute; left: 35%; width: 30%; top: 0; bottom: 0; box-sizing: border-box; border: solid #1d6b33; border-width: 0 2px; }   /* its start and end, over the fill */
+.l2l-bar i { position: relative; }   /* over the band */
 .l2l-bar i { display: block; height: 100%; border-radius: 4px; background: var(--l2l-color, #2462c4); }
 .l2l-card:has(.l2l-timer[data-on="true"]) .l2l-bar { background: color-mix(in srgb, #f5c400 25%, var(--line, #c3c8ce)); }   /* being timed */
+.l2l-bar[data-low] i { background: var(--warn, #b3261e); }   /* below the green band */
+.l2l-bar[data-best] i { background: #35a853; }   /* that moment is now: green */
+/* a flag before the title of an activity at its best moment (its bar says it in words) */
+.l2l-card:has(.l2l-bar[data-best]) .l2l-name::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; background: #35a853;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 2h2v1h14l-3.5 5.5L20 14H6v8H4z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 2h2v1h14l-3.5 5.5L20 14H6v8H4z'/%3E%3C/svg%3E") center / contain no-repeat; }
 .l2l-percent { min-width: 4ch; text-align: right; }
 .l2l-actions { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .l2l-delete { color: var(--warn, #b3261e) !important; }
@@ -47,6 +56,9 @@
 .l2l-types label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .l2l-dialog input[type="radio"] { width: 20px; height: 20px; margin: 0; accent-color: var(--focus, #2462c4); }
 .l2l-types + .l2l-foot { margin-top: 8px; }
+.l2l-kinds { flex-direction: column; gap: 4px; }
+.l2l-kinds label { align-items: flex-start; }
+.l2l-hint { display: block; color: var(--muted, #5d646c); font-size: .8rem; }
 .l2l-timer { border-color: currentColor; color: var(--play, var(--ok, #1d8742)); }   /* the start button (weights): green, then a red stop square while timing */
 .l2l-timer[data-on="true"] { color: var(--warn, #b3261e); }
 .l2l-icon:focus-visible, .l2l-btn:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }

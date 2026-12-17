@@ -19,7 +19,8 @@
 //                                                          restored: { area, drawer (open), open (ids unfolded), scroll }
 //   Learn2learn.initArea({ area, color, type, activities }) makes an area with its activities and shows it; one of that
 //                                                          name already there gets those it misses (after mount)
-// An area is timed (the default) or of tasks: a task has no time, only a tick that refills its bar.
+// An activity is timed or a task (item.task): a task has no time, only a tick that refills its bar. One Practice Room: an
+// area of tasks is a playlist, and what is in it is a task.
 //   Learn2learn.exportData()                               everything, as the object of an export file
 //   Learn2learn.importData(data, mode, dry)                mode 'merge' or 'replace' (see merge.js, loaded before this
 //                                                          file); dry: only what would change. null: not an export
@@ -31,6 +32,7 @@
   const AREAS = 'learn2learn:areas';
   const DELETED = 'learn2learn:deleted';
   const DEVICE = 'learn2learn:device';
+  const BEST = [.35, .65];      // the level left at which a practice slows forgetting the most (see add): 90% of the gain or more
   const MIN_SESSION = 60e3;     // a session counts once it lasts this long (then all of it)
   const RESUME = 60e3;          // started again this soon after a stop: the same session
   const MAX_GAP = 90e3;         // longer without a call (device asleep, page frozen): that time is not practice
@@ -41,7 +43,7 @@
   const FULL = 10;              // minutes of practice that fill an empty bar, unless set otherwise
   const MIN_FILL = 5;           // the least they can be set to
   const MAX_FILL = 120;         // the most they can be set to
-  const STRENGTH = DAY;         // S of R = e^(-t/S) on the first day of an item; it grows by this on each further day (own activities only)
+  const STRENGTH = DAY;         // S of R = e^(-t/S) on the first day of an item; see add() for how it grows (own activities only)
   const KEPT = 400;             // days of history kept per item
   const COLORS = 10;            // backgrounds an area can give its cards (--l2l-c1 … in learn2learn.css); area.color: 1 to 10
   // As offered: by wavelength, violet to red, then those without one (pink, white, grey). Saved numbers stay as they are.
@@ -52,8 +54,13 @@
 
   const Merge = typeof module !== 'undefined' ? require('./merge.js') : root.Merge;
   const { dayOf } = Merge;
+  // An item's strength, in STRENGTHs; saved before it was kept: its days practised. 0: never done.
+  const strengthOf = (item) => item.strength ?? item.days;
   // One Practice Room: the apps' cards (no title: metronome, ear training …) don't get stronger with repetition.
-  const levelAt = (item, ms, title = item.title) => (item.days ? item.level * Math.exp(-Math.max(0, ms - item.at) / ((title === undefined ? 1 : item.days) * STRENGTH)) : 0);   // days 0: never done
+  const levelAt = (item, ms, title = item.title) => {
+    const strength = title === undefined ? Math.min(1, strengthOf(item)) : strengthOf(item);
+    return strength ? item.level * Math.exp(-Math.max(0, ms - item.at) / (strength * STRENGTH)) : 0;
+  };
 
   function create({ now = Date.now, storage = null } = {}) {
     let items = {};   // id -> { level (0..1) at time at, at, day, ms (practised that day), days (days practised), total (ms),
@@ -93,14 +100,14 @@
       return marks.map(([at, ms], i) => {
         const left = last ? levelAt(last, at, item.title) : 0;
         last = { level: ms ? Math.min(1, left + ms / (fill * 60e3)) : 1, at, days: i + 1 };
-        if (i === marks.length - 1) last = { level: item.level, at: item.at, days: item.days };   // the last one is known
+        if (i === marks.length - 1) last = { level: item.level, at: item.at, days: strengthOf(item) };   // the last one is known
         return [last.level, last.at, last.days];
       });
     }
     function mark(item) {
       const prev = item.marks.at(-1);
       if (prev && dayOf(prev[1]) === dayOf(item.at)) item.marks.pop();
-      item.marks.push([item.level, item.at, item.days]);
+      item.marks.push([item.level, item.at, strengthOf(item)]);
       item.marks.splice(0, item.marks.length - KEPT);
     }
     function load() {
@@ -144,7 +151,8 @@
     const inArea = (area) => Object.values(items).filter((item) => inScope(item, area));
 
     const isTasks = (area) => areas.some((a) => a.id === area && a.type === 'tasks');
-    const isTask = (id) => isTasks(items[id]?.area);
+    const taskItem = (item) => !!item?.task || isTasks(item?.area);
+    const isTask = (id) => taskItem(items[id]);
 
     // A new area, or the one already called so (which keeps its colour and type).
     function addArea(name, color, type) {
@@ -243,12 +251,13 @@
     }
 
     // An activity entered by hand, empty until it is done.
-    function addManual(title, area) {
+    function addManual(title, area, task = false) {
       const name = String(title).trim(), t = now();
       if (!name) return null;
       const id = newId('manual');
       items[id] = { title: name, made: t, level: 0, at: t, day: '', ms: 0, days: 0, total: 0, log: {}, by: {}, totals: {}, marks: [] };
       if (hasArea(area)) items[id].area = area;
+      if (task) items[id].task = true;
       save();
       return id;
     }
@@ -278,10 +287,22 @@
       if (item.marks.length && dayOf(item.marks.at(-1)[1]) === today) item.marks.pop();
       const prev = item.marks.at(-1);
       if (prev) {
-        [item.level, item.at, item.days] = prev;
+        [item.level, item.at, item.strength] = prev;
+        item.days = Math.max(0, item.days - 1);
         item.day = dayOf(prev[1]);
         item.ms = item.log[item.day] ?? 0;
-      } else Object.assign(item, { level: 0, at: item.made ?? now(), days: 0, day: '', ms: 0 });
+      } else Object.assign(item, { level: 0, at: item.made ?? now(), days: 0, strength: 0, day: '', ms: 0 });
+      save();
+    }
+
+    // One Practice Room: an activity forgotten: its bar is empty and it decays as fast as on its first day. The history
+    // (times, calendar, total) stays. Practised today, that day counts as the first one.
+    function restart(id) {
+      const item = items[id];
+      if (!item || isTask(id)) return;
+      Object.assign(item, { level: 0, at: now(), days: item.day === dayOf(now()) ? 1 : 0 });
+      item.strength = item.days;
+      mark(item);
       save();
     }
 
@@ -339,7 +360,10 @@
 
     function add(id, ms, t, spans = []) {
       const item = items[id] ??= { level: 0, at: t, day: '', ms: 0, days: 0, total: 0, log: {}, by: {}, totals: {}, marks: [] };
-      const level = item.days ? levelAt(item, t) : 0;   // decayed with the strength it had until now
+      const level = levelAt(item, t);   // decayed with the strength it had until now
+      // A further day makes the bar empty slower (spacing effect): most when about half of it is left, by one STRENGTH;
+      // little when it is still full (too soon) or nearly empty (forgotten).
+      if (item.day !== dayOf(t)) item.strength = strengthOf(item) ? strengthOf(item) + 4 * level * (1 - level) : 1;
       newDay(item, t);
       item.ms += ms;
       item.total += ms;
@@ -407,7 +431,7 @@
       const t = now(), today = dayOf(t);
       return Object.entries(items)
         .filter(([, item]) => inScope(item, area))
-        .map(([id, item]) => ({ id, title: item.title, made: item.made ?? 0, level: levelAt(item, t), ms: item.day === today ? item.ms : 0, today: item.day === today, total: item.total, days: item.days, area: item.area ?? '', task: isTasks(item.area), color: areas.find((a) => a.id === item.area)?.color ?? 0 }))
+        .map(([id, item]) => ({ id, title: item.title, made: item.made ?? 0, level: levelAt(item, t), ms: item.day === today ? item.ms : 0, today: item.day === today, total: item.total, days: item.days, area: item.area ?? '', task: taskItem(item), color: areas.find((a) => a.id === item.area)?.color ?? 0 }))
         .sort((a, b) => (a.title === undefined) - (b.title === undefined) || a.level - b.level);
     }
 
@@ -425,8 +449,9 @@
 
     // The last `count` practice days, oldest first: { date, ms (undefined: not practised), level (undefined: not yet
     // started) }. The level is the one reached on a day practised, else what was left at its end (today: now).
-    // `share` is that of the tasks ticked that day, for an area of tasks, and without an id for a day with no time
-    // but ticks; else undefined.
+    // `share`: for an area of tasks (a playlist), on a day with a tick, its score: the bars of the songs there that day,
+    // summed, over their number (one never ticked counts 0). Without an id nor such an area, for a day with no time but
+    // ticks, the share of the tasks ticked. Else undefined.
     // Without an id nor an area, `color` is that of the area practised longest that day (0: none).
     // Without an id, all items together (of an area, if given): their time added (once when at the same time), their levels averaged.
     function history(id, count = 30, area) {
@@ -444,16 +469,17 @@
         }).filter((level) => level !== undefined);
         const sum = (list) => list.reduce((a, b) => a + b, 0);
         const ms = found.length ? sum(found) - (id ? 0 : overlap(day, of)) : undefined;
-        const tasks = id ? [] : of.filter((item) => isTasks(item.area) && (item.log[day] !== undefined || !(item.made > until)));
+        const tasks = id ? [] : of.filter((item) => taskItem(item) && (item.log[day] !== undefined || !(item.made > until)));
         const ticked = tasks.filter((item) => item.log[day] !== undefined).length;
-        const share = !id && (isTasks(area) || (ticked && !ms)) ? (tasks.length ? ticked / tasks.length : 0) : undefined;
+        const there = of.filter((item) => item.log[day] !== undefined || item.marks.some(([, at]) => at <= until) || item.made <= until).length;
+        const share = !id && isTasks(area) ? (found.length ? sum(levels) / there : undefined) : !id && ticked && !ms ? ticked / tasks.length : undefined;
         const top = !id && !area && found.length ? areas.find((a) => a.id === topArea(day)) : null;
         return { date, color: top?.color ?? 0, share, ms, level: levels.length ? sum(levels) / levels.length : undefined };
       });
     }
 
     load();
-    return { setActive, rename, toggle, isTimed, timing, elapsed, addManual, record, setFill, getFill, remove, list, history, total, addArea, initArea, exportData, importData, describeArea, isTasks, tick, untick, renameArea, setAreaColor, removeArea, setArea, areas: () => areas.map(({ edited, own, linked, ...a }) => a), save, load };
+    return { setActive, rename, toggle, isTimed, timing, elapsed, addManual, record, setFill, getFill, remove, restart, list, history, total, addArea, initArea, exportData, importData, describeArea, isTasks, tick, untick, renameArea, setAreaColor, removeArea, setArea, areas: () => areas.map(({ edited, own, linked, ...a }) => a), save, load };
   }
 
   if (typeof module !== 'undefined') { module.exports = { create, dayOf }; return; }
@@ -468,7 +494,7 @@
 
   const TEXT = { today: '{t} today', notToday: 'not today', doneToday: 'done today', life: 'memory', max: 'max: {t}', rename: 'Rename', start: 'Start: {t}', stop: 'Stop: {t}',
     newTitle: 'New activity', name: 'Title', add: 'Add', cancel: 'Cancel', refill: 'Done now: {t}', howLong: 'How long?', hourMore: '1 h or more', settings: 'Settings', fillLabel: 'Minutes of practice that fill a memory bar of timed activities (default value)', fillLabelOne: 'Minutes of practice that fill the memory bar of this activity', save: 'Save', total: '{t} in total', done: 'done', delete: 'Delete', confirm: 'Delete “{t}” and its history?',
-    area: 'Area', allAreas: 'All areas', calendar: 'Calendar', timed: 'Timed', tasks: 'Tasks', areaType: 'Type', tick: 'Done: {t}', daysDone: 'Days done: {t}', doneShare: '{t}% done today', copyLink: 'Copy link', copied: 'Copied!', linkCopied: 'Link to the area copied to clipboard', color: 'Colour', colorN: 'Colour {t}', newArea: 'New area…', newAreaTitle: 'New area', areaName: 'Name', areas: 'Areas', moveToArea: 'Move to area', close: 'Close', confirmArea: 'Delete the area “{t}”?\nIts activities and their history are deleted.' };
+    area: 'Area', allAreas: 'All areas', calendar: 'Calendar', timed: 'Timed', tasks: 'Tasks', areaType: 'Type', task: 'Task', taskHint: 'Just tick it when done: no time is counted.', timedHint: 'Counts your practice time: start a timer or add minutes.', type: 'Type', bestNow: 'good time to practise', tick: 'Done: {t}', daysDone: 'Days done: {t}', restart: 'Start over', confirmRestart: 'Start “{t}” over? Its memory bar is emptied and forgetting is as fast as on day one. The history stays.', doneShare: '{t}% done today', copyLink: 'Copy link', copied: 'Copied!', linkCopied: 'Link to the area copied to clipboard', color: 'Colour', colorN: 'Colour {t}', newArea: 'New area…', newAreaTitle: 'New area', areaName: 'Name', areas: 'Areas', moveToArea: 'Move to area', close: 'Close', confirmArea: 'Delete the area “{t}”?\nIts activities and their history are deleted.' };
   const duration = (ms) => {
     const min = Math.floor(ms / 60e3);
     if (min < 60) return `${min} min`;
@@ -523,7 +549,19 @@
     dialog.addEventListener('close', () => dialog.remove());
     let color = WHITE;
     form.append(label);
-    if (colors) {   // a new area: its type, and the background of its cards
+    if (colors === 'activity') {   // a new activity: a task or timed
+      const types = el('div', 'l2l-types l2l-kinds');
+      types.setAttribute('role', 'radiogroup');
+      types.setAttribute('aria-label', text('type'));
+      for (const type of ['task', 'timed']) {
+        const choice = el('label', ''), radio = el('input', ''), words = el('span', '');
+        Object.assign(radio, { type: 'radio', name: 'type', value: type, checked: type === 'task' });
+        words.append(text(type), Object.assign(el('small', 'l2l-hint'), { textContent: text(`${type}Hint`) }));
+        choice.append(radio, words);
+        types.append(choice);
+      }
+      label.after(types);
+    } else if (colors) {   // a new area: its type, and the background of its cards
       const types = el('div', 'l2l-types');
       types.setAttribute('role', 'radiogroup');
       types.setAttribute('aria-label', text('areaType'));
@@ -596,11 +634,11 @@
     dialog.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
     dialog.style.top = `${r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4}px`;
   }
-  function askDelete(text, name, done, message = 'confirm') {
+  function askDelete(text, name, done, message = 'confirm', action = 'delete') {
     const dialog = el('dialog', 'l2l-dialog'), foot = el('div', 'l2l-foot'), cancel = el('button', 'l2l-btn'), ok = el('button', 'l2l-btn l2l-danger');
     const question = Object.assign(el('p', 'l2l-question'), { textContent: text(message, { t: name }) });
     Object.assign(cancel, { type: 'button', textContent: text('cancel'), autofocus: true });
-    Object.assign(ok, { type: 'button', textContent: text('delete') });
+    Object.assign(ok, { type: 'button', textContent: text(action) });
     cancel.addEventListener('click', () => dialog.close());
     ok.addEventListener('click', () => { done(); dialog.close(); });
     dialog.addEventListener('close', () => dialog.remove());
@@ -612,6 +650,7 @@
   const SETTINGS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3v3c0 3 5 4.5 5 6s-5 3-5 6v3M17 3v3c0 3-5 4.5-5 6s5 3 5 6v3"/></svg>';
   const RENAME_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const DELETE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const RESTART_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 19H4.8a1.8 1.8 0 0 1-1.6-2.7L7.2 9.5M11 19h8.2a1.8 1.8 0 0 0 1.6-2.7l-1.2-2.1M14 16l-3 3 3 3M8.3 13.6 7.2 9.5l-4.1 1.1M9.3 5.8l1.1-1.9a1.8 1.8 0 0 1 3.1 0l4 6.8M13.4 9.6l4.1 1.1 1.1-4.1"/></svg>';   // One Practice Room: recycling arrows
   const START_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="2" y="9" width="2.6" height="6" rx="1"/><rect x="5.2" y="6" width="3.4" height="12" rx="1.2"/><rect x="15.4" y="6" width="3.4" height="12" rx="1.2"/><rect x="19.4" y="9" width="2.6" height="6" rx="1"/><rect x="8.6" y="11" width="6.8" height="2" rx=".6"/></g></svg>';   // start: exercise weights, a dumbbell (One Practice Room; upstream: a red record dot)
   const STOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>';
   const CHEVRON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -684,8 +723,9 @@
       const remove = Object.assign(el('button', 'l2l-icon l2l-delete'), { type: 'button', innerHTML: DELETE_ICON });
       remove.addEventListener('click', () => askDelete(text, name.textContent, () => { core.remove(id); draw(); }));
       actions.append(remove);
+      if (manual) li.dataset.id = id;   // for the dev server's handles (dev/dev-memory.js)
       li.append(head, row, detail);
-      let button = null, timer = null, gear = null, edit = null, tick = null;
+      let button = null, timer = null, gear = null, edit = null, tick = null, again = null;
       if (task) {
         tick = Object.assign(el('button', 'l2l-icon l2l-refill l2l-tick'), { type: 'button', innerHTML: TICK_ICON });
         tick.addEventListener('click', (e) => {
@@ -722,6 +762,14 @@
         });
         remove.after(edit);   // after the trash
       }
+      if (!task) {   // One Practice Room: start over, after the other buttons of the row
+        again = Object.assign(el('button', 'l2l-icon'), { type: 'button', innerHTML: RESTART_ICON });
+        again.addEventListener('click', (e) => {
+          e.stopPropagation();
+          askDelete(text, name.textContent, () => { core.restart(id); draw(); }, 'confirmRestart', 'restart');
+        });
+        actions.append(again);
+      }
       li.addEventListener('click', (e) => {
         if (detail.contains(e.target)) return;   // looking at the calendar does not fold it
         detail.hidden = !detail.hidden;
@@ -731,7 +779,7 @@
         report();
       });
       actions.append(time);   // today's practice, or the running timer: at the right end of the row
-      return { li, name, time, bar, fill, percent, tick, button, timer, gear, edit, remove, detail, box: detail, body, drawn: '' };
+      return { li, name, time, bar, fill, percent, tick, button, timer, gear, edit, remove, again, detail, box: detail, body, drawn: '' };
     }
     const write = (node, value) => { if (node.textContent !== value) node.textContent = value; };
     // The calendar of the last weeks, as many as the card is wide, a column per week and a row per weekday (Monday
@@ -834,13 +882,21 @@
         }
         if (c.edit) c.edit.title = c.edit.ariaLabel = `${text('rename')}: ${name}`;
         if (c.gear) c.gear.title = c.gear.ariaLabel = `${text('settings')}: ${name}`;
+        if (c.again) c.again.title = c.again.ariaLabel = `${text('restart')}: ${name}`;
         write(c.percent, `${pct}%`);
         c.li.style.setProperty('--l2l-color', manual ? '' : color(id));
         c.li.style.setProperty('--l2l-bg', own ? `var(--l2l-c${own})` : manual ? '' : background(id));
         c.li.toggleAttribute('data-tinted', own > 0);
         c.fill.style.width = `${pct}%`;
         c.bar.setAttribute('aria-valuenow', pct);
-        c.bar.setAttribute('aria-label', `${name}: ${text('life')}`);
+        // own activities only (One Practice Room: not the apps' cards): a green band over BEST, the best moment to practise
+        // there, not yet done today; below them the bar is red
+        const best = manual && !today && level >= BEST[0] && level <= BEST[1];
+        c.bar.toggleAttribute('data-marks', manual);
+        c.bar.toggleAttribute('data-best', best);
+        c.bar.toggleAttribute('data-low', manual && level < BEST[0]);
+        c.bar.title = best ? text('bestNow') : '';
+        c.bar.setAttribute('aria-label', `${name}: ${text('life')}${best ? `, ${text('bestNow')}` : ''}`);
         if (ul.children[i] !== c.li) ul.insertBefore(c.li, ul.children[i] ?? null);
         if (!c.detail.hidden) calendar(c, id, total, areas.find((a) => a.id === home)?.name, task ? text('daysDone', { t: days }) : '', !home && areas.some((a) => !core.isTasks(a.id)) ? askMove(id) : null);
       });
@@ -926,7 +982,7 @@
     };
     askArea = (added) => askTitle(text, text('newAreaTitle'), '', text('add'), (name, color, type) => { show(core.addArea(name, color, type)); added?.(); }, 'areaName', true);
     manage = areasDialog;
-    ask = () => askTitle(text, text('newTitle'), '', text('add'), (title) => { core.addManual(title, shown); draw(); });
+    ask = () => askTitle(text, text('newTitle'), '', text('add'), (title, color, type) => { core.addManual(title, shown, type === 'task'); draw(); }, 'name', 'activity');
     settings = () => askFill(text, text('settings'), text('fillLabel'), core.getFill(), core.setFill, settingsExtra());
     draw();
     scroll.scrollTop = view.scroll ?? 0;
@@ -940,7 +996,7 @@
   const tasksApi = {
     areas: core.areas, list: core.list, history: core.history, isTasks: core.isTasks, tick: core.tick, untick: core.untick,
     addArea: (name, color) => core.addArea(name, color, 'tasks'), renameArea: core.renameArea, setAreaColor: core.setAreaColor, removeArea: core.removeArea,
-    addTask: core.addManual, rename: core.rename, remove: core.remove, swatches: SWATCHES, white: WHITE,
+    addTask: (title, area) => core.addManual(title, area, true), best: BEST, rename: core.rename, remove: core.remove, swatches: SWATCHES, white: WHITE,
   };
   root.Learn2learn = { tasks: tasksApi, setActive: core.setActive, timing: core.timing, mount, askNew: () => ask(), askSettings: () => settings(), manageAreas: () => manage(), showArea: (id) => show(id), askNewArea: () => askArea(), initArea: (set, dry) => init(set, dry), exportData: () => core.exportData(), importData: (data, mode, dry) => load(data, mode, dry) };
 })(typeof window !== 'undefined' ? window : globalThis);

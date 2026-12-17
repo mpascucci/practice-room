@@ -2874,6 +2874,10 @@ window.addEventListener('message', (e) => {
     const file = trackKey ? { key: trackKey, name: trackName, duration: Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) / 1000 : null } : null;
     parent.postMessage({ type: 'snapshot', app: 'player', id: e.data.id, data: { file, speed: state.speed, transpose: state.transpose, track: trackKey ? trackSnapshot() : null, fileName: curFile ? curFile.name : '', unsaved: !!(curFile && takeUnsaved) } }, '*');
   }
+  else if (a === 'setTracks' && Array.isArray(e.data.tracks)) {   // Playlists' import: files' markers, loop and grid
+    setTracks(e.data.tracks);
+    parent.postMessage({ type: 'setTracks', app: 'player', id: e.data.id }, '*');
+  }
   else if (a === 'apply') applySong(e.data).then((status) => parent.postMessage({ type: 'applied', app: 'player', id: e.data.id, status }, '*'));
   else if (a === 'audio') {   // Playlists: the open track's audio, for a song's preview and storage in Playlists
     const ok = curFile && trackKey && trackKey === e.data.key;
@@ -2901,10 +2905,26 @@ window.addEventListener('message', (e) => {
 });
 
 // ---------- Playlists: applying a song ----------
-// A song's copy of the player (the snapshot command's data): speed, transpose and, for its file (known by fingerprint,
-// never stored), the A-B loop, markers, start mark and beat grid. They are written into the per-file memory under the
-// fingerprint, as when a .1pr is opened, and restored by syncTrack. The file is the one open, or one the user picked
-// for the song (`file`: its audio, or a .1pr holding it), checked by fingerprint; noAudio: only speed and transpose.
+// Practice data of files (by fingerprint) into the per-file memory (validated by syncTrack when read), shown at once
+// if it is the open track's.
+function setTracks(tracks) {
+  persistTrack();   // the current track first, so that it does not overwrite this afterwards
+  const files = readFiles();
+  for (const { key, name, track } of tracks) files[key] = { ...files[key], ...track, name: files[key]?.name || name, used: Date.now() };
+  writeFiles(files);
+  if (trackSynced && tracks.some((x) => x.key === trackKey)) reloadTrack();
+}
+// the open track: drop what it shows and restore what the memory holds
+function reloadTrack() {
+  markers = []; markerSeq = 1; markerKey = ''; loopA = loopB = null; startMark = null; beatGrid = null;
+  trackSynced = false;
+  syncTrack();
+  renderLoop(); drawWave();
+}
+// A song's copy of the player (the snapshot command's data): speed, transpose and its file (known by fingerprint, never
+// stored). A copy made by an older version may also hold the A-B loop, markers, start mark and beat grid: they are
+// written into the per-file memory only if it has nothing for the file (what it has is newer), and restored by syncTrack.
+// The file is the one open, or one the user picked for the song (`file`: its audio, or a .1pr holding it), checked by fingerprint; noAudio: only speed and transpose.
 // Answers ok, noAudio, needFile (another track is open), other (the picked file holds other audio) or error.
 async function applySong({ data, file, noAudio }) {
   try {
@@ -2925,6 +2945,7 @@ async function applySong({ data, file, noAudio }) {
       if (!hasTrack) return;
       persistTrack();   // the current track first, so that it does not overwrite this afterwards
       const files = readFiles();
+      if (files[k]) return;
       files[k] = { ...track, name: typeof f.name === 'string' ? f.name : '', used: Date.now() };
       writeFiles(files);
     };
@@ -2939,11 +2960,7 @@ async function applySong({ data, file, noAudio }) {
     if (!loaded || trackKey !== f.key) return 'needFile';
     if (!hasTrack) { rest(); return 'ok'; }
     remember(trackKey);
-    // the open track: drop what it shows and restore the song's
-    markers = []; markerSeq = 1; markerKey = ''; loopA = loopB = null; startMark = null; beatGrid = null;
-    trackSynced = false;
-    syncTrack();
-    renderLoop(); drawWave();
+    reloadTrack();
     rest();
     return 'ok';
   } catch { return 'error'; }

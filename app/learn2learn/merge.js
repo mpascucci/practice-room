@@ -43,6 +43,8 @@
     };
     if (typeof v.title === 'string') item.title = v.title.slice(0, MAX_NAME);
     if (typeof v.area === 'string') item.area = v.area;
+    if (v.task === true) item.task = true;
+    if (Number.isFinite(v.strength) && v.strength >= 0) item.strength = v.strength;
     if (num(v.made)) item.made = v.made;
     if (Number.isFinite(v.fill) && v.fill >= 5 && v.fill <= 120) item.fill = v.fill;
     if (isObject(v.spans)) item.spans = table(v.spans, isDay, (list) => (Array.isArray(list) ? list.filter((s) => Array.isArray(s) && s.length === 2 && s.every(Number.isFinite)) : undefined));
@@ -84,7 +86,8 @@
   }
 
   // Both histories of an activity in one.
-  function mergeItem(a, b, fill, task) {
+  function mergeItem(a, b, fill, playlist) {
+    const own = !!(a.task || b.task), task = own || playlist;
     const by = copy(a.by ?? {});
     for (const [day, devices] of Object.entries(b.by ?? {})) {
       by[day] ??= {};
@@ -102,21 +105,22 @@
     const whole = [newer, older].find(complete);
     let state;
     if (whole) {
-      state = { level: whole.level, at: whole.at, days: whole.days, marks: copy(whole.marks) };
+      state = { level: whole.level, at: whole.at, days: whole.days, marks: copy(whole.marks), ...(whole.strength !== undefined && { strength: whole.strength }) };
     } else {   // worked out again, a practice day at a time
       const when = {};
       for (const [, at] of [...a.marks, ...b.marks]) { const day = dayOf(at); when[day] = Math.max(when[day] ?? 0, at); }
       const count = Math.max(a.days, b.days, days.length);
-      let level = 0, at = 0;
+      let level = 0, at = 0, strength = count - days.length;   // of the days no longer kept, one each
       const app = a.title === undefined && b.title === undefined;   // One Practice Room: no slower forgetting for these
-      const replayed = days.map((day, i) => {
-        const t = when[day] ?? noon(day), strength = count - days.length + i;
+      const replayed = days.map((day) => {
+        const t = when[day] ?? noon(day);
         const left = strength > 0 && at ? level * Math.exp(-Math.max(0, t - at) / ((app ? 1 : strength) * STRENGTH)) : 0;
         level = Math.min(1, left + (task || !log[day] ? 1 : log[day] / (fill * 60e3)));
         at = t;
-        return [level, at, strength + 1];
+        strength = strength ? strength + 4 * left * (1 - left) : 1;   // as add() in learn2learn.js
+        return [level, at, strength];
       });
-      state = { level, at, days: count, marks: replayed };
+      state = { level, at, days: count, strength, marks: replayed };
     }
     const spans = {};
     for (const [day, list] of [...Object.entries(a.spans ?? {}), ...Object.entries(b.spans ?? {})]) (spans[day] ??= []).push(...list);
@@ -133,6 +137,7 @@
     if (Object.keys(spans).length) out.spans = spans;
     const made = Math.min(a.made ?? Infinity, b.made ?? Infinity);
     if (made !== Infinity) out.made = made;
+    if (own) out.task = true;
     return fields(out, a, b, ['title', 'fill', 'area']);
   }
 
@@ -155,7 +160,7 @@
     }
     for (const [id, item] of Object.entries(b.items)) {
       if (a.items[id] || !item.area || item.title === undefined) continue;
-      const twin = Object.keys(a.items).find((key) => !b.items[key] && a.items[key].area === item.area && same(a.items[key].title, item.title));
+      const twin = Object.keys(a.items).find((key) => !b.items[key] && a.items[key].area === item.area && !a.items[key].task === !item.task && same(a.items[key].title, item.title));
       if (!twin) continue;
       if (twin < id) rename(b, id, twin);
       else rename(a, twin, id);

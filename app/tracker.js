@@ -184,7 +184,7 @@
     Learn2learn.mount(bodies.tracker, {
       hideTasks: true,   // the areas of tasks are the playlists: they have their own view
       label: (id) => t(id === 'dynamics' ? 'l2lDynamics' : id),
-      text: (key, params) => t({ empty: 'l2lEmpty', today: 'l2lToday', notToday: 'l2lNotToday', life: 'l2lLife', doneToday: 'l2lDoneToday', newTitle: 'l2lNewTitle', name: 'l2lName', add: 'l2lOk', cancel: 'l2lCancel', refill: 'l2lRefill', howLong: 'l2lHowLong', hourMore: 'l2lHourMore', settings: 'l2lSettings', fillLabel: 'l2lFill', fillLabelOne: 'l2lFillOne', save: 'l2lSave', total: 'l2lTotal', max: 'l2lMax', rename: 'l2lRename', done: 'l2lDone', delete: 'l2lDelete', confirm: 'l2lConfirm', start: 'l2lStart', stop: 'l2lStop' }[key], params),
+      text: (key, params) => t({ empty: 'l2lEmpty', today: 'l2lToday', notToday: 'l2lNotToday', life: 'l2lLife', doneToday: 'l2lDoneToday', newTitle: 'l2lNewTitle', name: 'l2lName', add: 'l2lOk', cancel: 'l2lCancel', refill: 'l2lRefill', howLong: 'l2lHowLong', hourMore: 'l2lHourMore', settings: 'l2lSettings', fillLabel: 'l2lFill', fillLabelOne: 'l2lFillOne', save: 'l2lSave', total: 'l2lTotal', max: 'l2lMax', rename: 'l2lRename', done: 'l2lDone', delete: 'l2lDelete', confirm: 'l2lConfirm', start: 'l2lStart', stop: 'l2lStop', restart: 'l2lRestart', confirmRestart: 'l2lConfirmRestart', task: 'l2lTask', taskHint: 'l2lTaskHint', timed: 'l2lTimed', timedHint: 'l2lTimedHint', type: 'l2lType', bestNow: 'l2lBestNow' }[key], params),
       locale: () => I18N.lang,
       color: (id) => `var(${COLORS[id] ?? '--rhythm'})`,
       background: (id) => `var(--bg-${id in COLORS ? id : 'exercise'})`,
@@ -223,6 +223,8 @@
   }));
   // a copy back into its app: 'ok', 'needFile', 'other' or 'error' (a picked file takes longer: it is read and hashed)
   const apply = (app, data, file = null, noAudio = false) => request(app, { action: 'apply', data, file, noAudio }, 'applied', file ? 20000 : 3000).then((d) => d.status);
+  // files' markers, loop and grid into the player's memory (an imported playlist's)
+  const setTracks = (tracks) => request('player', { action: 'setTracks', tracks }, 'setTracks', 5000);
   // The .1pr of the player's open track (audio + practice data), if it is the song's file: downloaded from here, where
   // the click was. Resolves with its name, or '' when the player has another track open.
   const savePrf = (key, name) => request('player', { action: 'prf', key, name }, 'prf', 10000).then((d) => {
@@ -333,9 +335,9 @@
       copied: 'playlistsCopied', copyFailed: 'playlistsCopyFailed', copy_metronome: 'playlistsCopyMetronome', copy_drone: 'playlistsCopyDrone', copy_player: 'playlistsCopyPlayer', structure: 'playlistsStructure',
       metronome: 'metronome', drone: 'drone', player: 'player', life: 'l2lLife',
       playlists: 'playlists', rename: 'l2lRename', delete: 'l2lDelete', save: 'l2lSave', newPlaylist: 'playlistsAdd', confirmDelete: 'playlistsConfirmDelete', confirmSong: 'l2lConfirm', daysDone: 'playlistsDaysDone',
-      play: 'playlistsPlay', stop: 'playlistsStop', export: 'playlistsExport', exportShort: 'playlistsExportShort', copy: 'playlistsCopy', exportTempo: 'playlistsExportTempo', exportMarkers: 'playlistsExportMarkers', exportLinks: 'playlistsExportLinks', markersLabel: 'playlistsMarkers', exported: 'playlistsExported', imported: 'playlistsImported', backupHint: 'playlistsBackupHint', reorder: 'playlistsReorder', importAsk: 'playlistsImportAsk', importOk: 'playlistsImportOk', importFailed: 'playlistsImportFailed',
+      play: 'playlistsPlay', stop: 'playlistsStop', export: 'playlistsExport', exportShort: 'playlistsExportShort', copy: 'playlistsCopy', exportTempo: 'playlistsExportTempo', exportMarkers: 'playlistsExportMarkers', exportLinks: 'playlistsExportLinks', markersLabel: 'playlistsMarkers', exported: 'playlistsExported', imported: 'playlistsImported', backupHint: 'playlistsBackupHint', reorder: 'playlistsReorder', importAsk: 'playlistsImportAsk', importOk: 'playlistsImportOk', importFailed: 'playlistsImportFailed', marksTitle: 'playlistsMarksTitle', marksHint: 'playlistsMarksHint', marksOtherFile: 'playlistsMarksOtherFile', keepMine: 'playlistsKeepMine', useImported: 'playlistsUseImported', keepBoth: 'playlistsKeepBoth', addedAs: 'playlistsAddedAs', allMine: 'playlistsAllMine', allImported: 'playlistsAllImported', noMarkers: 'playlistsNoMarkers',
       exportAudio: 'playlistsExportAudio', exportFormat: 'playlistsExportFormat', exportHtml: 'playlistsExportHtml', exportZip: 'playlistsExportZip', exportPage: 'playlistsExportPage', zipping: 'playlistsZipping', exportFailed: 'playlistsExportFailed', importing: 'playlistsImporting', importLeft: 'playlistsImportLeft',
-      tick: 'playlistsTick', doneShare: 'playlistsDoneShare', color: 'playlistsColor', colorN: 'playlistsColorN',
+      tick: 'playlistsTick', bestNow: 'l2lBestNow', doneShare: 'playlistsDoneShare', color: 'playlistsColor', colorN: 'playlistsColorN',
       load: 'playlistsLoad', loadTitle: 'playlistsLoadTitle', loadMetronome: 'playlistsLoadMetronome', loadPlayer: 'playlistsLoadPlayer', loadBoth: 'playlistsLoadBoth', loaded: 'playlistsLoaded', loadFailed: 'playlistsLoadFailed',
       openFile: 'playlistsOpenFile', linkAdd: 'playlistsLinkAdd', linkChange: 'playlistsLinkChange', linkTag: 'playlistsLinkTag', linkOpen: 'playlistsLinkOpen', linkRemove: 'playlistsLinkRemove', linkNotSet: 'playlistsLinkNotSet', linkTitle: 'playlistsLinkTitle', linkHint: 'playlistsLinkHint', linkOk: 'playlistsLinkOk', paste: 'playlistsPaste', pasteFailed: 'playlistsPasteFailed', linkLoading: 'playlistsLinkLoading', download: 'playlistsDownload', downloadFrom: 'playlistsDownloadFrom', linkBad: 'playlistsLinkBad', linkInsecure: 'playlistsLinkInsecure', linkBlocked: 'playlistsLinkBlocked', linkOffline: 'playlistsLinkOffline', linkStatus: 'playlistsLinkStatus', linkPage: 'playlistsLinkPage', linkBig: 'playlistsLinkBig', linkNotAudio: 'playlistsLinkNotAudio', otherFile: 'playlistsOtherFile',
       prf: 'playlistsPrf', prfHint: 'playlistsPrfHint', prfGone: 'playlistsPrfGone', prfTitle: 'playlistsPrfTitle', prfName: 'playlistsPrfName', noAudio: 'playlistsNoAudio', later: 'playlistsLater', takeTitle: 'playlistsTakeTitle', takeHint: 'playlistsTakeHint', takeAudio: 'playlistsTakeAudio', noFile: 'playlistsNoFile', notSet: 'playlistsNotSet', playClip: 'playlistsPlayClip', editFile: 'playlistsEditFile',
@@ -343,7 +345,7 @@
     Playlist.mount(bodies.playlists, {
       tasks: window.Learn2learn?.tasks,   // a playlist is an area of tasks of the tracker, its songs tasks
       text: (key, params) => t(KEYS[key], params), icon: appIcon, color: (app) => `var(--${app})`,
-      capture, apply, savePrf, saveTake, pickFile, pickAny, fileKey, dataSaved, playerKey: () => playerKey, playerAudio,
+      capture, apply, setTracks, savePrf, saveTake, pickFile, pickAny, fileKey, dataSaved, playerKey: () => playerKey, playerAudio,
       // after a Load: on that app; the drawer of small windows closes (it covers the app), the column of wide ones stays
       leave: (app) => {
         if (WIDE.matches) window.Playlist.stopPreview(); else set(false, false, false);   // closing stops the preview too
