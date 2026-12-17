@@ -480,7 +480,8 @@ function transposeGrid(box, shift) {
     const src = (el.dataset.src ??= el.textContent);
     const text = shift ? src.replace(/(^|\/)([A-G])([♭♯]?)/g, (m, sep, l, acc) =>
       sep + TR_NAMES[(TR_PC[l] + (acc === '♯' ? 1 : acc === '♭' ? 11 : 0) + shift) % 12]) : src;
-    if (el.textContent !== text) el.textContent = text;
+    if (el.textContent === text) continue;
+    if ('chord' in el.dataset) Grid.setChord(el, text); else el.textContent = text;
   }
 }
 

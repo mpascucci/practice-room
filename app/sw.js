@@ -3,7 +3,7 @@
 // background, so edits show up on the next launch. Bump VERSION to force a clean re-cache
 // (e.g. after adding or removing files).
 
-const VERSION = 'v6.57.54';
+const VERSION = 'v6.57.55';
 const CACHE = `practice-room-${VERSION}`;
 
 const FILES = [
@@ -42,6 +42,7 @@ const FILES = [
   'metronome/index.html',
   'metronome/style.css',
   'metronome/app.js',
+  'metronome/chordkeys.js',
   'musicgrid/tune.js',
   'musicgrid/grid.js',
   'musicgrid/grid.css',

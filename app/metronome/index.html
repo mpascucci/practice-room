@@ -240,6 +240,15 @@
   <dialog class="seq-dialog struct-dialog" id="structDialog" aria-labelledby="structLabel">
     <form method="dialog">
       <p class="dlg-title"><span id="structLabel" data-i18n="tabSoundSeq">Structure</span> <button type="button" class="info-btn" id="soundSeqInfo" aria-haspopup="dialog" title="Syntax" data-i18n-attr="title:tuneSyntax"><small data-i18n="tuneHowTo">syntax</small> ⓘ</button> <a class="editor-link" href="https://mpascucci.github.io/music_grid_markdown/" target="_blank" rel="noopener noreferrer" data-i18n="tuneEditor">online editor</a></p>
+      <div class="token-row" id="tokenRow">   <!-- typed at the cursor of the text; {} goes around the selection -->
+        <button type="button" class="btn" data-token="%">%</button>
+        <button type="button" class="btn" data-token="|">|</button>
+        <button type="button" class="btn" data-token="{}">{}</button>
+        <button type="button" class="btn" data-token=":">:</button>
+        <button type="button" class="btn" data-token="/">/</button>
+        <button type="button" class="btn" data-token="-">-</button>
+        <button type="button" class="btn" id="tokenKeys" data-act="chords" aria-label="Chord keyboard" title="Chord keyboard" data-i18n-attr="aria-label:keyChords title:keyChords" hidden>♯︎♭︎</button>
+      </div>
       <textarea id="soundSeqText" class="fill-text" aria-label="Structure" data-i18n-attr="aria-label:tabSoundSeq" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
       <p class="help-text"><span data-i18n="structHint">Write a structure for the metronome cycle.</span> <span data-i18n="structInst">The chords will be played if you select instrument mode<span class="inline-ico" aria-hidden="true"><svg class="mode-ico" viewBox="0 0 24 24"><path d="M12 8c2 0 3.500 1.200 4.200 3.200.400 1.300-.900 2-.500 3 3.600 1.200 3.600 7.300-3.700 7.300S4.700 15.400 8.300 14.200c.400-1-.900-1.700-.500-3C8.500 9.200 10 8 12 8z"/><path d="M12 4v13M10.500 17.500h3M12 21.500V23"/><circle cx="12" cy="2.500" r="1.200"/></svg></span></span></p>
       <div class="transpose-row">
@@ -257,6 +266,62 @@
           <input type="file" id="tuneFile" accept=".html,.htm,.md,.txt,text/html,text/plain,text/markdown" hidden>
         </span>
         <button type="submit" class="btn primary" data-i18n="done">Done</button>
+      </div>
+      <div class="row-preview" id="rowPreview" aria-hidden="true" hidden></div>   <!-- the cursor's line, drawn -->
+      <div class="chord-keys" id="chordKeys" hidden>   <!-- phones: the keyboard of the text (chordkeys.js); stuck to the bottom -->
+        <div class="ck-row">
+          <button type="button" data-token="1">1</button>
+          <button type="button" data-token="2">2</button>
+          <button type="button" data-token="3">3</button>
+          <button type="button" data-token="4">4</button>
+          <button type="button" data-token="5">5</button>
+          <button type="button" data-token="6">6</button>
+          <button type="button" data-token="7">7</button>
+          <button type="button" data-token="8">8</button>
+          <button type="button" data-token="9">9</button>
+          <button type="button" data-token="0">0</button>
+        </div>
+        <div class="ck-row">
+          <button type="button" class="ck-acc" data-token="b" aria-label="Flat" data-i18n-attr="aria-label:keyFlat">♭︎</button>
+          <button type="button" class="ck-acc" data-token="#" aria-label="Sharp" data-i18n-attr="aria-label:keySharp">♯︎</button>
+          <button type="button" data-token="m">m</button>
+          <button type="button" class="ck-word" data-token="maj">maj</button>
+          <button type="button" data-token="°" aria-label="Diminished" data-i18n-attr="aria-label:keyDim">°</button>
+          <button type="button" data-token="ø" aria-label="Half-diminished" data-i18n-attr="aria-label:keyHalfDim">ø</button>
+          <button type="button" class="ck-word" data-token="aug">aug</button>
+          <button type="button" class="ck-word" data-token="sus">sus</button>
+          <button type="button" data-token="(">(</button>
+          <button type="button" data-token=")">)</button>
+          <button type="button" data-token="/">/</button>
+        </div>
+        <div class="ck-row ck-roots">
+          <button type="button" data-token="C">C</button>
+          <button type="button" data-token="D">D</button>
+          <button type="button" data-token="E">E</button>
+          <button type="button" data-token="F">F</button>
+          <button type="button" data-token="G">G</button>
+          <button type="button" data-token="A">A</button>
+          <button type="button" data-token="B">B</button>
+        </div>
+        <div class="ck-row ck-sheet">
+          <button type="button" data-token="%">%</button>
+          <button type="button" data-token="-">-</button>
+          <button type="button" data-token=".">.</button>
+          <button type="button" data-token="!">!</button>
+          <button type="button" data-token="{}">{ }</button>
+          <button type="button" data-token="|:" aria-label="Repeat start" data-i18n-attr="aria-label:keyRepStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v16"/><circle cx="15" cy="9.5" r="1.6"/><circle cx="15" cy="14.5" r="1.6"/></svg></button>
+          <button type="button" data-token=":|" aria-label="Repeat end" data-i18n-attr="aria-label:keyRepEnd"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9.5" r="1.6"/><circle cx="9" cy="14.5" r="1.6"/><path d="M15 4v16"/></svg></button>
+          <button type="button" data-token="[" aria-label="Thick bar line, opening" data-i18n-attr="aria-label:keyThickStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="thick" d="M9 4v16"/><path d="M15 4v16"/></svg></button>
+          <button type="button" data-token="]" aria-label="Thick bar line, closing" data-i18n-attr="aria-label:keyThickEnd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v16"/><path class="thick" d="M15 4v16"/></svg></button>
+          <button type="button" data-token="|" aria-label="Bar line" data-i18n-attr="aria-label:keyBar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16"/></svg></button>
+        </div>
+        <div class="ck-row ck-bottom">
+          <button type="button" class="ck-fn" data-act="abc" aria-label="Letters keyboard" title="Letters keyboard" data-i18n-attr="aria-label:keyLetters title:keyLetters">ABC</button>
+          <button type="button" class="ck-space" data-token=" " aria-label="Space" data-i18n-attr="aria-label:keySpace"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11v4h16v-4"/></svg></button>
+          <button type="button" class="ck-fn" data-act="newline" aria-label="New line" title="New line" data-i18n-attr="aria-label:keyNewline title:keyNewline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6v5a3 3 0 0 1-3 3H5M9 10l-4 4 4 4"/></svg></button>
+          <button type="button" class="ck-fn" data-act="erase" aria-label="Delete" title="Delete" data-i18n-attr="aria-label:keyErase title:keyErase"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11v14H9l-6-7zM12 9l5 6M17 9l-5 6"/></svg></button>
+          <button type="button" class="ck-fn" data-act="close" aria-label="Close the keyboard" title="Close the keyboard" data-i18n-attr="aria-label:keyClose title:keyClose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        </div>
       </div>
     </form>
     <p class="toast" id="copyToast" role="status" aria-live="polite" data-i18n="gridCopied">Grid copied to clipboard</p>   <!-- in the dialog: above it (top layer) -->
@@ -432,5 +497,6 @@
   <script src="../musicgrid/tune.js" defer></script>
   <script src="../musicgrid/grid.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="chordkeys.js" defer></script>
 </body>
 </html>

@@ -750,6 +750,49 @@ input[type="range"] {
 }
 .seq-dialog textarea.fill-text:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
 
+/* Structure dialog: the symbol buttons above the text */
+.token-row { display: flex; gap: 6px; }
+.token-row .btn { flex: 1; min-width: 0; padding-inline: 0; font-size: 1.1rem; }
+
+.token-row[hidden], .token-row [hidden], .chord-keys[hidden] { display: none; }
+
+/* Phones: the chord chart keyboard (chordkeys.js). While it is open the dialog fills the screen: title, text, keys. */
+.struct-dialog.keys-open { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; border: 0; border-radius: 0; }
+.struct-dialog.keys-open form { height: 100%; padding: 12px 10px 0; }
+.struct-dialog.keys-open textarea.fill-text { min-height: 0; }
+.struct-dialog.keys-open :is(.help-text, .transpose-row, .seq-actions, .editor-link) { display: none; }
+.row-preview { flex: none; display: flex; flex-direction: column; justify-content: center; height: 3.4rem; margin: 0 -10px -10px; padding: 0 10px; overflow: auto hidden; background: var(--sheet); color: var(--sheet-ink); border-top: 1px solid var(--field-border); font-size: 14px; }
+.row-preview[hidden] { display: none; }
+.row-preview .mg { --mg-row: 0px; --mg-blue: var(--sheet-blue); --mg-shadow: var(--sheet-shadow); }
+.row-preview .mg :is(.mg-head, .mg-section, .mg-textline) { margin: 0; }
+.chord-keys { flex: none; display: flex; flex-direction: column; gap: 5px; margin: 0 -10px; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--field-border); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ck-row { display: flex; gap: 4px; }
+.ck-row button {
+  flex: 1 1 0; min-width: 0; height: 36px; padding: 0; display: grid; place-items: center; touch-action: manipulation;
+  border: 0; border-radius: 6px; background: var(--field); color: var(--text); box-shadow: 0 1px 0 var(--shadow);
+  font: 600 1rem system-ui, sans-serif; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.ck-row button:active { background: var(--focus); color: var(--dialog); }
+.ck-row button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.ck-row svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ck-row .ck-acc { font-size: 1.5rem; }
+.ck-row .ck-word { flex-grow: 1.4; }
+.ck-roots button { height: 40px; font: 700 1.4rem Georgia, "Times New Roman", serif; }
+/* bar lines and marks: written on the chart's own paper */
+.ck-sheet { gap: 0; margin: 1px 0; border-radius: 6px; background: var(--sheet); box-shadow: 0 1px 4px var(--shadow); }
+.ck-sheet button { background: none; box-shadow: none; color: var(--sheet-ink); font: 700 1.1rem Georgia, "Times New Roman", serif; }
+.ck-sheet svg { stroke-linecap: butt; }
+.ck-sheet svg .thick { stroke-width: 4; }
+.ck-sheet circle { fill: currentColor; stroke: none; }
+.ck-row .ck-fn { flex: 1.3 1 0; background: var(--press); box-shadow: none; font-size: .85rem; }
+.ck-row .ck-space { flex: 4 1 0; }
+@media (max-width: 359px) { .ck-row:not(.ck-roots) button:not(.ck-acc) { font-size: .85rem; } }
+@media (max-height: 500px) {   /* phones on their side */
+  .struct-dialog.keys-open .dlg-title { display: none; }
+  .chord-keys { gap: 3px; padding-top: 4px; }
+  .ck-row button, .ck-roots button { height: 30px; }
+}
+
 /* Sound settings > Sequence: syntax help dialog, opened by the (i) in the tab title */
 /* Structure button (left of the sounds, not one of them): |A7|, bar lines and a chord; its label only on large displays
    (from 900 px: below, the sounds' labels take the room) */

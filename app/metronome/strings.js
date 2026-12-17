@@ -26,6 +26,8 @@ I18N.add({
     presetEmpty: 'No presets yet. Set up the metronome and press Save current.',
   },
   it: {
+    keyDim: 'Diminuito', keyHalfDim: 'Semidiminuito',
+    keyFlat: 'Bemolle', keySharp: 'Diesis', keyBar: 'Stanghetta', keyThickStart: 'Stanghetta spessa, apertura', keyThickEnd: 'Stanghetta spessa, chiusura', keyRepStart: 'Inizio ritornello', keyRepEnd: 'Fine ritornello', keyLetters: 'Tastiera lettere', keyChords: 'Tastiera accordi', keySpace: 'Spazio', keyNewline: 'A capo', keyErase: 'Cancella', keyClose: 'Chiudi la tastiera',
     metronome: 'Metronomo',
     measureBeats: 'Battiti della battuta',
     silent: 'muto', normal: 'normale', accent: 'accento',
@@ -147,6 +149,8 @@ I18N.add({
     tooManyPresets: 'Troppi preset (max {max}): eliminane uno prima.',
   },
   fr: {
+    keyDim: 'Diminué', keyHalfDim: 'Demi-diminué',
+    keyFlat: 'Bémol', keySharp: 'Dièse', keyBar: 'Barre de mesure', keyThickStart: 'Barre épaisse, ouverture', keyThickEnd: 'Barre épaisse, fermeture', keyRepStart: 'Début de reprise', keyRepEnd: 'Fin de reprise', keyLetters: 'Clavier lettres', keyChords: 'Clavier d’accords', keySpace: 'Espace', keyNewline: 'Nouvelle ligne', keyErase: 'Effacer', keyClose: 'Fermer le clavier',
     metronome: 'Métronome',
     measureBeats: 'Temps de la mesure',
     silent: 'muet', normal: 'normal', accent: 'accent',
@@ -268,6 +272,8 @@ I18N.add({
     tooManyPresets: 'Trop de préréglages (max {max}) : supprimez-en un d\'abord.',
   },
   es: {
+    keyDim: 'Disminuido', keyHalfDim: 'Semidisminuido',
+    keyFlat: 'Bemol', keySharp: 'Sostenido', keyBar: 'Barra de compás', keyThickStart: 'Barra gruesa, apertura', keyThickEnd: 'Barra gruesa, cierre', keyRepStart: 'Inicio de repetición', keyRepEnd: 'Fin de repetición', keyLetters: 'Teclado de letras', keyChords: 'Teclado de acordes', keySpace: 'Espacio', keyNewline: 'Nueva línea', keyErase: 'Borrar', keyClose: 'Cerrar el teclado',
     metronome: 'Metrónomo',
     measureBeats: 'Tiempos del compás',
     silent: 'silencio', normal: 'normal', accent: 'acento',
@@ -389,6 +395,8 @@ I18N.add({
     tooManyPresets: 'Demasiados preajustes (máx. {max}): elimina uno primero.',
   },
   de: {
+    keyDim: 'Vermindert', keyHalfDim: 'Halbvermindert',
+    keyFlat: 'Be', keySharp: 'Kreuz', keyBar: 'Taktstrich', keyThickStart: 'Dicker Taktstrich, Anfang', keyThickEnd: 'Dicker Taktstrich, Ende', keyRepStart: 'Wiederholung Anfang', keyRepEnd: 'Wiederholung Ende', keyLetters: 'Buchstabentastatur', keyChords: 'Akkordtastatur', keySpace: 'Leerzeichen', keyNewline: 'Neue Zeile', keyErase: 'Löschen', keyClose: 'Tastatur schließen',
     metronome: 'Metronom',
     measureBeats: 'Schläge des Takts',
     silent: 'stumm', normal: 'normal', accent: 'Akzent',
@@ -510,6 +518,8 @@ I18N.add({
     tooManyPresets: 'Zu viele Presets (max. {max}): lösche zuerst eins.',
   },
   pt: {
+    keyDim: 'Diminuto', keyHalfDim: 'Meio diminuto',
+    keyFlat: 'Bemol', keySharp: 'Sustenido', keyBar: 'Barra de compasso', keyThickStart: 'Barra grossa, abertura', keyThickEnd: 'Barra grossa, fecho', keyRepStart: 'Início de repetição', keyRepEnd: 'Fim de repetição', keyLetters: 'Teclado de letras', keyChords: 'Teclado de acordes', keySpace: 'Espaço', keyNewline: 'Nova linha', keyErase: 'Apagar', keyClose: 'Fechar o teclado',
     metronome: 'Metrônomo',
     measureBeats: 'Tempos do compasso',
     silent: 'silêncio', normal: 'normal', accent: 'acento',
@@ -631,6 +641,8 @@ I18N.add({
     tooManyPresets: 'Predefinições demais (máx. {max}): exclua uma antes.',
   },
   tr: {
+    keyDim: 'Eksik', keyHalfDim: 'Yarı eksik',
+    keyFlat: 'Bemol', keySharp: 'Diyez', keyBar: 'Ölçü çizgisi', keyThickStart: 'Kalın çizgi, açılış', keyThickEnd: 'Kalın çizgi, kapanış', keyRepStart: 'Tekrar başı', keyRepEnd: 'Tekrar sonu', keyLetters: 'Harf klavyesi', keyChords: 'Akor klavyesi', keySpace: 'Boşluk', keyNewline: 'Yeni satır', keyErase: 'Sil', keyClose: 'Klavyeyi kapat',
     metronome: 'Metronom', measureBeats: 'Ölçü vuruşları', silent: 'sessiz', normal: 'normal',
     accent: 'aksan', soundType: 'Ses türü', click: 'Klik',
     instTitle: 'Çalgı (ayarları için yeniden tıklayın)', instrument: 'Çalgı',
