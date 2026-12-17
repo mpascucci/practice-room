@@ -58,8 +58,8 @@
           <label for="generator" data-i18n="generator">Generator kernel</label>
           <button type="button" class="info-btn" id="genInfoBtn" aria-haspopup="dialog" aria-label="About the generator kernel" data-i18n-attr="aria-label:genInfoBtn">i</button>
         </div>
-        <input id="generator" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="2 -1" value="4 -2"
-               title="Whole numbers separated by spaces, e.g. 2 -1" data-i18n-attr="title:genHelp">
+        <input id="generator" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="3 -2" value="5 -3"
+               title="Intervals separated by spaces, e.g. 3 -2" data-i18n-attr="title:genHelp">
       </div>
       <div class="field">
         <div class="label-row">
@@ -153,9 +153,9 @@
   <dialog class="seq-dialog info-dlg" id="genInfoDialog" aria-labelledby="genInfoTitle">
     <form method="dialog">
       <p id="genInfoTitle" class="dlg-title" data-i18n="generator">Generator kernel</p>
-      <p data-i18n="genInfo1">Whole numbers separated by spaces. From the start note, each number adds a note that many steps of the scale away: 1 is the next note up, -1 the next one down, 0 repeats the note. In the chromatic scale a step is a semitone.</p>
+      <p data-i18n="genInfo1">Intervals separated by spaces. From the start note, each number adds a note that interval away in the scale: 1 repeats the note (unison), 2 is a second up (the next note), 3 a third up; -2 is a second down. In the chromatic scale each step is a semitone, so 2 is one semitone up.</p>
       <p data-i18n="genInfo2">When the numbers are over, they start again from the last note, until the sequence would leave the octave span.</p>
-      <p data-i18n="genInfo3">Example, C major from C: 2 -1 gives C E D F E G …</p>
+      <p data-i18n="genInfo3">Example, C major from C: 3 -2 gives C E D F E G …</p>
       <div class="dlg-actions"><button type="submit" class="btn" data-i18n="close">Close</button></div>
     </form>
   </dialog>

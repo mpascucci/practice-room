@@ -3,7 +3,7 @@
 // Replay) and the answers of the shown tab.
 // Giacomo: the ear training's scale row (shared, ../scales/scales.js), then a start note and a generator. The sequence
 // is built and shown at every change of the controls: from the start note, each number of the generator adds a note
-// that many scale steps away (semitones in the chromatic), the generator repeated from the last note while within
+// that interval away (1 the same note, 2 a second up, -3 a third down: one scale step less than the number; semitones in the chromatic), the generator repeated from the last note while within
 // Octaves of the start note (that many octaves excluded: 2 from C4, up to B5). Play plays it.
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 let exercise = 'giacomo';   // the shown tab: 'giacomo' (Generator) or 'seyir' (seyir.js)
@@ -65,12 +65,16 @@ window.addEventListener('storage', (e) => { if (e.key === NOTATION_KEY) renderSt
 // scale row's own handler, scales.js).
 I18N.onChange(() => { renderStart(); regenerate(); });
 renderStart();
-// The generator: whole numbers (+ or -) separated by spaces; null if it is not that (empty: no step, only the start note).
+// The generator: intervals, whole numbers (+ or -) but 0, separated by spaces: 1 (or -1) unison, 2 a second up, -2 a second
+// down, and so on. Returned as scale steps (the number's size less one, its sign kept); null if it is not that (empty: no
+// step, only the start note).
 function parseGenerator() {
   const text = genInput.value.replace(/\u2212/g, '-').trim();   // a typographic minus too
   if (!text) return [];
   if (!/^[+-]?\d+(\s+[+-]?\d+)*$/.test(text)) return null;
-  return text.split(/\s+/).map(Number);
+  const intervals = text.split(/\s+/).map(Number);
+  if (intervals.includes(0)) return null;   // there is no interval 0
+  return intervals.map((v) => Math.sign(v) * (Math.abs(v) - 1));
 }
 const showValidity = (ok) => { genInput.classList.toggle('invalid', !ok); genInput.setAttribute('aria-invalid', String(!ok)); };
 // Note values: whole positive numbers separated by spaces, each the denominator of a fraction of the beat with numerator 1:
@@ -102,7 +106,7 @@ function octaveOf(midi, name) {
 // The sequence: [{ midi, name, octave }] (name: without the octave), from the start note (its octave: the octave of its letter, C4 = MIDI 60), each step of
 // the generator added to the previous note, the generator starting again from the last note when it is over, up to the
 // last note less than the Octaves select's octaves from the start note, above or below (2 from C4: up to B5, down to
-// C♯2; C6 and C2 are out). A generator that adds up to 0 never gets there: it
+// C♯2; C6 and C2 are out). A generator whose steps add up to 0 never gets there: it
 // is played once. null if the generator is not valid.
 const octavesSel = document.getElementById('octaves');   // the range, 1–4 octaves (3 by default)
 const MAX_NOTES = 200;    // a safety net (the range stops every generator that moves)
@@ -257,7 +261,7 @@ function summarizeSettings() {
     if (sel && sel !== notesSel) parts.push(sel.selectedOptions[0]?.textContent.trim());
   }
   document.getElementById('settingsText').textContent = parts.filter(Boolean).join(', ');
-  // the second row: "MI - E4, 2 -1, 2 octaves" (no generator: –), outlined red while the generator is not valid
+  // the second row: "MI - E4, 3 -2, 2 octaves" (no generator: –), outlined red while the generator is not valid
   const gen = genInput.value.trim();   // the note values are not in the line: they show only with the row open
   document.getElementById('genText').textContent = [
     startSel.selectedOptions[0]?.textContent.trim() + octaveSel.value, gen || '–', t('octavesN', { n: +octavesSel.value }),
@@ -352,7 +356,7 @@ function savePrefs() {
   const prefs = {
     tab: tabs.find((tb) => tb.getAttribute('aria-selected') === 'true')?.id,
     tonic: tonicSel.value, scale: scaleSel.value, mode: modeSel.selectedIndex,
-    start: startSel.selectedIndex, octave: octaveSel.value, generator: genInput.value, values: valuesInput.value, octaves: octavesSel.value, bpm, direction,
+    start: startSel.selectedIndex, octave: octaveSel.value, generator: genInput.value, genFormat: 2, values: valuesInput.value, octaves: octavesSel.value, bpm, direction,
     seyir: Seyir.saved(),   // Seyir: { maqam, root }
   };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
@@ -373,7 +377,9 @@ function loadPrefs() {
   pick(octavesSel, p.octaves);
   if (Number.isFinite(p.bpm)) setBpm(p.bpm);
   setDirection(p.direction);
-  if (typeof p.generator === 'string') genInput.value = p.generator;   // checked by regenerate()
+  // checked by regenerate(). Saved without genFormat: in scale steps (0 the same note), rewritten as intervals.
+  if (typeof p.generator === 'string') genInput.value = p.genFormat === 2 ? p.generator
+    : p.generator.replace(/\u2212/g, '-').replace(/(^|\s)([+-]?\d+)(?=\s|$)/g, (m, pre, v) => pre + (+v < 0 ? +v - 1 : +v + 1));
   if (typeof p.values === 'string') valuesInput.value = p.values.slice(0, 200);
   Seyir.restore(p.seyir);
   return tabs.find((tb) => tb.id === p.tab);
