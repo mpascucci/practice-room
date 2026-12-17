@@ -41,7 +41,7 @@
   const FULL = 10;              // minutes of practice that fill an empty bar, unless set otherwise
   const MIN_FILL = 5;           // the least they can be set to
   const MAX_FILL = 120;         // the most they can be set to
-  const STRENGTH = DAY;         // S of R = e^(-t/S) on the first day of an item; it grows by this on each further day
+  const STRENGTH = DAY;         // S of R = e^(-t/S) on the first day of an item; it grows by this on each further day (own activities only)
   const KEPT = 400;             // days of history kept per item
   const COLORS = 10;            // backgrounds an area can give its cards (--l2l-c1 … in learn2learn.css); area.color: 1 to 10
   // As offered: by wavelength, violet to red, then those without one (pink, white, grey). Saved numbers stay as they are.
@@ -52,7 +52,8 @@
 
   const Merge = typeof module !== 'undefined' ? require('./merge.js') : root.Merge;
   const { dayOf } = Merge;
-  const levelAt = (item, ms) => (item.days ? item.level * Math.exp(-Math.max(0, ms - item.at) / (item.days * STRENGTH)) : 0);   // days 0: never done
+  // One Practice Room: the apps' cards (no title: metronome, ear training …) don't get stronger with repetition.
+  const levelAt = (item, ms, title = item.title) => (item.days ? item.level * Math.exp(-Math.max(0, ms - item.at) / ((title === undefined ? 1 : item.days) * STRENGTH)) : 0);   // days 0: never done
 
   function create({ now = Date.now, storage = null } = {}) {
     let items = {};   // id -> { level (0..1) at time at, at, day, ms (practised that day), days (days practised), total (ms),
@@ -90,7 +91,7 @@
       const marks = Object.entries(item.log).map(([day, ms]) => [new Date(...day.split('-').map((n, i) => (i === 1 ? n - 1 : +n)), 12).getTime(), ms]).sort((a, b) => a[0] - b[0]);
       let last = null;
       return marks.map(([at, ms], i) => {
-        const left = last ? levelAt(last, at) : 0;
+        const left = last ? levelAt(last, at, item.title) : 0;
         last = { level: ms ? Math.min(1, left + ms / (fill * 60e3)) : 1, at, days: i + 1 };
         if (i === marks.length - 1) last = { level: item.level, at: item.at, days: item.days };   // the last one is known
         return [last.level, last.at, last.days];
@@ -439,7 +440,7 @@
         const until = Math.min(now(), new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1, DAY_STARTS).getTime());
         const levels = of.map((item) => {
           const m = item.marks.findLast(([, at]) => at <= until);
-          return m && (dayOf(m[1]) === day ? m[0] : levelAt({ level: m[0], at: m[1], days: m[2] }, until));
+          return m && (dayOf(m[1]) === day ? m[0] : levelAt({ level: m[0], at: m[1], days: m[2] }, until, item.title));
         }).filter((level) => level !== undefined);
         const sum = (list) => list.reduce((a, b) => a + b, 0);
         const ms = found.length ? sum(found) - (id ? 0 : overlap(day, of)) : undefined;

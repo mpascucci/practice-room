@@ -108,9 +108,10 @@
       for (const [, at] of [...a.marks, ...b.marks]) { const day = dayOf(at); when[day] = Math.max(when[day] ?? 0, at); }
       const count = Math.max(a.days, b.days, days.length);
       let level = 0, at = 0;
+      const app = a.title === undefined && b.title === undefined;   // One Practice Room: no slower forgetting for these
       const replayed = days.map((day, i) => {
         const t = when[day] ?? noon(day), strength = count - days.length + i;
-        const left = strength > 0 && at ? level * Math.exp(-Math.max(0, t - at) / (strength * STRENGTH)) : 0;
+        const left = strength > 0 && at ? level * Math.exp(-Math.max(0, t - at) / ((app ? 1 : strength) * STRENGTH)) : 0;
         level = Math.min(1, left + (task || !log[day] ? 1 : log[day] / (fill * 60e3)));
         at = t;
         return [level, at, strength + 1];
