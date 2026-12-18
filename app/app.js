@@ -103,8 +103,13 @@ function openPop(app) {
   pop.style.setProperty('--c', getComputedStyle(slot(app)).getPropertyValue('--c'));
   pop.hidden = false;
   const r = btn.getBoundingClientRect(), w = pop.offsetWidth;
-  pop.style.top = `${r.bottom + 10}px`;
-  pop.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
+  if (matchMedia('(orientation: landscape) and (max-height: 499px)').matches) {   // the bar is a column on the left: open beside the button
+    pop.style.left = `${r.right + 10}px`;
+    pop.style.top = `${Math.min(Math.max(8, r.top + r.height / 2 - pop.offsetHeight / 2), innerHeight - pop.offsetHeight - 8)}px`;
+  } else {
+    pop.style.top = `${r.bottom + 10}px`;
+    pop.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
+  }
   popRange.focus();
 }
 
