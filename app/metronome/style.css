@@ -352,6 +352,8 @@ body {
 .mini-bar[hidden] { display: none; }
 .mini-slider { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .mini-tempo { font-size: .72rem; line-height: 1; font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; }
+.mini-tempo-row { display: flex; align-items: center; justify-content: center; gap: 10px; }   /* -1, the tempo, +1 above the slider */
+.nudge.mini-step { width: 36px; height: 24px; border-radius: 7px; font-size: .75rem; }
 .mini-tempo.multiplied { color: var(--ink-amber); }
 .mini-bar input[type="range"] { width: 100%; }
 .drawer {

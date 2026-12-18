@@ -166,6 +166,8 @@ function showEff() {
   UI.random.tempoEff.textContent = state.bpm * state.mult;
   UI.precision.tempoEff.textContent = state.prec.bpm;
   UI.random.tempoEff.classList.toggle('multiplied', state.mult !== 1);
+  $('miniTempo').textContent = `${state.bpm * state.mult} BPM`;   // the collapsed controls' tempo (see setDrawer)
+  $('miniTempo').classList.toggle('multiplied', state.mult !== 1);
   multSelect.classList.toggle('multiplied', state.mult !== 1);
 }
 
@@ -722,6 +724,7 @@ const scoreEl = $('score');
 // controls (style.css: .app.in-game), the beats taking the freed height.
 function setGameLayout(on) {
   document.querySelector('.app').classList.toggle('in-game', on);
+  syncDrawer();   // a game needs the pad in the transport row (open); afterwards the drawer goes back to what it was
 }
 // A game: from the microphone turned on, or the pad tapped, to Stop. In this order: playback stops, the game layout,
 // the input's calibration if it has no latency yet (then the lead-in: see endCalib), the lead-in measure ("Get
@@ -1051,8 +1054,41 @@ precLight.addEventListener('click', () => {
   save();
 });
 
+// ---------- Collapsible controls (Random accents; as the metronome's) ----------
+// Collapsed, the tempo slider (with its -5 / +5) and Play move to the mini bar (same nodes, so their
+// listeners go along). Phones in landscape collapse it automatically, without saving; a game opens it (the pad is
+// in the hidden transport row); the state goes back afterwards.
+const drawer = $('drawer'), drawerToggle = $('drawerToggle'), miniBar = $('miniBar');
+const DRAWER_KEY = 'rhythm:drawer:v1';
+const LANDSCAPE = matchMedia('(orientation: landscape) and (max-height: 499px)');   // as in the home shell
+let drawerPref = true;   // the user's choice, kept while landscape or a game overrides it
+try { drawerPref = localStorage.getItem(DRAWER_KEY) !== '0'; } catch {}
+function setDrawer(open, user) {
+  if (user && !LANDSCAPE.matches) { drawerPref = open; try { localStorage.setItem(DRAWER_KEY, open ? '1' : '0'); } catch {} }
+  if (drawer.classList.contains('collapsed') === !open) return;
+  const play = UI.random.play, slider = document.querySelector('#panel-random .tempo-slider');
+  drawer.classList.toggle('collapsed', !open);
+  drawer.inert = !open;
+  if (open) {
+    UI.random.mic.after(play);
+    document.querySelector('#panel-random .field.tempo').append(slider);
+  } else {
+    $('miniSlider').append(slider);
+    miniBar.append(play);   // the tap pad stays in the hidden drawer
+  }
+  miniBar.hidden = open;
+  drawerToggle.setAttribute('aria-expanded', String(open));
+}
+function syncDrawer() {
+  const inGame = document.querySelector('.app').classList.contains('in-game');
+  setDrawer(inGame ? true : LANDSCAPE.matches ? false : drawerPref);
+}
+drawerToggle.addEventListener('click', () => { if (!document.querySelector('.app').classList.contains('in-game')) setDrawer(drawer.classList.contains('collapsed'), true); });
+LANDSCAPE.addEventListener('change', syncDrawer);
+
 // ---------- Init ----------
 load();
 render(randomMeasure(), randomMeasure());
 syncInputs();
 report();
+syncDrawer();

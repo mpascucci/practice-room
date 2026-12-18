@@ -262,3 +262,16 @@
   .app { gap: 8px; }
   .head { display: none; }
 }
+
+/* Precision, phones in landscape (as the home shell's left bar): a grid. Row 1-2: the transport, then the tempo label above its
+   stepper; row 3: the tempo slider (-5, slider, +5), the full width. The tempo field and its controls wrapper vanish
+   (display: contents), so their children are items of the grid. */
+.prec-row { display: contents; }
+@media (orientation: landscape) and (max-height: 499px) {
+  .prec-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 24px; row-gap: 3px; width: min(100%, 900px); }
+  .prec-row .transport { grid-area: 1 / 1 / 3 / 2; width: auto; justify-self: center; }
+  .prec-row .controls, .prec-row .field.tempo { display: contents; }
+  .prec-row .field.tempo > label { grid-area: 1 / 2; justify-self: center; }
+  .prec-row .tempo-row { grid-area: 2 / 2; justify-self: center; }
+  .prec-row .tempo-slider { grid-area: 3 / 1 / 4 / 3; margin-top: 5px; }
+}

@@ -28,7 +28,7 @@
     </button>
 
     <!-- while the drawer is collapsed, setDrawer (app.js) moves #play and #tempoRange here -->
-    <div class="mini-bar" id="miniBar" hidden><div class="mini-slider" id="miniSlider"><output class="mini-tempo" id="miniTempo" for="tempoRange"></output></div></div>
+    <div class="mini-bar" id="miniBar" hidden><div class="mini-slider" id="miniSlider"><div class="mini-tempo-row"><button type="button" class="nudge mini-step" data-step="tempo" data-dir="-1" aria-label="Slower" data-i18n-attr="aria-label:slower">−1</button><output class="mini-tempo" id="miniTempo" for="tempoRange"></output><button type="button" class="nudge mini-step" data-step="tempo" data-dir="1" aria-label="Faster" data-i18n-attr="aria-label:faster">+1</button></div></div></div>
 
     <div class="drawer" id="drawer">
       <div class="drawer-inner">

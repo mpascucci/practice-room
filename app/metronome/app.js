@@ -2287,17 +2287,18 @@ const drawer = $('drawer');
 const drawerToggle = $('drawerToggle');
 const miniBar = $('miniBar');
 const DRAWER_KEY = 'metronome:drawer:v1';
+const tempoSlider = document.querySelector('.tempo-slider'), tempoField = tempoSlider.parentElement;
 const LANDSCAPE = matchMedia('(orientation: landscape) and (max-height: 499px)');   // phones in landscape: as in the home shell
 let drawerPref = true;   // the user's choice, kept while the landscape rule overrides it
 function setDrawer(open) {
   drawer.classList.toggle('collapsed', !open);
   drawer.inert = !open;
-  // collapsed: Play and the tempo slider move to the mini bar (same nodes, so their listeners go along)
+  // collapsed: Play and the tempo slider, with its -5 / +5, move to the mini bar (same nodes, so their listeners go along)
   if (open) {
     $('presetsBtn').after($('play'));
-    document.querySelector('.tempo-slider').lastElementChild.before(tempoRange);   // back between −5 and +5
+    tempoField.append(tempoSlider);   // back, last in its field
   } else {
-    $('miniSlider').append(tempoRange);
+    $('miniSlider').append(tempoSlider);
     miniBar.append($('play'));
   }
   miniBar.hidden = open;
