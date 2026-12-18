@@ -601,3 +601,29 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 #markerRemove { color: var(--warn); border-color: var(--danger-line); }
 #markerDialog .confirm-btns { flex-wrap: wrap; }
 #markerOk { background: #e040fb; border-color: #e040fb; color: #1a0620; }
+
+/* phones in landscape (wider than 600 px but short): the controls get what the small-screen rules give a portrait phone: icon-only buttons,
+   short labels. Same query as the home shell's left bar (style.css there). */
+@media (orientation: landscape) and (max-height: 499px) {
+  .actions { gap: 5px; }
+  .actions .label { display: none; }
+  .actions .open, .actions .btn, .actions .rec, .actions #normalize { flex: 0 0 36px; width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; border-radius: 50%; }
+  .actions #takeDownload { flex: 0 0 auto; width: auto; padding: 0 8px; border-radius: 18px; gap: 4px; }
+  .actions .rec[aria-pressed="true"] .label { display: inline; }   /* keep the timer visible while recording */
+  .actions .rec[aria-pressed="true"] { flex: 0 0 auto; width: auto; border-radius: 18px; padding: 0 10px; }
+  #takeDownload .ico-share { display: block; }
+  .loop-btns .txt, .steps .txt { display: none; }
+  .loop-btns .ico, .steps .ico { display: block; }
+  .loop-btns { gap: 6px; }
+  .loop-btns button { padding: 0 6px; }
+  .loop-btns .toggle .txt { display: none; }   /* beats the tablet rule above (icon only: Start / Stop loop shows in the icon, title and aria-label) */
+  .steps { gap: 4px; }
+  .steps button { min-width: 36px; padding: 0 6px; }
+  .steps .fine { padding: 0 6px; margin-right: 4px; }
+  #transposePanel .lt .full { display: none; }   /* "Trans." */
+  #transposePanel .lt .abbr { display: inline; }
+  #transposePanel .interval { display: none; }
+  #transposeOut::after { content: " " attr(data-short); }   /* the unit, short */
+  .tune .panel { padding: 8px 10px; }
+  .row-head { min-height: 0; flex-wrap: wrap; gap: 4px 6px; }
+}

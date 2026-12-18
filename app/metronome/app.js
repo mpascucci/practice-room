@@ -2287,6 +2287,8 @@ const drawer = $('drawer');
 const drawerToggle = $('drawerToggle');
 const miniBar = $('miniBar');
 const DRAWER_KEY = 'metronome:drawer:v1';
+const LANDSCAPE = matchMedia('(orientation: landscape) and (max-height: 499px)');   // phones in landscape: as in the home shell
+let drawerPref = true;   // the user's choice, kept while the landscape rule overrides it
 function setDrawer(open) {
   drawer.classList.toggle('collapsed', !open);
   drawer.inert = !open;
@@ -2300,10 +2302,14 @@ function setDrawer(open) {
   }
   miniBar.hidden = open;
   drawerToggle.setAttribute('aria-expanded', String(open));
-  try { localStorage.setItem(DRAWER_KEY, open ? '1' : '0'); } catch {}
+  if (!LANDSCAPE.matches) { drawerPref = open; try { localStorage.setItem(DRAWER_KEY, open ? '1' : '0'); } catch {} }   // in landscape the state is not saved
 }
 drawerToggle.addEventListener('click', () => setDrawer(drawer.classList.contains('collapsed')));
-try { if (localStorage.getItem(DRAWER_KEY) === '0') setDrawer(false); } catch {}
+try { drawerPref = localStorage.getItem(DRAWER_KEY) !== '0'; } catch {}
+// landscape: collapsed automatically (little height; it can still be opened by hand until the orientation changes); back to the saved state afterwards
+const syncDrawer = () => setDrawer(LANDSCAPE.matches ? false : drawerPref);
+LANDSCAPE.addEventListener('change', syncDrawer);
+if (LANDSCAPE.matches || !drawerPref) syncDrawer();
 
 // ---------- Init ----------
 renderBeats();
