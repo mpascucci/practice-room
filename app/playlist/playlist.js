@@ -1360,7 +1360,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
   // name already there gets the songs it lacks; a song of the same title only gets what it lacks (copies, link). For each
   // file, the imported loop, start mark and beat grid only fill what is empty here; the imported markers are taken where
   // there are none here, and where they differ the user chooses (askMarkers). For a song of the same title with another
-  // file, the user can keep both: the imported one is added as "title (2)".
+  // file, the user can keep both (the imported one is added as "title (2)") or use the imported one in place of mine.
   // Everything is decided before anything is written. Resolves false if cancelled.
   async function addPlaylist(d) {
     if (d?.kind !== 'playlist' || !clean(d.name) || !Array.isArray(d.songs)) throw new Error('not a playlist');
@@ -1408,7 +1408,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       return { markers, seq: (take ? track.seq : here?.seq) || markers.length + 1, a: loop.a, b: loop.b, start: here?.start ?? track.start, grid: here?.grid || track.grid };
     };
     for (const f of files.values()) {
-      if (f.songs.every((s) => s.other && !s.other.take)) continue;   // none of its songs is added
+      if (f.songs.every((s) => s.other && !s.other.take && !s.other.replace)) continue;   // none of its songs is added or replaced
       const next = fill(f.here, f.conflict ? f.track : f.theirs, f.take);
       if (JSON.stringify(cleanTrack(next)) !== JSON.stringify(f.here)) tracks.push({ key: f.key, name: f.name, track: next });
     }
@@ -1425,6 +1425,12 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       if (!old) {
         const sid = tasks.addTask(title, id);
         if (sid) extras[sid] = { ...c, n: nextN() };
+        continue;
+      }
+      if (other?.replace) {   // the imported file in place of mine
+        if (c.metronome) old.metronome = c.metronome;
+        if (c.link) old.link = c.link;
+        old.player = c.player;
         continue;
       }
       if (c.metronome && !old.metronome) old.metronome = c.metronome;
@@ -1447,7 +1453,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
   // a title with a number, "title (2)", for a second song of that title
   const numbered = (title, n) => `${title.slice(0, MAX_NAME - 6)} (${n})`;
   // One dialog, mine chosen at first: for a file whose imported markers differ from this device's, mine or the imported
-  // ones; for a title with another file, mine alone or both songs. Both sides' markers are listed. Sets each item's
+  // ones; for a title with another file, mine alone, both songs, or the imported one in place of mine. Both sides' markers are listed. Sets each item's
   // `take`; resolves false on Cancel.
   const markTime = (t) => { const s = Math.round(t * 10) / 10; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
   function askMarkers(items) {
@@ -1460,16 +1466,20 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
           const set = el('fieldset', 'pl-marks-song');
           set.append(Object.assign(el('legend', ''), { textContent: item.names.join(', ') }));
           if (item.otherFile) set.append(Object.assign(el('p', 'pl-text'), { textContent: text('marksOtherFile') }));
-          const second = item.otherFile ? 'keepBoth' : 'useImported';
-          for (const [n, key, marks, file] of [[0, 'keepMine', item.mine, item.file], [1, second, item.theirs, item.otherFile]]) {
+          const opts = [[0, 'keepMine', item.mine, item.file]];
+          if (item.otherFile) {   // another file under this title: mine, both songs, or the imported one in place of mine
+            set.classList.add('pl-marks-three');
+            opts.push([1, 'keepBoth', item.theirs, item.otherFile], [2, 'useImported', item.theirs, item.otherFile]);
+          } else opts.push([1, 'useImported', item.theirs, item.otherFile]);
+          for (const [n, key, marks, file] of opts) {
             const col = el('label', 'pl-marks-col'), head = el('span', 'pl-marks-head'), radio = el('input', '');
             Object.assign(radio, { type: 'radio', name: `pl-mk-${i}`, checked: n === 0 });
-            radio.addEventListener('change', () => { item.take = n === 1; });
+            radio.addEventListener('change', () => { item.take = n === 1; if (item.otherFile) item.replace = n === 2; });
             if (!item.otherFile) all[n].push(radio);
             head.append(radio, Object.assign(el('span', ''), { textContent: text(key) }));
             col.append(head);
             if (file) col.append(Object.assign(el('span', 'pl-marks-file'), { textContent: file }));
-            if (n && item.newTitle) col.append(Object.assign(el('span', 'pl-marks-file'), { textContent: text('addedAs', { t: item.newTitle }) }));
+            if (n === 1 && item.newTitle) col.append(Object.assign(el('span', 'pl-marks-file'), { textContent: text('addedAs', { t: item.newTitle }) }));
             const ul = el('ul', '');
             for (const m of marks) {
               const li = el('li', '');
