@@ -122,7 +122,7 @@ function metroTune() {
   try {
     const s = JSON.parse(localStorage.getItem(METRO_KEY));
     if (!Number.isFinite(s?.bpm) || !Array.isArray(s.measures) || !s.measures.length) return null;
-    return { bpm: s.bpm, mult: s.mult ?? 1, measures: s.measures, lens: s.lens };
+    return { bpm: s.bpm, mult: s.mult ?? 1, measures: s.measures, lens: s.lens, groups: Array.isArray(s.groups) ? s.groups : null };   // groups: the beat grouping, null when off
   } catch { return null; }
 }
 function setMetroTune(m) {
@@ -130,7 +130,9 @@ function setMetroTune(m) {
   try {
     const s = JSON.parse(localStorage.getItem(METRO_KEY)) || {};
     // Grouped beats (metronome): other beats are grouped again by their accents (`true`).
-    const groups = s.groups && JSON.stringify(s.measures) !== JSON.stringify(m.measures) ? true : s.groups;
+    // A saved tune with its own `groups` (array or null) brings them; one saved before (no key) keeps the old rule.
+    const own = Array.isArray(m.groups) && m.groups.every(Array.isArray) ? m.groups : m.groups === null ? null : undefined;
+    const groups = own !== undefined ? own : s.groups && JSON.stringify(s.measures) !== JSON.stringify(m.measures) ? true : s.groups;
     localStorage.setItem(METRO_KEY, JSON.stringify({ ...s, bpm: m.bpm, mult: m.mult ?? 1, measures: m.measures, lens: m.lens, groups }));
   } catch { return; }
   metroCfg = null;   // no storage event in this page for its own write
@@ -1967,7 +1969,7 @@ async function openPrf(file) {
   } catch {}
   openFile(p.audio);
 }
-el.takeDownload.addEventListener('click', () => {
+function openDownloadDialog() {
   if (!curFile) return;
   el.dlDialog.querySelector('input[name="dlFormat"][value="audio"]').checked = true;
   el.dlAudioHint.textContent = curFile.name;
@@ -1976,7 +1978,8 @@ el.takeDownload.addEventListener('click', () => {
   syncShare();
   el.dlDialog.showModal();
   el.dlOk.focus();
-});
+}
+el.takeDownload.addEventListener('click', openDownloadDialog);
 // Share (left of Download): the device's share sheet with the chosen format. Browsers only share some file types (audio,
 // video, images, PDF, text: Chrome checks the extension), so each format is checked on an empty file of its name and type.
 // Neither shareable: Share is hidden. Only the audio (usual for .1pr): Share is disabled while .1pr is selected, and a hint
@@ -2890,6 +2893,7 @@ window.addEventListener('message', (e) => {
     const base = (typeof e.data.name === 'string' ? e.data.name : '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim().slice(0, 120) || trackName || 'track';   // the name the user chose
     parent.postMessage({ type: 'prf', app: 'player', id: e.data.id, blob: ok ? packPrf(curFile) : null, name: ok ? `${base}.1pr` : '' }, '*');
   }
+  else if (a === 'exportDialog') { openDownloadDialog(); parent.postMessage({ type: 'exportDialog', app: 'player', id: e.data.id, ok: !!curFile }, '*'); }   // Playlists: the Download dialog (audio or .1pr) of the open track
   else if (a === 'fileKey') {   // Playlists: the fingerprint of a picked file (a .1pr: of its audio), to know it is the song's
     (async () => {
       let key = '';

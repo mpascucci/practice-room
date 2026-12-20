@@ -49,6 +49,14 @@ The **Bass-Snare** percussion sounds (`app/metronome/sounds/bass-snare/`) are ta
 - [DNB SNARE 008](https://freesound.org/people/sandyrb/sounds/41163/) by sandyrb on [Freesound](https://freesound.org), licensed under [Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)
 - [STUDIO KIK](https://freesound.org/people/BaDoink/sounds/563336/) by BaDoink on [Freesound](https://freesound.org), licensed under [Creative Commons 0](https://creativecommons.org/publicdomain/zero/1.0/)
 
+The **Cowbell** percussion sounds (`app/metronome/sounds/cowbell/`) are taken from [Freesound](https://freesound.org). Both were converted to mono FLAC and faded out for this app:
+- Low (accent): [cowbell](https://freesound.org/people/calamarines/sounds/788668/) by calamarines, licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/) (CC BY 4.0).
+- High: [LM1 Cowbell.wav](https://freesound.org/people/rossf/sounds/75839/) by rossf, licensed under [Sampling Plus 1.0](https://creativecommons.org/licenses/sampling+/1.0/).
+
+The **Claves** percussion sounds (`app/metronome/sounds/claves/`) are taken from [Freesound](https://freesound.org). Both were converted to mono FLAC, trimmed and faded out for this app:
+- Low (accent): [080322 Clave single hit.wav](https://freesound.org/people/boilingsand/sounds/50580/) by BoilingSand, licensed under [Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/) (CC BY 3.0).
+- High: [Metronome.wav](https://freesound.org/people/Druminfected/sounds/250552/) by Druminfected, released under [Creative Commons 0](https://creativecommons.org/publicdomain/zero/1.0/).
+
 - The **Pier** sound is the real voice of a Friend and great percussionist, Pier, who kindly allowed me to use it in this app.
 
 The Drum machine sounds (`app/metronome/sounds/`) are synthesised by the author.

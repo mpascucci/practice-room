@@ -129,9 +129,8 @@
 .pl-game-btn:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .pl-songs:empty + .pl-add-row .pl-game-btn { margin-top: 0; }
 .pl-game { display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }
-.pl-game-title { margin: 0; font: 600 1.05rem system-ui, sans-serif; color: var(--text, #1b1e22); }
-.pl-game-bar { display: flex; align-items: center; gap: 12px; }
-.pl-game-bar .pl-game-exit { margin-left: auto; }
+.pl-game-title { margin: 0; text-align: center; font: 600 1.05rem system-ui, sans-serif; color: var(--text, #1b1e22); }
+.pl-game-bar { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .pl-game-clock { display: flex; flex-direction: column; gap: 4px; min-width: 64px; }
 .pl-game-timer { font: 600 1.05rem system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--text, #1b1e22); }
 .pl-game-progress { height: 4px; border-radius: 2px; background: var(--hover, rgba(128, 128, 128, .15)); overflow: hidden; }
@@ -139,14 +138,14 @@
 .pl-game-progress > span[data-level="warn"] { background: #f5c518; }
 .pl-game-progress > span[data-level="late"] { background: #d63527; }
 @media (prefers-reduced-motion: reduce) { .pl-game-progress > span { transition: none; } }
-.pl-avg { margin-left: auto; font: 400 .85rem system-ui, sans-serif; color: var(--muted, #5d646c); }
+.pl-avg { font: 400 .85rem system-ui, sans-serif; color: var(--muted, #5d646c); }
 .pl-avg b { font-weight: 600; color: var(--text, #1b1e22); font-variant-numeric: tabular-nums; }
 .pl-game-play { flex: 0 1 150px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--text, #1b1e22); color: var(--tab-active, #fff); font: 700 .85rem system-ui, sans-serif; cursor: pointer; }
 .pl-game-play .pl-count { font-size: 1rem; min-width: 1ch; text-align: center; }
 .pl-game-play[aria-pressed="true"] { background: var(--play, #2e7d32); color: #fff; }   /* Guess! while the sound plays */
 .pl-game-play[data-waiting] { background: #f5c518; color: #1b1e22; }   /* Ready… while the next round is counted */
 .pl-game-play:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
-.pl-tally { display: flex; gap: 18px; margin: 0; font: 600 1.05rem system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--text, #1b1e22); }
+.pl-tally { display: flex; justify-content: center; align-items: center; gap: 18px; margin: 0; font: 600 1.05rem system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--text, #1b1e22); }
 .pl-tally > span { display: inline-flex; align-items: center; gap: 5px; }
 .pl-tally svg, .pl-choice svg { width: 20px; height: 20px; fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .pl-tally .right svg, .pl-choice[data-state="right"] svg { stroke: #1e9e35; }
@@ -188,6 +187,8 @@ span.pl-url-tag { cursor: default; }
 .pl-tiny:hover { background: var(--hover, #0001); }
 .pl-tiny:disabled { cursor: progress; opacity: .6; }
 .pl-load[data-empty]:disabled { cursor: not-allowed; }   /* nothing to load, not busy loading */
+.pl-export-song { margin-right: auto; }   /* the Load row is right-aligned: Export alone at the left */
+.pl-export-song:disabled { cursor: not-allowed; }
 .pl-tiny:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .pl-note-line { display: block; margin-top: 2px; font-size: .72rem; }
 .pl-load-row { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, #c3c8ce); }
@@ -256,3 +257,14 @@ span.pl-url-tag { cursor: default; }
 .pl-marks-file { font-size: .85rem; opacity: .65; }
 .pl-marks-all { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .pl-marks-all .pl-btn { flex: 1 1 auto; white-space: normal; }
+.pl-score { display: flex; justify-content: center; align-items: baseline; gap: 18px; margin: 0; font: 400 .85rem system-ui, sans-serif; color: var(--muted, #5d646c); }
+.pl-score b { font-weight: 600; color: var(--text, #1b1e22); font-variant-numeric: tabular-nums; }
+.pl-game-random { flex: none; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 17px; }   /* the option toggle: Random start, icon only */
+.pl-game-random svg { width: 32px; height: 32px; }
+.pl-game-random .hand { transform-box: view-box; transform-origin: 16px 19px; transition: transform .2s; }   /* off: at zero (12 o'clock) */
+.pl-game-random .ring { display: none; }
+.pl-game-random[aria-pressed="true"] .ring { display: inline; }
+.pl-game-random[aria-pressed="true"] .zero { display: none; }   /* on: RANDOM takes the place of the 0 */
+.pl-game-random[aria-pressed="true"] .hand { transform: rotate(120deg); }   /* on: the start is somewhere else (4 o'clock) */
+@media (prefers-reduced-motion: reduce) { .pl-game-random .hand { transition: none; } }
+.pl-game-random[aria-pressed="true"] { border-color: var(--focus, #2462c4); background: var(--focus, #2462c4); color: var(--native-fg, #fff); }

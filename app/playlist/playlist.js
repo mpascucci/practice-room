@@ -572,6 +572,25 @@
     }
     if (out.firstChild) foot.append(out);
     foot.append(lb);   // at the right end, after its outcome
+    // Export, first in the Load row, at the left: with the song's audio at hand, the player's Download dialog (the track is loaded there first
+    // when it is not open); with only a metronome copy, the metronome's current settings as a preset file; else disabled.
+    const xb = tiny('pl-export-song', text('exportShort'), EXPORT);
+    xb.setAttribute('aria-label', `${text('exportShort')}: ${song.title}`);
+    if (!hasMetro && !hasPlayer) xb.disabled = true;
+    xb.addEventListener('click', async () => {
+      xb.disabled = true;
+      try {
+        if (hasPlayer) {
+          if (!inPlayer) { await loadSong(song, { only: ['player'], from: '.pl-export-song' }); if (loads.get(song.id)?.player !== 'ok') return; }
+          host.leave?.('player');
+          await host.exportPlayer();
+        } else {
+          const name = await host.exportMetronome(song.title);
+          if (name) say(text('exported', { t: name }));
+        }
+      } catch {} finally { xb.disabled = false; }
+    });
+    foot.prepend(xb);
     body.append(foot);
   }
 
@@ -793,9 +812,31 @@
   // in a row if there is another) and plays its first CLIP_S seconds with the preview's countdown (`limit`); played again
   // during a round it replays it; after the answer it starts the next. One try a round.
   const GAME_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 9a2.5 2.5 0 1 1 3.500 2.3c-.7.4-1 .9-1 1.700M12 17v.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  // The random start toggle's icon: a clock with a 0 on top and its hand at zero; on, the hand has turned and RANDOM (all
+  // caps, small) arcs over the 0 (css shows the label and turns the hand from aria-pressed).
+  const clockIcon = (label) => `<svg viewBox="0 0 32 32" aria-hidden="true"><defs><path id="pl-clock-arc" d="M6.600 17.400A9.500 9.500 0 0 1 25.400 17.400"/></defs>
+<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="16" cy="19" r="7"/><path class="hand" d="M16 19V14.500"/></g>
+<circle cx="16" cy="19" r="1.100" fill="currentColor"/>
+<text class="zero" x="16" y="10.500" text-anchor="middle" font-size="6" font-weight="700" fill="currentColor">0</text>
+<text class="ring" font-size="4.300" font-weight="700" letter-spacing="-0.150" text-anchor="middle" fill="currentColor"><textPath href="#pl-clock-arc" startOffset="50%">${label.toLocaleUpperCase().replace(/[<&]/g, '')}</textPath></text></svg>`;
   const RIGHT_ICON = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 16.5l6 6L25 10"/></svg>';
   const WRONG_ICON = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 9l14 14M23 9L9 23"/></svg>';
   let game = null;
+  // Score: the share of right answers in the game on (right / answered, %). The record is the best score of any game of that
+  // playlist, kept on the device (`playlist:game:best` = { playlist id: % }); only games of BEST_MIN answers or more count.
+  // Option: start each round at a random place of the song (a whole audio longer than GAME_S; a clip always starts at 0), kept in
+  // `playlist:game:random`; the place is drawn once per round, so a replay starts at the same place.
+  const RANDOM_KEY = 'playlist:game:random';
+  const randomStart = () => localStorage.getItem(RANDOM_KEY) === '1';
+  const BEST_KEY = 'playlist:game:best', BEST_MIN = 5;
+  const readBest = () => { try { const b = JSON.parse(localStorage.getItem(BEST_KEY)); return b && typeof b === 'object' ? b : {}; } catch { return {}; } };
+  const scoreOf = () => { const n = game.right + game.wrong; return n ? Math.round(game.right / n * 100) : null; };
+  function noteScore() {   // after each answer
+    const sc = scoreOf(), best = readBest();
+    if (game.right + game.wrong < BEST_MIN || sc <= (best[game.id] ?? -1)) return;
+    best[game.id] = sc;
+    try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch {}
+  }
   const GAME_S = 15;                             // the seconds of a song heard in a round (a clip has its own, CLIP_S)
   const NEXT_S = 3;                              // after a pick: the sound stops, this many seconds are counted in Play, then the next round plays by itself
   let nextTimer = null, nextLeft = 0;
@@ -885,11 +926,19 @@
     }
     earUrl = URL.createObjectURL(audio);
     ear.src = earUrl;
-    limit = GAME_S;   // a song with only its clip stored plays the clip's seconds
+    let from = 0;
+    if (randomStart()) {
+      if (!Number.isFinite(ear.duration)) await new Promise((r) => { for (const ev of ['loadedmetadata', 'error']) ear.addEventListener(ev, r, { once: true }); });
+      if (game?.round !== round) return;
+      if (round.start == null) round.start = Number.isFinite(ear.duration) && ear.duration > GAME_S + 1 ? Math.random() * (ear.duration - GAME_S) : 0;
+      from = round.start;
+      ear.currentTime = from;
+    }
+    limit = from ? from + GAME_S : GAME_S;   // a song with only its clip stored plays the clip's seconds
     playingId = 'game';
     paintAll();
     try { await ear.play(); } catch { stopPreview(); return; }
-    round.cap = Math.min(GAME_S, Number.isFinite(ear.duration) ? ear.duration : GAME_S);   // what plays: a clip's seconds, at most GAME_S
+    round.cap = Math.min(GAME_S, Number.isFinite(ear.duration) ? ear.duration - from : GAME_S);   // what plays: a clip's seconds, at most GAME_S
     round.t0 = performance.now();   // every Play (a replay too) restarts the timer
     round.held = false;
     startClock();
@@ -904,6 +953,7 @@
     const ok = song.id === round.song.id;
     game[ok ? 'right' : 'wrong']++;
     if (ok) game.sum += round.time;
+    noteScore();
     say(ok ? `${text('gameRight')}: ${song.title}` : `${text('gameWrong')}. ${text('gameWas', { t: round.song.title })}`);
     stopPreview();   // the song stops at the pick
     paintGame();
@@ -918,6 +968,7 @@
     round.time = capOf(round);
     stopClock();
     game.wrong++;
+    noteScore();
     say(`${text('gameWrong')}. ${text('gameWas', { t: round.song.title })}`);
     stopPreview();
     paintGame();
@@ -951,7 +1002,7 @@
     if (game.round) { const f = Math.min(1, elapsed() / capOf(game.round)); fill.style.width = `${f * 100}%`; fill.dataset.level = barLevel(f); }
     progress.append(fill);
     clockBox.append(timer, progress);
-    bar.append(play, clockBox, exit);
+    bar.append(play, exit);
     const tally = el('p', 'pl-tally');
     for (const [cls, n, icon, label] of [['right', game.right, RIGHT_ICON, text('gameRight')], ['wrong', game.wrong, WRONG_ICON, text('gameWrong')]]) {
       const span = el('span', cls);
@@ -962,8 +1013,24 @@
     }
     const avg = el('span', 'pl-avg');
     avg.append(Object.assign(el('span', ''), { textContent: text('gameAvg') }), ' ', Object.assign(document.createElement('b'), { textContent: game.right ? `${(game.sum / game.right).toFixed(1)} s` : '–' }));
-    tally.append(avg);
-    box.append(bar, tally);
+    const score = el('p', 'pl-score'), sc = scoreOf(), rec = readBest()[game.id];
+    for (const [cls, label, v] of [['now', text('gameScore'), sc], ['best', text('gameBest'), rec]]) {
+      const span = el('span', cls);
+      span.append(label, ' ', Object.assign(document.createElement('b'), { textContent: v == null ? '–' : `${v}%` }));
+      score.append(span);
+    }
+    score.append(avg);   // the average time at the right of the score line
+    const rnd = Object.assign(el('button', 'pl-tiny pl-game-random'), { type: 'button', innerHTML: clockIcon(text('gameRandomShort')) });   // a toggle, icon only
+    rnd.title = text('gameRandom');
+    rnd.setAttribute('aria-label', text('gameRandom'));
+    rnd.setAttribute('aria-pressed', String(randomStart()));
+    rnd.addEventListener('click', () => {
+      try { localStorage.setItem(RANDOM_KEY, randomStart() ? '0' : '1'); } catch {}
+      rnd.setAttribute('aria-pressed', String(randomStart()));
+    });
+    tally.prepend(clockBox);   // the round's timer, left of the counters
+    bar.prepend(rnd);   // left of Play
+    box.append(bar, tally, score);
     box.prepend(Object.assign(el('h3', 'pl-game-title'), { textContent: text('gameTitle') }));
     const round = game.round;
     if (round) {
@@ -2009,6 +2076,43 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     if (e.key === KEY || e.key?.startsWith('learn2learn:')) setTimeout(render);
   });
 
+  // ---------- Unique ids (for the dev inspector's locators, and for tests) ----------
+  // Every element of the panel with a pl- class gets an id built from its place: the song's or playlist's card id (the id of
+  // its body, `pl-<id>`) or `pl` for the panel itself, then its classes, then its number among the same ones in that scope:
+  // `pl-<song>-export-song`, `pl-<song>-pl-copy-2`. The ids are made again, in the same order, after each change, so they
+  // stay the same from one render to the next; an element with an id of its own (the card bodies) keeps it.
+  const GENERIC = new Set(['pl-tiny', 'pl-icon', 'pl-btn', 'pl-toggle']);
+  const auto = new WeakSet();
+  function tagIds(top, prefix) {
+    const seen = new Map();
+    for (const e of top.querySelectorAll('[class*="pl-"]')) {
+      if (!(e instanceof HTMLElement) || (e.id && !auto.has(e))) continue;
+      const name = [...e.classList].filter((c) => c.startsWith('pl-') && !GENERIC.has(c)).map((c) => c.slice(3)).join('-') || e.localName;
+      let scope = prefix;
+      const own = e.closest('.pl-song, .pl-card');
+      if (own) scope = own.querySelector(':scope > .pl-song-body, :scope > .pl-body')?.id
+        || own.querySelector('.pl-song-body, .pl-body')?.id || scope;
+      const base = `${scope}-${e.matches('.pl-toggle') ? 'toggle' : name}`.replace(/\s+/g, '');
+      const n = (seen.get(base) || 0) + 1;
+      seen.set(base, n);
+      e.id = n > 1 ? `${base}-${n}` : base;
+      auto.add(e);
+    }
+  }
+  let dialogs = 0, tagging = false;
+  function watchIds() {
+    const again = () => {
+      if (tagging) return;
+      tagging = true;
+      queueMicrotask(() => { tagging = false; if (root) tagIds(root, 'pl'); });
+    };
+    new MutationObserver(again).observe(root, { childList: true, subtree: true });
+    again();
+    new MutationObserver((list) => {   // dialogs are added to the body
+      for (const m of list) for (const d of m.addedNodes) if (d.classList?.contains('pl-dialog')) { d.id ||= `pl-dialog-${++dialogs}`; auto.add(d); tagIds(d, d.id); }
+    }).observe(document.body, { childList: true });
+  }
+
   window.Playlist = {
     mount(elm, options) {
       if (!options.tasks) return;   // no tracker: no playlists
@@ -2016,6 +2120,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       extras = loadExtras();
       migrate();
       build(); render();
+      watchIds();
       loadClips();
     },
     render() { if (root) render(); },

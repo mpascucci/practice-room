@@ -247,6 +247,18 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     return d.name;
   });
+  // The player's Download dialog (audio or .1pr) for its open track, shown on the player. Resolves false with no track open.
+  const exportPlayer = () => request('player', { action: 'exportDialog' }, 'exportDialog').then((d) => d.ok === true);
+  // The metronome's current settings as a preset file named after the song, downloaded from here, where the click was.
+  const exportMetronome = (name) => request('metronome', { action: 'exportPreset', name }, 'exportPreset', 5000).then((d) => {
+    if (!d.blob) return '';
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(d.blob), download: d.name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    return d.name;
+  });
   // A file for a song's player: its .1pr or any audio the player accepts (the player checks it is the song's, by fingerprint).
   // Called in the click (a file picker needs it); null if cancelled. iPhone / iPad Safari know file types, not extensions,
   // and would grey out every file the list does not name: there, any file (as the player's own picker).
@@ -341,11 +353,11 @@
       load: 'playlistsLoad', loadTitle: 'playlistsLoadTitle', loadMetronome: 'playlistsLoadMetronome', loadPlayer: 'playlistsLoadPlayer', loadBoth: 'playlistsLoadBoth', loaded: 'playlistsLoaded', loadFailed: 'playlistsLoadFailed',
       openFile: 'playlistsOpenFile', linkAdd: 'playlistsLinkAdd', linkChange: 'playlistsLinkChange', linkTag: 'playlistsLinkTag', linkOpen: 'playlistsLinkOpen', linkRemove: 'playlistsLinkRemove', linkNotSet: 'playlistsLinkNotSet', linkTitle: 'playlistsLinkTitle', linkHint: 'playlistsLinkHint', linkOk: 'playlistsLinkOk', paste: 'playlistsPaste', pasteFailed: 'playlistsPasteFailed', linkLoading: 'playlistsLinkLoading', download: 'playlistsDownload', downloadFrom: 'playlistsDownloadFrom', linkBad: 'playlistsLinkBad', linkInsecure: 'playlistsLinkInsecure', linkBlocked: 'playlistsLinkBlocked', linkOffline: 'playlistsLinkOffline', linkStatus: 'playlistsLinkStatus', linkPage: 'playlistsLinkPage', linkBig: 'playlistsLinkBig', linkNotAudio: 'playlistsLinkNotAudio', otherFile: 'playlistsOtherFile',
       prf: 'playlistsPrf', prfHint: 'playlistsPrfHint', prfGone: 'playlistsPrfGone', prfTitle: 'playlistsPrfTitle', prfName: 'playlistsPrfName', noAudio: 'playlistsNoAudio', later: 'playlistsLater', takeTitle: 'playlistsTakeTitle', takeHint: 'playlistsTakeHint', takeAudio: 'playlistsTakeAudio', noFile: 'playlistsNoFile', notSet: 'playlistsNotSet', playClip: 'playlistsPlayClip', editFile: 'playlistsEditFile',
-      game: 'playlistsGame', gameNeeds: 'playlistsGameNeeds', gameExit: 'playlistsGameExit', gameRight: 'playlistsGameRight', gameWrong: 'playlistsGameWrong', gameWas: 'playlistsGameWas', gamePlay: 'playlistsGamePlay', gameStop: 'playlistsGameStop', newShort: 'playlistsNewShort', manageShort: 'playlistsManageShort', gameAvg: 'playlistsGameAvg', gameTitle: 'playlistsGameTitle', gameStart: 'playlistsGameStart', gameReady: 'playlistsGameReady', gameGuess: 'playlistsGameGuess', gameReplay: 'playlistsGameReplay', stored: 'playlistsStored', storedClear: 'playlistsStoredClear', storedClearAsk: 'playlistsStoredClearAsk', tooBig: 'playlistsTooBig', needFileTitle: 'playlistsNeedFileTitle', needFileText: 'playlistsNeedFileText', dontShow: 'playlistsDontShow', close: 'playlistsClose' };
+      game: 'playlistsGame', gameNeeds: 'playlistsGameNeeds', gameExit: 'playlistsGameExit', gameRight: 'playlistsGameRight', gameWrong: 'playlistsGameWrong', gameWas: 'playlistsGameWas', gamePlay: 'playlistsGamePlay', gameStop: 'playlistsGameStop', newShort: 'playlistsNewShort', manageShort: 'playlistsManageShort', gameAvg: 'playlistsGameAvg', gameScore: 'playlistsGameScore', gameBest: 'playlistsGameBest', gameRandom: 'playlistsGameRandom', gameRandomShort: 'playlistsGameRandomShort', gameTitle: 'playlistsGameTitle', gameStart: 'playlistsGameStart', gameReady: 'playlistsGameReady', gameGuess: 'playlistsGameGuess', gameReplay: 'playlistsGameReplay', stored: 'playlistsStored', storedClear: 'playlistsStoredClear', storedClearAsk: 'playlistsStoredClearAsk', tooBig: 'playlistsTooBig', needFileTitle: 'playlistsNeedFileTitle', needFileText: 'playlistsNeedFileText', dontShow: 'playlistsDontShow', close: 'playlistsClose' };
     Playlist.mount(bodies.playlists, {
       tasks: window.Learn2learn?.tasks,   // a playlist is an area of tasks of the tracker, its songs tasks
       text: (key, params) => t(KEYS[key], params), icon: appIcon, color: (app) => `var(--${app})`,
-      capture, apply, setTracks, savePrf, saveTake, pickFile, pickAny, fileKey, dataSaved, playerKey: () => playerKey, playerAudio,
+      capture, apply, setTracks, savePrf, saveTake, exportPlayer, exportMetronome, pickFile, pickAny, fileKey, dataSaved, playerKey: () => playerKey, playerAudio,
       // after a Load: on that app; the drawer of small windows closes (it covers the app), the column of wide ones stays
       leave: (app) => {
         if (WIDE.matches) window.Playlist.stopPreview(); else set(false, false, false);   // closing stops the preview too

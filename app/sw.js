@@ -3,7 +3,7 @@
 // background, so edits show up on the next launch. Bump VERSION to force a clean re-cache
 // (e.g. after adding or removing files).
 
-const VERSION = 'v6.57.61';
+const VERSION = 'v6.57.62';
 const CACHE = `practice-room-${VERSION}`;
 
 const FILES = [
@@ -57,6 +57,10 @@ const FILES = [
   'metronome/sounds/tapan/high.flac',
   'metronome/sounds/pier/pier_PAN.flac',
   'metronome/sounds/pier/pier_TA.flac',
+  'metronome/sounds/cowbell/low.flac',
+  'metronome/sounds/cowbell/high.flac',
+  'metronome/sounds/claves/low.flac',
+  'metronome/sounds/claves/high.flac',
   'drone/index.html',
   'drone/style.css',
   'drone/app.js',

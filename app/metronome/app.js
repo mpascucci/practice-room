@@ -107,7 +107,7 @@ const state = {
   seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal', grouped: false },   // beat sequence dialog: its controls, as last confirmed
 };
 const MODES = ['click', 'instrument', 'percussion', 'mute'];   // 'mute': no sound, light only
-const PERC_SETS = ['machine', 'bass-snare', 'darabuka', 'tapan', 'pier'];
+const PERC_SETS = ['machine', 'bass-snare', 'darabuka', 'tapan', 'pier', 'cowbell', 'claves'];
 const PERC_FILES = { pier: { low: 'pier_PAN.flac', high: 'pier_TA.flac' } };   // sets not using low.flac / high.flac
 const beatCount = () => state.measures[0].length;   // grid width N (longest possible measure)
 const lenOf = (m) => state.lens[m] ?? beatCount();   // active beats of measure m
@@ -1275,6 +1275,11 @@ window.addEventListener('message', (e) => {
   else if (a === 'snapshot') {   // Playlists: the settings, for a song (the preset format, with the structure whenever |A7| is on, even empty)
     parent.postMessage({ type: 'snapshot', app: 'metronome', id: e.data.id, data: { ...currentPreset('', state.structOn), transpose: state.transpose } }, '*');
   }
+  else if (a === 'exportPreset') {   // Playlists: the current settings as a preset file (named by the song), downloaded from the shell
+    const name = (typeof e.data.name === 'string' ? e.data.name : '').trim().slice(0, MAX_LABEL) || nextPresetName();
+    const file = presetFile(currentPreset(name, state.structOn));
+    parent.postMessage({ type: 'exportPreset', app: 'metronome', id: e.data.id, blob: file, name: file.name }, '*');
+  }
   else if (a === 'importPreset' && typeof e.data.payload === 'string') {   // a link made by an exported preset: added to the list, which is shown
     let p = null;
     try {
@@ -1909,7 +1914,7 @@ function storePresets() {
 }
 
 // Name of the current sound, used as the default label prefix and in the list.
-const PERC_NAMES = { 'bass-snare': 'Bass-Snare', darabuka: 'Darabuka', tapan: 'Tapan', pier: 'Pier' };   // machine: translated
+const PERC_NAMES = { 'bass-snare': 'Bass-Snare', darabuka: 'Darabuka', tapan: 'Tapan', pier: 'Pier', cowbell: 'Cowbell', claves: 'Claves' };   // machine: translated
 const soundName = (p) => (p.mode === 'percussion' ? PERC_NAMES[p.perc] ?? t('sndMachine')
   : t(p.mode === 'instrument' ? (p.timbre === 'string' ? 'sndPluck' : 'sndSustain') : p.mode === 'mute' ? 'sndMute' : 'sndClick'));
 
