@@ -1,6 +1,7 @@
 // Metronome strings. English for text written in index.html comes from the HTML itself (see ../i18n.js).
 I18N.add({
   en: {
+    partsAria: 'divided in {n}: {list}', groupNoParts: 'Not available while a beat is divided',
     group: 'group',
     enlargeHint: 'Click the area to enlarge',
     trShort: 'Trans.', trToggle: 'Transpose', trBy: 'by', trEvery: 'every', trCycles: { one: 'cycle', other: 'cycles' },
@@ -27,6 +28,8 @@ I18N.add({
     presetEmpty: 'No presets yet. Set up the metronome and press Save current.',
   },
   it: {
+    subTitle: 'Parti del battito', subDivisions: 'Suddivisioni', subPieAria: 'Parti', fewerParts: 'Meno parti', moreParts: 'Più parti',
+    partsAria: 'diviso in {n}: {list}', groupNoParts: 'Non disponibile mentre un battito è suddiviso',
     keyDim: 'Diminuito', keyHalfDim: 'Semidiminuito',
     keyFlat: 'Bemolle', keySharp: 'Diesis', keyBar: 'Stanghetta', keyThickStart: 'Stanghetta spessa, apertura', keyThickEnd: 'Stanghetta spessa, chiusura', keyRepStart: 'Inizio ritornello', keyRepEnd: 'Fine ritornello', keyLetters: 'Tastiera lettere', keyChords: 'Tastiera accordi', keySpace: 'Spazio', keyNewline: 'A capo', keyErase: 'Cancella', keyClose: 'Chiudi la tastiera',
     metronome: 'Metronomo',
@@ -150,6 +153,8 @@ I18N.add({
     tooManyPresets: 'Troppi preset (max {max}): eliminane uno prima.',
   },
   fr: {
+    subTitle: 'Parties du temps', subDivisions: 'Subdivisions', subPieAria: 'Parties', fewerParts: 'Moins de parties', moreParts: 'Plus de parties',
+    partsAria: 'divisé en {n} : {list}', groupNoParts: 'Indisponible tant qu\'un temps est subdivisé',
     keyDim: 'Diminué', keyHalfDim: 'Demi-diminué',
     keyFlat: 'Bémol', keySharp: 'Dièse', keyBar: 'Barre de mesure', keyThickStart: 'Barre épaisse, ouverture', keyThickEnd: 'Barre épaisse, fermeture', keyRepStart: 'Début de reprise', keyRepEnd: 'Fin de reprise', keyLetters: 'Clavier lettres', keyChords: 'Clavier d’accords', keySpace: 'Espace', keyNewline: 'Nouvelle ligne', keyErase: 'Effacer', keyClose: 'Fermer le clavier',
     metronome: 'Métronome',
@@ -273,6 +278,8 @@ I18N.add({
     tooManyPresets: 'Trop de préréglages (max {max}) : supprimez-en un d\'abord.',
   },
   es: {
+    subTitle: 'Partes del tiempo', subDivisions: 'Subdivisiones', subPieAria: 'Partes', fewerParts: 'Menos partes', moreParts: 'Más partes',
+    partsAria: 'dividido en {n}: {list}', groupNoParts: 'No disponible mientras un tiempo está subdividido',
     keyDim: 'Disminuido', keyHalfDim: 'Semidisminuido',
     keyFlat: 'Bemol', keySharp: 'Sostenido', keyBar: 'Barra de compás', keyThickStart: 'Barra gruesa, apertura', keyThickEnd: 'Barra gruesa, cierre', keyRepStart: 'Inicio de repetición', keyRepEnd: 'Fin de repetición', keyLetters: 'Teclado de letras', keyChords: 'Teclado de acordes', keySpace: 'Espacio', keyNewline: 'Nueva línea', keyErase: 'Borrar', keyClose: 'Cerrar el teclado',
     metronome: 'Metrónomo',
@@ -396,6 +403,8 @@ I18N.add({
     tooManyPresets: 'Demasiados preajustes (máx. {max}): elimina uno primero.',
   },
   de: {
+    subTitle: 'Teile des Schlags', subDivisions: 'Unterteilungen', subPieAria: 'Teile', fewerParts: 'Weniger Teile', moreParts: 'Mehr Teile',
+    partsAria: 'geteilt in {n}: {list}', groupNoParts: 'Nicht verfügbar, solange ein Schlag unterteilt ist',
     keyDim: 'Vermindert', keyHalfDim: 'Halbvermindert',
     keyFlat: 'Be', keySharp: 'Kreuz', keyBar: 'Taktstrich', keyThickStart: 'Dicker Taktstrich, Anfang', keyThickEnd: 'Dicker Taktstrich, Ende', keyRepStart: 'Wiederholung Anfang', keyRepEnd: 'Wiederholung Ende', keyLetters: 'Buchstabentastatur', keyChords: 'Akkordtastatur', keySpace: 'Leerzeichen', keyNewline: 'Neue Zeile', keyErase: 'Löschen', keyClose: 'Tastatur schließen',
     metronome: 'Metronom',
@@ -519,6 +528,8 @@ I18N.add({
     tooManyPresets: 'Zu viele Presets (max. {max}): lösche zuerst eins.',
   },
   pt: {
+    subTitle: 'Partes do tempo', subDivisions: 'Subdivisões', subPieAria: 'Partes', fewerParts: 'Menos partes', moreParts: 'Mais partes',
+    partsAria: 'dividido em {n}: {list}', groupNoParts: 'Indisponível enquanto um tempo está subdividido',
     keyDim: 'Diminuto', keyHalfDim: 'Meio diminuto',
     keyFlat: 'Bemol', keySharp: 'Sustenido', keyBar: 'Barra de compasso', keyThickStart: 'Barra grossa, abertura', keyThickEnd: 'Barra grossa, fecho', keyRepStart: 'Início de repetição', keyRepEnd: 'Fim de repetição', keyLetters: 'Teclado de letras', keyChords: 'Teclado de acordes', keySpace: 'Espaço', keyNewline: 'Nova linha', keyErase: 'Apagar', keyClose: 'Fechar o teclado',
     metronome: 'Metrônomo',
@@ -642,6 +653,8 @@ I18N.add({
     tooManyPresets: 'Predefinições demais (máx. {max}): exclua uma antes.',
   },
   tr: {
+    subTitle: 'Vuruşun parçaları', subDivisions: 'Alt bölümler', subPieAria: 'Parçalar', fewerParts: 'Daha az parça', moreParts: 'Daha fazla parça',
+    partsAria: '{n} parçaya bölünmüş: {list}', groupNoParts: 'Bir vuruş bölünmüşken kullanılamaz',
     keyDim: 'Eksik', keyHalfDim: 'Yarı eksik',
     keyFlat: 'Bemol', keySharp: 'Diyez', keyBar: 'Ölçü çizgisi', keyThickStart: 'Kalın çizgi, açılış', keyThickEnd: 'Kalın çizgi, kapanış', keyRepStart: 'Tekrar başı', keyRepEnd: 'Tekrar sonu', keyLetters: 'Harf klavyesi', keyChords: 'Akor klavyesi', keySpace: 'Boşluk', keyNewline: 'Yeni satır', keyErase: 'Sil', keyClose: 'Klavyeyi kapat',
     metronome: 'Metronom', measureBeats: 'Ölçü vuruşları', group: 'grupla', grouped: 'gruplu', silent: 'sessiz', normal: 'normal',

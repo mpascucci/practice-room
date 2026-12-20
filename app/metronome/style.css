@@ -6,6 +6,7 @@
   --field: #2f2f2f;
   --field-border: #444;
 
+  --seam: #0008;               /* thin line between the parts of a divided beat */
   --silent: #3c3c3c;           /* dark gray */
   --silent-lit: #8a8a8a;
   --normal: #2b5fa8;           /* dark blue */
@@ -241,6 +242,15 @@ body {
 .disk[data-state="silent"] { color: #fff5; }
 .disk[data-state="normal"] { background: var(--normal); }
 .disk[data-state="accent"] { background: var(--accent); }
+.disk[data-state="parts"] { background: transparent; position: relative; isolation: isolate; color: #fffa; text-shadow: 0 0 3px #000; }   /* a divided beat: its pie (svg.parts, drawn by paintDisk) is under the number */
+.disk .parts { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+.disk .parts .silent { fill: var(--silent); }
+.disk .parts .normal { fill: var(--normal); }
+.disk .parts .accent { fill: var(--accent); }
+.disk .parts .silent.lit { fill: var(--silent-lit); }
+.disk .parts .normal.lit { fill: var(--normal-lit); }
+.disk .parts .accent.lit { fill: var(--accent-lit); }
+.disk .parts .cut { stroke: var(--seam); stroke-width: 1.6; fill: none; }
 
 .disk:focus-visible { outline-color: var(--focus); }
 
@@ -1089,3 +1099,15 @@ input[type="range"] {
   content: ""; position: absolute; top: 100%; left: calc(var(--ax) - 7px);
   border: 7px solid transparent; border-bottom: 0; border-top-color: var(--text);
 }
+
+/* Beat parts dialog: the beat as a pie; a click on a part cycles its state */
+.sub-pie { display: grid; place-items: center; }
+.sub-pie svg { width: min(220px, 60vw); height: auto; overflow: visible; }
+.sub-pie .wedge { stroke: var(--dialog); stroke-width: 1.5; stroke-linejoin: round; cursor: pointer; outline: none; transition: filter 120ms; }
+.sub-pie .wedge.silent { fill: var(--silent); }
+.sub-pie .wedge.normal { fill: var(--normal); }
+.sub-pie .wedge.accent { fill: var(--accent); }
+.sub-pie .wedge:hover { filter: brightness(1.25); }
+.sub-pie .wedge:focus-visible { stroke: var(--focus); stroke-width: 3; }
+.sub-dialog .field { align-items: center; }
+.sub-pie .wedge-one { fill: #fffc; font: 700 15px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; user-select: none; }

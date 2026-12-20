@@ -47,6 +47,7 @@ const TOURS = {
   ],
   metronome: [
     { app: 'metronome', sel: '#measures', text: 'tourBeats' },
+    { app: 'metronome', sel: '#measures', text: 'tourParts' },
     { app: 'metronome', sel: '.stepper:has(#tempo)', text: 'tourTempo' },
     { app: 'metronome', sel: '#tap', text: 'tourTap' },
     { app: 'metronome', sel: '#editSeq', text: 'tourSeq' },

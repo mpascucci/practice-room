@@ -62,6 +62,7 @@ It is completely free and its source code is available (non-commercial license, 
   - Enter a custom beat sequence (e.g. `2 2 3`)
   - Click/Instrument/Percussion sounds
   - Play a chord structure
+  - Split a beat into 2–4 parts (long press a beat) and choose the sound of each part
 - **Drone**: a sustained pedal note with
   - Selectable note and octave
   - Instrument presets, and your own saved presets

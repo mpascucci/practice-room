@@ -381,6 +381,24 @@
     </form>
   </dialog>
 
+  <dialog class="seq-dialog sub-dialog" id="subDialog" aria-labelledby="subLabel">
+    <form method="dialog" id="subForm">
+      <p id="subLabel" class="dlg-title" data-i18n="subTitle">Beat parts</p>
+      <div class="sub-pie" id="subPie" role="group" aria-label="Parts" data-i18n-attr="aria-label:subPieAria"></div>
+      <div class="field">
+        <label for="subCount" data-i18n="subDivisions">Subdivisions</label>
+        <div class="stepper">
+          <button type="button" data-step="subdiv" data-dir="-1" aria-label="Fewer parts" data-i18n-attr="aria-label:fewerParts">−</button>
+          <input id="subCount" type="number" inputmode="numeric" min="1" max="4" step="1" value="1" readonly>
+          <button type="button" data-step="subdiv" data-dir="1" aria-label="More parts" data-i18n-attr="aria-label:moreParts">+</button>
+        </div>
+      </div>
+      <div class="seq-actions">
+        <button type="submit" class="btn primary" data-i18n="done">Done</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="seq-dialog" id="presetsDialog" aria-labelledby="presetsLabel">
     <form method="dialog" id="presetsForm">
       <p id="presetsLabel" class="dlg-title" data-i18n="presets">Presets <small data-i18n="presetsHint">tempo, beats, sound and structure</small></p>

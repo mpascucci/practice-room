@@ -3,6 +3,8 @@
 const STATES = ['silent', 'normal', 'accent'];
 const MIN_BEATS = 1, MAX_BEATS = 24;
 const MIN_MEASURES = 1, MAX_MEASURES = 8;
+const MIN_PART_ANIM = 0.25;  // s — parts shorter than this are not lit one by one: the whole beat is lit instead
+const MAX_PARTS = 4;         // a beat can be divided into 2..MAX_PARTS parts (see Beat parts)
 const MIN_BPM = 5, MAX_BPM = 300;
 const LOOKAHEAD = 0.12;      // seconds of audio scheduled ahead
 const TICK_MS = 25;          // scheduler wake-up interval
@@ -104,6 +106,7 @@ const state = {
   structOn: false,   // the |A7| toggle: the structure is used (grid shown, even empty; chords; loop); off, it is ignored
   structPlay: { normal: 'chord', accent: 'bass' },   // Instrument with a structure: what each beat plays ('bass' | 'chord' | 'click' | 'perc')
   transpose: { on: false, by: 5, dir: 1, every: 1 },   // Structure dialog: the chords move `by` semitones up (1) or down (-1) every `every` passes of the grid
+  subs: {},         // beats divided into parts: 'm:i' → the states of its 2..MAX_PARTS parts (a beat without an entry is whole; see Beat parts)
   seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal', grouped: false },   // beat sequence dialog: its controls, as last confirmed
 };
 const MODES = ['click', 'instrument', 'percussion', 'mute'];   // 'mute': no sound, light only
@@ -111,6 +114,30 @@ const PERC_SETS = ['machine', 'bass-snare', 'darabuka', 'tapan', 'pier', 'cowbel
 const PERC_FILES = { pier: { low: 'pier_PAN.flac', high: 'pier_TA.flac' } };   // sets not using low.flac / high.flac
 const beatCount = () => state.measures[0].length;   // grid width N (longest possible measure)
 const lenOf = (m) => state.lens[m] ?? beatCount();   // active beats of measure m
+// ---------- Beat parts ----------
+// A beat can be divided radially into 2..MAX_PARTS equal parts, each with its own state (silent / normal / accent): they sound
+// one after the other within the beat. The beat's own state is ignored meanwhile. Not available with grouped beats.
+const subKey = (m, i) => `${m}:${i}`;
+const subOf = (m, i) => state.subs[subKey(m, i)] ?? null;
+const hasSubs = () => Object.keys(state.subs).length > 0;
+// Saved parts checked against the measures (a key past them, or a bad entry, is dropped); always an object.
+function readSubs(subs, measures) {
+  const out = {};
+  if (!subs || typeof subs !== 'object') return out;
+  for (const [k, v] of Object.entries(subs)) {
+    if (!/^\d+:\d+$/.test(k) || !Array.isArray(v) || v.length < 2 || v.length > MAX_PARTS) continue;
+    const [m, i] = k.split(':').map(Number);
+    if (m < measures.length && i < measures[0].length) out[k] = v.map((x) => (STATES.includes(x) ? x : 'silent'));
+  }
+  return out;
+}
+const copySubs = () => Object.fromEntries(Object.entries(state.subs).map(([k, v]) => [k, [...v]]));
+// The state a beat shows elsewhere (mini display): that of its loudest part, or its own.
+function beatState(m, i) {
+  const sub = subOf(m, i);
+  return sub ? (sub.includes('accent') ? 'accent' : sub.includes('normal') ? 'normal' : 'silent') : state.measures[m][i];
+}
+
 const isCustom = () => state.measures.some((_, m) => lenOf(m) < beatCount());
 const normLens = (lens, count, n) => Array.from({ length: count }, (_, i) =>
   (Number.isInteger(lens?.[i]) ? clamp(lens[i], 1, n) : n));
@@ -153,6 +180,8 @@ function load() {
     // `true` (written by whoever replaces the beats from outside): group them by their accents.
     state.groups = s.groups === true ? state.measures.map(groupStarts)
       : readGroups(s.groups, state.measures);
+    state.subs = readSubs(s.subs, state.measures);
+    if (hasSubs()) state.groups = null;   // parts and groups exclude each other: the parts win
     if (Number.isInteger(s.normalMidi)) state.normalMidi = clamp(s.normalMidi, MIN_MIDI, MAX_MIDI);
     if (Number.isInteger(s.accentMidi)) state.accentMidi = clamp(s.accentMidi, MIN_MIDI, MAX_MIDI);
     if (MODES.includes(s.mode)) state.mode = s.mode;
@@ -177,13 +206,14 @@ function load() {
   } catch { /* storage unavailable — use defaults */ }
 }
 function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, groups: state.groups, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, transpose: state.transpose, seq: state.seq })); } catch {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, groups: state.groups, subs: state.subs, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, transpose: state.transpose, seq: state.seq })); } catch {}
   report();
 }
 
 // ---------- Rendering ----------
 function diskLabel(m, i) {
-  return t('diskAria', { m: m + 1, i: i + 1, state: t(state.measures[m][i]) });
+  const sub = subOf(m, i);
+  return t('diskAria', { m: m + 1, i: i + 1, state: sub ? t('partsAria', { n: sub.length, list: sub.map((x) => t(x)).join(', ') }) : t(state.measures[m][i]) });
 }
 
 // Groups on the display: the fixed ones, else those grouping would make now.
@@ -196,8 +226,11 @@ function syncGroupToggle() {
   const show = groupCount() > 1;
   groupBtn.hidden = !show;
   groupBtn.setAttribute('aria-checked', !!state.groups);
+  groupBtn.disabled = hasSubs();   // not with divided beats
+  groupBtn.title = hasSubs() ? t('groupNoParts') : '';
 }
 function toggleGroups() {
+  if (hasSubs()) return;
   state.groups = state.groups ? null : state.measures.map(groupStarts);   // fixed until toggled again
   renderBeats();
   save();
@@ -244,9 +277,10 @@ function renderBeats() {
     disks.forEach((el, i) => {
       el.dataset.measure = m;
       el.dataset.index = i;
-      el.dataset.state = state.measures[m][i];
+      el.dataset.state = subOf(m, i) ? 'parts' : state.measures[m][i];
       el.textContent = n > 1 && n <= 16 ? i + 1 : '';
       el.setAttribute('aria-label', diskLabel(m, i));
+      paintDisk(el);
     });
     paintRow(m);
   });
@@ -307,7 +341,7 @@ function renderMiniBeats() {
     row.className = 'mini-row';
     beats.forEach((st, i) => {
       const d = row.appendChild(document.createElement('i'));
-      d.dataset.state = st;
+      d.dataset.state = beatState(m, i);
       if (i >= lenOf(m)) d.dataset.erased = '';
       if (isJoined(m, i)) d.dataset.joined = '';
       if (endsGroup(m, i)) d.dataset.end = '';
@@ -385,9 +419,41 @@ function placeGroupRing() {
   if (groupRing.parentElement !== litEl.parentElement) litEl.parentElement.append(groupRing);   // last: disks keep their indices
 }
 
+// A divided beat: its parts as a pie (an SVG under the number, so the cuts are smooth), each wedge in its state's colour,
+// the part being played in the lit colour (litPart: its index, or 'all' for the whole beat).
+let litPart = null;
+function paintDisk(el) {
+  const sub = subOf(+el.dataset.measure, +el.dataset.index);
+  let svg = el.querySelector('.parts');
+  if (!sub) { svg?.remove(); return; }
+  if (!svg) {
+    svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('class', 'parts');
+    svg.setAttribute('aria-hidden', 'true');
+    el.prepend(svg);
+  }
+  const lit = el === litEl ? litPart : null, n = sub.length;
+  svg.textContent = '';
+  sub.forEach((st, k) => {
+    const w = document.createElementNS(SVG_NS, 'path');
+    w.setAttribute('d', wedgePath(k, n, 50));
+    w.setAttribute('class', lit === 'all' || k === lit ? `${st} lit` : st);
+    svg.append(w);
+  });
+  for (let k = 0; k < n; k++) {   // the cuts
+    const a = ((k - 0.5) / n) * 2 * Math.PI - Math.PI / 2;
+    const c = document.createElementNS(SVG_NS, 'path');
+    c.setAttribute('d', `M50 50L${(50 + 50 * Math.cos(a)).toFixed(2)} ${(50 + 50 * Math.sin(a)).toFixed(2)}`);
+    c.setAttribute('class', 'cut');
+    svg.append(c);
+  }
+}
+
 let offTimer = 0;
-function setLit(el) {
+function setLit(el, part = null) {
   clearTimeout(offTimer);
+  const prev = litEl;
   if (el && el === litEl) {
     // Same disk again (single beat, single measure): retrigger the flash.
     el.classList.remove('lit'); void el.offsetWidth; el.classList.add('lit');
@@ -396,10 +462,13 @@ function setLit(el) {
     litEl = el;
     el?.classList.add('lit');
   }
+  litPart = part;
+  if (prev?.isConnected && prev !== el) paintDisk(prev);
+  if (el) paintDisk(el);
   placeGroupRing();
   setMiniLit(el?.dataset.measure, el?.dataset.index);
   // A lone beat is the only disk, so it would stay lit with no visible change: switch it off for the second half of the beat.
-  if (el && state.measures.length === 1 && lenOf(0) === 1) {
+  if (el && !subOf(0, 0) && state.measures.length === 1 && lenOf(0) === 1) {
     offTimer = setTimeout(() => { el.classList.remove('lit'); setMiniLit(null); }, 30000 / effBpm());
   }
 }
@@ -571,18 +640,28 @@ function scheduler() {
     // crowd the beat 1 that restarts with the loop (30 ms tolerance: a loop of whole beats puts it exactly one beat before B).
     const cut = loopEnd && nextTime >= loopEnd - 60 / effBpm() - 0.03;
     if (!cut) {
-      let notes = null, muted = s === 'silent', tuneBar = null, hit = null;
-      tuneBar = measureBar;   // shown whatever the sound
-      if (!muted && tuneBar && state.mode === 'instrument') {   // Instrument: the chords replace the notes
-        const slot = Tune.slotAt(tuneBar, nextBeat, lenOf(nextMeasure));
-        const play = state.structPlay[s === 'accent' ? 'accent' : 'normal'];   // Sound settings: bass / chord / click / percussion
-        if (!slot) muted = true;
-        else if (play === 'click' || play === 'perc') hit = play;
-        else notes = transposeNotes(slot, play, measureShift);
-      }
-      // the click, or the percussion set chosen in the Percussion dialog (accent = its low sound, normal = its high one)
-      if (!muted) hit === 'click' ? sineClick(nextTime, s === 'accent') : hit === 'perc' ? percHit(nextTime, s === 'accent') : click(nextTime, s === 'accent', undefined, notes);
-      queue.push({ m: nextMeasure, i: nextBeat, t: nextTime, bar: tuneBar, shift: measureShift });
+      const tuneBar = measureBar;   // shown whatever the sound
+      const beatLen = 60 / effBpm();
+      const sub = subOf(nextMeasure, nextBeat);   // a divided beat: its parts play one after the other
+      const parts = sub ?? [s];
+      const partLen = beatLen / parts.length;
+      const whole = partLen < MIN_PART_ANIM;   // too quick to follow: light the whole beat, once
+      const instr = !!tuneBar && state.mode === 'instrument';   // the chords replace the notes
+      const slot = instr ? Tune.slotAt(tuneBar, nextBeat, lenOf(nextMeasure)) : null;
+      parts.forEach((ps, k) => {
+        const time = nextTime + k * partLen;
+        let notes = null, hit = null, muted = ps === 'silent';
+        if (!muted && instr) {
+          const play = state.structPlay[ps === 'accent' ? 'accent' : 'normal'];   // Sound settings: bass / chord / click / percussion
+          if (!slot) muted = true;
+          else if (play === 'click' || play === 'perc') hit = play;
+          else notes = transposeNotes(slot, play, measureShift);
+        }
+        // the click, or the percussion set chosen in the Percussion dialog (accent = its low sound, normal = its high one)
+        if (!muted) hit === 'click' ? sineClick(time, ps === 'accent') : hit === 'perc' ? percHit(time, ps === 'accent')
+          : click(time, ps === 'accent', sub ? Math.min(beatLen * state.noteLen, partLen) : undefined, notes);
+        if (!whole || k === 0) queue.push({ m: nextMeasure, i: nextBeat, p: sub ? (whole ? 'all' : k) : null, t: time, bar: tuneBar, shift: measureShift });
+      });
     }
 
     nextTime += 60 / effBpm();
@@ -873,7 +952,7 @@ function draw() {
   const now = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
   let due = null;
   while (queue.length && queue[0].t <= now) due = queue.shift();
-  if (due) { setLit(diskAt(due.m, due.i)); showTune(due.bar, true, due.shift); }
+  if (due) { setLit(diskAt(due.m, due.i), due.p); showTune(due.bar, true, due.shift); }
   rafId = requestAnimationFrame(draw);
 }
 
@@ -1020,12 +1099,15 @@ function setBeatCount(n) {
       // not repeated: they are added as normal.
       m.push(...Array(n - old).fill(m.at(-1) === 'accent' ? 'normal' : m.at(-1)));
       if (lenOf(k) >= old) state.lens[k] = n;
+      const last = subOf(k, old - 1);   // the new beats are divided like the last one
+      if (last) for (let i = old; i < n; i++) state.subs[subKey(k, i)] = [...last];
     } else {
       m.length = n;
       state.lens[k] = Math.min(lenOf(k), n);
     }
   });
   state.groups = state.groups?.map((g) => Array.from({ length: n }, (_, i) => !!g[i])) ?? null;   // new beats join the last group
+  state.subs = readSubs(state.subs, state.measures);   // the parts of the beats removed go
   renderBeats();
   save();
 }
@@ -1038,10 +1120,13 @@ function setMeasureCount(count) {
     state.measures.push([...state.measures.at(-1)]);
     state.lens.push(beatCount());
     state.groups?.push([...state.groups.at(-1)]);
+    const from = state.measures.length - 2;   // the new measure's beats are divided like the last measure's
+    for (let i = 0; i < beatCount(); i++) { const sub = subOf(from, i); if (sub) state.subs[subKey(from + 1, i)] = [...sub]; }
   }
   state.measures.length = count;
   state.lens.length = count;
   if (state.groups) state.groups.length = count;
+  state.subs = readSubs(state.subs, state.measures);   // the parts of the measures removed go
   renderBeats();
   save();
 }
@@ -1106,10 +1191,28 @@ tapBtn.addEventListener('keydown', (e) => {
 // ---------- Events ----------
 playBtn.addEventListener('click', toggle);
 
+// Long press on a disk (LONG_PRESS_MS without moving more than 10 px) opens its parts (see Beat parts); the click that follows
+// the release is ignored (diskPressed). Not on erased disks, nor with grouped beats.
+let diskTimer = 0, diskAt0 = null, diskPressed = false;
+measuresEl.addEventListener('pointerdown', (e) => {
+  const disk = e.target.closest('.disk');
+  clearTimeout(diskTimer);
+  diskPressed = false;
+  if (!disk || disk.disabled || state.groups || e.button > 0) return;
+  diskAt0 = { x: e.clientX, y: e.clientY };
+  diskTimer = setTimeout(() => { diskPressed = true; openSub(+disk.dataset.measure, +disk.dataset.index); }, LONG_PRESS_MS);
+});
+measuresEl.addEventListener('pointermove', (e) => {
+  if (diskAt0 && Math.hypot(e.clientX - diskAt0.x, e.clientY - diskAt0.y) > 10) clearTimeout(diskTimer);
+});
+for (const ev of ['pointerup', 'pointercancel']) measuresEl.addEventListener(ev, () => { clearTimeout(diskTimer); diskAt0 = null; });
+
 measuresEl.addEventListener('click', (e) => {
   const disk = e.target.closest('.disk');
   if (!disk) return;
+  if (diskPressed) { diskPressed = false; return; }   // the release of a long press
   const m = +disk.dataset.measure, i = +disk.dataset.index;
+  if (subOf(m, i)) { openSub(m, i); return; }   // a divided beat: its parts
   const row = state.measures[m];
   const states = beatCount() === 1 ? ['normal', 'accent'] : STATES;   // one beat: never silent
   row[i] = states[(states.indexOf(row[i]) + 1) % states.length];
@@ -1130,6 +1233,90 @@ stageEl.addEventListener('click', (e) => {
   toggleGroups();
 });
 $('groupToggle').addEventListener('click', toggleGroups);
+
+// ---------- Beat parts dialog ----------
+// The beat as a pie of 1..MAX_PARTS parts; a click on a part cycles its state (silent, normal, accent), as on a beat.
+// Closing the dialog keeps what is shown; with one part the beat is whole again.
+const subDialog = $('subDialog'), subPie = $('subPie'), subCount = $('subCount');
+let subBeat = null;   // {m, i, parts: [states]} being edited
+const SVG_NS = 'http://www.w3.org/2000/svg';
+// Part k of n as a pie slice (SVG path of a 100 × 100 box); part 0 is centred on 12 o'clock, the others follow clockwise.
+function wedgePath(k, n, rad = 48) {
+  const a0 = ((k - 0.5) / n) * 2 * Math.PI - Math.PI / 2, a1 = ((k + 0.5) / n) * 2 * Math.PI - Math.PI / 2;   // part 1 is centred on 12 o'clock
+  const pt = (a) => `${(50 + rad * Math.cos(a)).toFixed(2)} ${(50 + rad * Math.sin(a)).toFixed(2)}`;
+  return n === 1 ? `M50 ${50 - rad}a${rad} ${rad} 0 1 1 0 ${2 * rad}a${rad} ${rad} 0 1 1 0-${2 * rad}z` : `M50 50L${pt(a0)}A${rad} ${rad} 0 ${1 / n > 0.5 ? 1 : 0} 1 ${pt(a1)}z`;
+}
+function renderSub() {
+  const { parts } = subBeat, n = parts.length;
+  subCount.value = n;
+  const NS = SVG_NS;
+  subPie.textContent = '';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  parts.forEach((st, k) => {
+    const w = document.createElementNS(NS, 'path');
+    w.setAttribute('d', wedgePath(k, n));
+    w.setAttribute('class', `wedge ${st}`);
+    w.setAttribute('tabindex', '0');
+    w.setAttribute('role', 'button');
+    w.setAttribute('aria-label', `${k + 1}/${n}: ${t(st)}`);
+    w.dataset.part = k;
+    svg.append(w);
+  });
+  // "1" in the first part (centred on 12 o'clock, the others follow clockwise)
+  const mid = -Math.PI / 2, r = n === 1 ? 0 : 28;
+  const one = document.createElementNS(NS, 'text');
+  one.setAttribute('x', (50 + r * Math.cos(mid)).toFixed(2));
+  one.setAttribute('y', (50 + r * Math.sin(mid)).toFixed(2));
+  one.setAttribute('class', 'wedge-one');
+  one.textContent = '1';
+  svg.append(one);
+  subPie.append(svg);
+}
+function openSub(m, i) {
+  if (state.groups || subDialog.open) return;
+  const sub = subOf(m, i);
+  subBeat = { m, i, parts: sub ? [...sub] : [state.measures[m][i]] };
+  renderSub();
+  subDialog.showModal();
+}
+function setSubCount(n) {
+  n = clamp(Math.round(n), 1, MAX_PARTS);
+  const { parts } = subBeat;
+  if (n === parts.length) return;
+  // From a whole beat the first part keeps its sound (a silent beat becomes normal); new parts are silent.
+  if (parts.length === 1 && parts[0] === 'silent') parts[0] = 'normal';
+  subBeat.parts = n === 1 ? [parts.find((x) => x !== 'silent') ?? 'silent'] : Array.from({ length: n }, (_, k) => parts[k] ?? 'silent');
+  renderSub();
+}
+function cycleWedge(w) {
+  const k = +w.dataset.part, parts = subBeat.parts;
+  parts[k] = STATES[(STATES.indexOf(parts[k]) + 1) % STATES.length];
+  renderSub();
+  subPie.querySelector(`[data-part="${k}"]`)?.focus();
+}
+subPie.addEventListener('click', (e) => { const w = e.target.closest('.wedge'); if (w) cycleWedge(w); });
+subPie.addEventListener('keydown', (e) => {
+  const w = e.target.closest?.('.wedge');
+  if (w && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); cycleWedge(w); }
+});
+subDialog.addEventListener('click', (e) => { if (e.target === subDialog) subDialog.close(); });
+subDialog.addEventListener('close', () => {
+  if (!subBeat) return;
+  const { m, i, parts } = subBeat;
+  subBeat = null;
+  const key = subKey(m, i);
+  if (parts.length === 1) {   // whole again: the first sounding part's state
+    delete state.subs[key];
+    state.measures[m][i] = parts[0] === 'silent' && beatCount() === 1 ? 'normal' : parts[0];
+  } else {
+    state.subs[key] = parts;
+    state.groups = null;
+  }
+  renderBeats();
+  syncInputs();
+  save();
+});
 
 // ---------- Measure length handle ----------
 // Drag the arrow at the end of a row left to erase its last beats (right to restore them);
@@ -1208,6 +1395,7 @@ const stepActions = {
   beatCount: (d) => setBeatCount(beatCount() + d),
   measureCount: (d) => setMeasureCount(state.measures.length + d),
   denom: (d) => stepLen(d),
+  subdiv: (d) => setSubCount(subBeat.parts.length + d),   // the beat parts dialog
 };
 document.querySelectorAll('[data-step]').forEach((btn) => {
   let holdTimer = 0;
@@ -1458,6 +1646,7 @@ seqForm.addEventListener('submit', (e) => {
   if (!beats) return;
   state.measures = [beats.map((down) => seqKind(down ? 'down' : 'up'))];
   state.lens = [beats.length];
+  state.subs = {};   // new beats: whole
   state.groups = $('seqGrouped').checked ? [beats.map(Boolean)] : null;   // the groups as typed, whatever the beats' states
   state.seq = { text: seqInput.value, total: accTotal.value, accents: accList.value, down: seqKind('down'), up: seqKind('up'), grouped: $('seqGrouped').checked };
   renderBeats();
@@ -1730,6 +1919,7 @@ function applySong(d) {
   for (const k of ['mode', 'perc', 'timbre', 'normalMidi', 'accentMidi', 'noteLen']) if (d[k] !== undefined) next[k] = d[k];
   if (d.tune != null) Object.assign(next, { tune: d.tune, structPlay: d.structPlay });
   if (d.transpose && typeof d.transpose === 'object') next.transpose = d.transpose;
+  next.subs = d.subs ?? {};
   if (d.groups !== undefined) next.groups = d.groups;
   else if (cur.groups && JSON.stringify(cur.measures) !== JSON.stringify(d.measures)) next.groups = true;   // other beats: regroup
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { return false; }
@@ -1886,6 +2076,7 @@ function normPreset(p) {
   };
   q.lens = normLens(p.lens, q.measures.length, n);
   if (p.groups !== undefined) q.groups = readGroups(p.groups, q.measures);   // older presets have none
+  q.subs = readSubs(p.subs, q.measures);   // older presets have none
   if (MODES.includes(p.mode) && PERC_SETS.includes(p.perc) && TIMBRES.includes(p.timbre)
       && [p.normalMidi, p.accentMidi].every(Number.isInteger) && readLen(p)) {
     Object.assign(q, {
@@ -2006,6 +2197,7 @@ function currentPreset(name, withTune = presetTune()) {
     mode: state.mode, perc: state.perc, timbre: state.timbre,
     normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen,
     groups: readGroups(state.groups, state.measures),   // a copy; null: not grouped
+    subs: copySubs(),   // the divided beats
   };
   if (withTune) Object.assign(p, { tune: state.tune, structPlay: { ...state.structPlay } });
   return p;
@@ -2029,6 +2221,8 @@ function applyPreset(p) {
   state.lens = [...p.lens];
   if (p.groups === undefined) regroup();   // an older preset: grouping stays on or off, by its accents
   else state.groups = readGroups(p.groups, state.measures);
+  state.subs = readSubs(p.subs, state.measures);
+  if (hasSubs()) state.groups = null;   // parts and groups exclude each other
   if (p.mode) {
     Object.assign(state, { mode: p.mode, perc: p.perc, timbre: p.timbre, normalMidi: p.normalMidi, accentMidi: p.accentMidi, noteLen: p.noteLen });
     syncMode();
