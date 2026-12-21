@@ -1877,7 +1877,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     mem.setAttribute('aria-valuenow', pct);
     mem.setAttribute('aria-label', `${p.name}: ${text('life')}`);
     memFill.style.width = `${pct}%`;
-    mem.dataset.zone = zone(level);
+    mem.dataset.zone = pct > 80 ? 'good' : pct > 60 ? 'fair' : pct >= 40 ? 'late' : 'gone';
     mem.append(memFill);
     toggle.querySelector('.pl-label').after(mem);
     toggle.addEventListener('click', () => { if (!playing && !body.hidden && !body.querySelector('.pl-calendar')) body.append(calendar(p)); });   // drawn when first unfolded
