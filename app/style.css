@@ -321,10 +321,12 @@ body {
   .copyright .cof-q { display: inline; }   /* over its hidden attribute */
 }
 
-/* Steam rising from the footer's coffee cup at load: one white cartoon cloud, gone after 2 s. */
-.cup { position: relative; display: inline-block; }
+/* Steam rising from the footer's coffee cup, the last thing to appear (app.js adds .go to the cup once all has loaded): one white cartoon cloud, gone after 2 s. */
+.cup { position: relative; display: inline-block; transform: scale(1.44); }   /* 1.2 is its normal size, 20% more from load until the steam is gone; a transform, so the footer doesn't move */
 .steam { position: absolute; left: 50%; bottom: 100%; width: 16px; height: 22px; margin-left: -8px; overflow: visible; pointer-events: none; }
-.steam path { fill: #fff; opacity: 0; transform-origin: 50% 100%; animation: steam 2s ease-in-out both; }
+.steam path { fill: #fff; opacity: 0; transform-origin: 50% 100%; }
+.cup.go .steam path { animation: steam 2s ease-in-out .8s both; }
+.cup.go { transform: scale(1.2); transition: transform .4s ease-in-out 2.8s; }   /* once the steam is gone (.8s + 2s) */
 @keyframes steam {   /* appears in place, then rises and grows as it fades */
   0% { opacity: 0; transform: translateY(2px) scale(.6); }
   25% { opacity: 1; transform: none; }
@@ -446,6 +448,26 @@ body {
 .install-body ol { margin: 0; padding-left: 1.4em; line-height: 1.5; }
 .install-body li + li { margin-top: 8px; }
 .ios-share { vertical-align: -.25em; color: var(--link); }
+
+/* ---------- Coffee dialog ---------- */
+#coffeeDialog {
+  width: min(92vw, 400px); padding: 0; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--tab-active); color: var(--text); box-shadow: 0 20px 60px var(--shadow);
+}
+#coffeeDialog::backdrop { background: rgba(0, 0, 0, .65); }
+.coffee-body { padding: 18px 20px 6px; text-align: center; line-height: 1.5; }
+.coffee-body p { margin: 0 0 10px; }
+.coffee-body a { color: var(--link); }
+.coffee-gif { display: block; width: calc(100% + 40px); height: auto; margin: -8px -20px 8px; }   /* edge to edge: the hand comes in from the right */
+#coffeeText { text-align: justify; hyphens: auto; }
+.coffee-body .coffee-sign { text-align: right; font-style: italic; }
+.coffee-foot { display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 20px 16px; }
+.coffee-foot .dlg-btn { padding: 0 16px; text-decoration: none; }
+#coffeeClose { margin-right: auto; }
+/* the look of Buy Me a Coffee's own button, without their script (offline, no third party) */
+@font-face { font-family: Cookie; src: url(vendor/cookie.woff2) format('woff2'); font-display: swap; }
+#coffeeGo { border: 1px solid #000; background: #5f7fff; color: #fff; font: 1.6rem/1 Cookie, cursive; }
+@media (max-width: 440px) { #coffeeGo { order: -1; flex-basis: 100%; } }   /* no room for three: its own row, above the others */
 
 /* ---------- Share dialog (QR code) ---------- */
 #shareDialog {

@@ -191,6 +191,9 @@ for (const app of APPS) {
   });
 }
 
+// The coffee's steam waits for the page and every pane to have loaded (CSS adds a short pause).
+window.addEventListener('load', () => document.querySelector('.cup').classList.add('go'));
+
 // ---------- Theme ----------
 // Light / dark toggle in the footer (theme.js applies it). The button names the theme it switches to.
 // The apps follow through the `storage` event, and through a message in case storage is unavailable.
@@ -374,6 +377,23 @@ async function showChangelog() {
 document.getElementById('changelogClose').addEventListener('click', () => changelogDialog.close());
 changelogDialog.addEventListener('click', (e) => { if (e.target === changelogDialog) changelogDialog.close(); });   // backdrop
 showChangelog();
+
+// ---------- Coffee dialog ----------
+// The footer's coffee link says what it is for before leaving. It stays a link (middle / Cmd click go straight there).
+const coffeeDialog = document.getElementById('coffeeDialog');
+document.getElementById('coffeeLink').addEventListener('click', (e) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  coffeeDialog.showModal();
+});
+document.getElementById('coffeeClose').addEventListener('click', () => coffeeDialog.close());
+document.getElementById('coffeeShare').addEventListener('click', () => {
+  coffeeDialog.close();
+  document.getElementById('shareDialog').showModal();
+});
+coffeeDialog.addEventListener('click', (e) => {   // backdrop, or leaving for the coffee page
+  if (e.target === coffeeDialog || e.target.closest('a')) coffeeDialog.close();
+});
 
 // ---------- Share dialog ----------
 // Static QR code (share-qr.svg, generated once for the public URL) plus the link.

@@ -3,7 +3,7 @@
 // background, so edits show up on the next launch. Bump VERSION to force a clean re-cache
 // (e.g. after adding or removing files).
 
-const VERSION = 'v6.57.69';
+const VERSION = 'v6.57.70';
 const CACHE = `practice-room-${VERSION}`;
 
 const FILES = [
@@ -13,6 +13,8 @@ const FILES = [
   'app.js',
   'tracker.js',
   'vendor/fflate.js',
+  'vendor/cookie.woff2',
+  'coffee.gif',
   'playlist/playlist.js',
   'playlist/playlist.css',
   'learn2learn/merge.js',
