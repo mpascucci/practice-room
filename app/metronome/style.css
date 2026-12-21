@@ -799,17 +799,13 @@ input[type="range"] {
 }
 .seq-dialog textarea.fill-text:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
 
-/* Structure dialog: the symbol buttons above the text */
-.token-row { display: flex; gap: 6px; }
-.token-row .btn { flex: 1; min-width: 0; padding-inline: 0; font-size: 1.1rem; }
-
-.token-row[hidden], .token-row [hidden], .chord-keys[hidden] { display: none; }
+.chord-keys[hidden] { display: none; }
 
 /* Phones: the chord chart keyboard (chordkeys.js). While it is open the dialog fills the screen: title, text, keys. */
 .struct-dialog.keys-open { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; border: 0; border-radius: 0; }
 .struct-dialog.keys-open form { height: 100%; padding: 12px 10px 0; }
 .struct-dialog.keys-open textarea.fill-text { min-height: 0; }
-.struct-dialog.keys-open :is(.help-text, .transpose-row, .seq-actions, .editor-link) { display: none; }
+.struct-dialog.keys-open :is(.help-text, .transpose, .seq-actions, .editor-link) { display: none; }
 .row-preview { flex: none; display: flex; flex-direction: column; justify-content: center; height: 3.4rem; margin: 0 -10px -10px; padding: 0 10px; overflow: auto hidden; background: var(--sheet); color: var(--sheet-ink); border-top: 1px solid var(--field-border); font-size: 14px; }
 .row-preview[hidden] { display: none; }
 .row-preview .mg { --mg-row: 0px; --mg-blue: var(--sheet-blue); --mg-shadow: var(--sheet-shadow); }
@@ -862,29 +858,58 @@ input[type="range"] {
 }
 /* Structure dialog: the text fills it; (i) after the title opens the syntax help */
 .struct-dialog textarea.fill-text { min-height: min(18rem, 50dvh); }
+@media (max-width: 600px) { .struct-dialog textarea.fill-text { min-height: min(18rem, 34dvh); } }   /* phones: room for the transpose settings below */
 @media (min-width: 601px) and (min-height: 481px) { .struct-dialog { width: min(630px, calc(100vw - 32px)); } }   /* large displays: 50% wider than the other dialogs */
-/* Structure dialog: transpose controls, one line (they wrap on narrow phones) */
-.transpose-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.transpose-row label { display: flex; align-items: center; gap: 6px; }   /* text style: .seq-dialog label */
-.transpose-row .btn { height: 36px; padding: 0 12px; }
-.transpose-row #trDir { width: 36px; padding: 0; font-size: 1.2rem; }
-.transpose-row .btn[aria-pressed="true"] { color: var(--ink-blue); border-color: var(--ink-blue); background: var(--press); }
-.transpose-row select, .transpose-row input { box-sizing: border-box; height: 36px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 1rem system-ui, sans-serif; }
-.transpose-row select { flex: none; padding: 0 6px; font-family: Georgia, "Times New Roman", serif; }   /* roman numerals, as in the player */
-.transpose-row input { width: 4.5ch; padding: 0; text-align: center; }
-.transpose-row label:has(:disabled), .transpose-row :disabled { opacity: .45; cursor: default; }
-.transpose-row label :disabled { opacity: 1; }   /* already dimmed with its label */
-.transpose-row .abbr { display: none; }
-@media (max-width: 600px) {   /* phones: short name and tighter, to stay on one line */
-  .transpose-row { gap: 4px; }
-  .transpose-row .full { display: none; }
-  .transpose-row .abbr { display: inline; }
-  .transpose-row label { gap: 3px; font-size: .8rem; }
-  .transpose-row .btn { padding: 0 6px; font-size: .8rem; }
-  .transpose-row #trDir { width: 30px; }
-  .transpose-row select { padding: 0; font-size: .85rem; }
-  .transpose-row input { width: 3.5ch; font-size: .85rem; }
+/* Structure dialog, Transpose on: the text is shown transposed, in blue, not editable */
+.struct-dialog textarea.fill-text:read-only { color: var(--ink-blue); }
+/* The text's editor on large displays: symbols and text on the left, the drawing on the sheet on the right */
+.edit-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; height: min(760px, calc(100dvh - 32px)); }
+.edit-dialog form { box-sizing: border-box; height: 100%; }
+.edit-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; }
+.edit-source { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.seq-dialog .edit-source textarea.fill-text { flex: 1; min-height: 6rem; resize: none; }
+.edit-tools { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.edit-tools .ck-row { flex-wrap: wrap; }
+.edit-tools .ck-row button { flex: 0 0 auto; min-width: 34px; height: 34px; padding: 0 6px; }
+/* the repeats' endings: a number under its bracket, as drawn on the grid; in this toolbar only */
+.chord-keys :is(.ck-case, .ck-pause) { display: none; }
+.edit-tools .ck-case::before { content: ''; position: absolute; inset: 7px 6px auto; height: 7px; border-top: 1.5px solid; border-left: 1.5px solid; }
+.edit-tools .ck-row .ck-case { position: relative; padding-top: 8px; font-size: .8rem; }
+.edit-tools [data-tip] { position: relative; }
+.edit-tools [data-tip]:is(:hover, :focus-visible)::after {
+  content: attr(data-tip); position: absolute; z-index: 1; top: calc(100% + 6px); left: 0; width: max-content; max-width: 15rem;
+  padding: 6px 9px; border-radius: 8px; background: #000000e6; color: #fff; box-shadow: 0 4px 14px #0006;
+  font: 400 .8rem/1.35 system-ui, sans-serif; text-align: left; pointer-events: none;
 }
+.edit-preview { overflow: auto; padding: 14px 18px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--sheet); color: var(--sheet-ink); font-size: 16px; }
+.edit-preview .mg { --mg-blue: var(--sheet-blue); --mg-shadow: var(--sheet-shadow); }
+
+/* Structure dialog: transpose. The switch, then the rows it enables */
+.transpose { display: flex; flex-direction: column; gap: 8px; }
+.transpose label, .tr-row { display: flex; align-items: center; gap: 8px; }   /* text style: .seq-dialog label */
+.tr-row { flex-wrap: wrap; min-height: 36px; }
+.transpose label { cursor: pointer; }
+.transpose .btn { height: 36px; width: 36px; padding: 0; font-size: 1.2rem; }
+.transpose select, .transpose input[type="number"] { box-sizing: border-box; height: 36px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); color: var(--text); font: 600 1rem system-ui, sans-serif; }
+.transpose select { flex: none; padding: 0 6px; font-family: Georgia, "Times New Roman", serif; }   /* roman numerals, as in the player */
+.transpose input[type="number"] { width: 4.5ch; padding: 0; text-align: center; }
+.seq-dialog .transpose input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--ink-blue); }
+.tr-dir-text { display: none; }
+@media (min-width: 601px) and (min-height: 481px) {   /* large displays: "↑ up" */
+  .transpose .btn { width: auto; min-width: 36px; padding: 0 12px; }
+  .tr-dir-text { display: inline; margin-left: .35em; font-size: .9rem; text-transform: lowercase; vertical-align: .1em; }
+}
+/* the switch: a checkbox drawn as a track and its knob */
+.seq-dialog .transpose .tr-switch input { appearance: none; position: relative; width: 40px; height: 24px; border-radius: 12px; border: 1px solid var(--field-border); background: var(--field); cursor: pointer; }
+.tr-switch input::before { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); }
+.seq-dialog .transpose .tr-switch input:checked { background: var(--ink-blue); border-color: var(--ink-blue); }
+.tr-switch input:checked::before { left: 19px; background: var(--dialog); }
+.seq-dialog .transpose .tr-switch input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) { .tr-switch input::before { transition: left .15s; } }
+.transpose :disabled { opacity: .45; cursor: default; }
+.transpose label:has(:disabled) { opacity: .45; cursor: default; }
+.transpose label :disabled { opacity: 1; }   /* already dimmed with its label */
+.tr-row:has(#trEvery:disabled) #trCycles { opacity: .45; }
 /* the Instrument button's picture, in the text (Structure dialog) */
 .inline-ico { display: inline-grid; place-items: center; width: 26px; height: 22px; margin-left: .4em; vertical-align: middle; border: 1px solid var(--field-border); border-radius: 6px; background: var(--field); color: var(--text); }
 .inline-ico .mode-ico { width: 15px; height: 15px; }
@@ -892,7 +917,7 @@ input[type="range"] {
 .dlg-title .info-btn small { margin: 0; }
 .dlg-title .editor-link { float: right; margin-right: 1em; color: var(--muted); font-weight: 400; font-size: .8rem; line-height: 1.9; }   /* left of (i), which is floated too */
 .dlg-title .editor-link:hover { color: var(--text); }
-#soundSeqInfo { float: right; padding-right: 0; }
+#soundSeqInfo, #editInfo { float: right; padding-right: 0; }
 .dlg-title .info-btn:hover { color: var(--text); }
 .dlg-title .info-btn:focus-visible { outline: 2px solid var(--focus); border-radius: 4px; }
 .tune-help { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: .8rem; color: var(--muted); }

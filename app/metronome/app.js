@@ -105,7 +105,9 @@ const state = {
   tune: DEFAULT_TUNE,   // tune structure, music grid markdown (Structure dialog): shown above the beats; with Instrument its chords replace the notes
   structOn: false,   // the |A7| toggle: the structure is used (grid shown, even empty; chords; loop); off, it is ignored
   structPlay: { normal: 'chord', accent: 'bass' },   // Instrument with a structure: what each beat plays ('bass' | 'chord' | 'click' | 'perc')
-  transpose: { on: false, by: 5, dir: 1, every: 1 },   // Structure dialog: the chords move `by` semitones up (1) or down (-1) every `every` passes of the grid
+  // Structure dialog: the chords move `by` semitones up (dir 1) or down (-1). `cycles`: again every `every` passes of the
+  // grid; else the whole grid is read transposed, and sounds transposed too unless `sound` is false.
+  transpose: { on: false, cycles: false, sound: true, by: 5, dir: 1, every: 1 },
   subs: {},         // beats divided into parts: 'm:i' → the states of its 2..MAX_PARTS parts (a beat without an entry is whole; see Beat parts)
   seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal', grouped: false },   // beat sequence dialog: its controls, as last confirmed
 };
@@ -159,7 +161,8 @@ let barCounter = 0;      // measures played since start: picks the bar of the tu
 let loopRestart = false; // a new loop: barCounter back to 0 at the next bar line
 let trShift = 0;         // semitones (0-11) the structure is transposed by now
 let trCycles = 0;        // passes of the whole grid since the last transposition
-let measureShift = 0;    // trShift of the measure being scheduled, chosen with measureBar
+let measureShift = 0;    // semitones the grid is shown transposed by in the measure being scheduled, chosen with measureBar
+let measureSound = 0;   // semitones its chords sound transposed by
 let measureBar;          // the tune's bar of the measure being scheduled, chosen on its first beat (undefined: to choose)        // beat index of the next beat to schedule
 let queue = [];          // scheduled beats awaiting display: {m, i, t}
 let litEl = null;
@@ -196,6 +199,9 @@ function load() {
     const tr = s.transpose;
     if (tr) {
       state.transpose.on = tr.on === true;
+      // saves older than `cycles` transposed in cycles only
+      state.transpose.cycles = typeof tr.cycles === 'boolean' ? tr.cycles : tr.on === true;
+      state.transpose.sound = tr.sound !== false;
       if (Number.isInteger(tr.by)) state.transpose.by = clamp(tr.by, 1, 11);
       if (tr.dir === -1 || tr.dir === 1) state.transpose.dir = tr.dir;
       if (Number.isInteger(tr.every)) state.transpose.every = clamp(tr.every, 1, 99);
@@ -610,11 +616,40 @@ function transposeNotes(slot, play, shift) {
 // The chord names of a drawn grid, transposed (the written name is kept on the element, restored at 0).
 const TR_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const TR_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const transposeName = (name, shift) => (shift ? name.replace(/(^|\/)([A-G])([♭♯]?)/g, (m, sep, l, acc) =>
+  sep + TR_NAMES[(TR_PC[l] + (acc === '♯' ? 1 : acc === '♭' ? 11 : 0) + shift) % 12]) : name);
+// The interval of the transposition as semitones up (0-11), and the one the whole grid is shown by (not in cycles).
+const trInterval = () => (state.transpose.by * state.transpose.dir + 12) % 12;
+const inCycles = () => state.transpose.on && state.transpose.cycles;
+const gridShift = () => (state.transpose.on && !state.transpose.cycles ? trInterval() : 0);
+// The structure's text with its chords `shift` semitones up, spelled with b and #. Only chords change: not the titles,
+// section names, comments, {texts} or lines of plain text.
+const TEXT_NAMES = TR_NAMES.map((n) => n.replace('♭', 'b').replace('♯', '#'));
+const isChordToken = (s) => !!Tune.parseChord(s.replace(/♭/g, 'b').replace(/♯/g, '#'));
+function transposeText(text, shift) {
+  if (!shift) return text;
+  const move = (chord) => chord.replace(/(^|\/)([A-G])([#b♯♭]?)/g, (m, sep, l, acc) =>
+    sep + TEXT_NAMES[(TR_PC[l] + (/[#♯]/.test(acc) ? 1 : acc ? 11 : 0) + shift) % 12]);
+  return text.split('\n').map((line) => {
+    if (/^\s*(#|-\s|-\s*\[|<|%vspace|Author:|Copyright:|Tempo:)/i.test(line)) return line;
+    // odd parts are kept as they are: comments, {texts}, (remarks), spaces and bar lines
+    const parts = line.split(/(\/\/.*$|\{[^}]*\}|(?<![^\s|[\]:])\([^)]*\)|[\s|[\]:]+)/);
+    const tokens = parts.filter((p, i) => i % 2 === 0 && p);
+    const chords = /[|[\]]|:/.test(line) || tokens.every((p) => /^(%|!|\.|\/|-|-\d+-|=+)$/.test(p) || isChordToken(p));
+    return chords ? parts.map((p, i) => (i % 2 === 0 && p && isChordToken(p) ? move(p) : p)).join('') : line;
+  }).join('\n');
+}
+// The text shown: while Transpose is on, transposed (in blue) and not editable.
+function syncTuneText() {
+  const area = $('soundSeqText'), { on } = state.transpose;
+  const text = on ? transposeText(state.tune, trInterval()) : state.tune;
+  area.readOnly = on;
+  if (area.value !== text) area.value = text;
+}
 function transposeGrid(box, shift) {
   for (const el of box.querySelectorAll('.mg-chord:not(.mg-same, .mg-beat, .mg-break)')) {
     const src = (el.dataset.src ??= el.textContent);
-    const text = shift ? src.replace(/(^|\/)([A-G])([♭♯]?)/g, (m, sep, l, acc) =>
-      sep + TR_NAMES[(TR_PC[l] + (acc === '♯' ? 1 : acc === '♭' ? 11 : 0) + shift) % 12]) : src;
+    const text = transposeName(src, shift);
     if (el.textContent === text) continue;
     if ('chord' in el.dataset) Grid.setChord(el, text); else el.textContent = text;
   }
@@ -631,8 +666,10 @@ function scheduler() {
     const s = state.measures[nextMeasure][nextBeat];
     if (nextBeat === 0 || measureBar === undefined) {   // a bar line: the tune's bar for this measure (a new loop starts here)
       if (loopRestart) { barCounter = 0; trShift = 0; trCycles = 0; loopRestart = false; }
-      if (!state.transpose.on) { trShift = 0; trCycles = 0; }
-      measureShift = trShift;
+      if (!inCycles()) { trShift = 0; trCycles = 0; }
+      measureShift = inCycles() ? trShift : gridShift();
+      // the grid transposed for reading only: it sounds as written
+      measureSound = !inCycles() && !state.transpose.sound ? 0 : measureShift;
       const bars = playBars();
       measureBar = bars.length ? bars[barCounter % bars.length] : null;
     }
@@ -655,7 +692,7 @@ function scheduler() {
           const play = state.structPlay[ps === 'accent' ? 'accent' : 'normal'];   // Sound settings: bass / chord / click / percussion
           if (!slot) muted = true;
           else if (play === 'click' || play === 'perc') hit = play;
-          else notes = transposeNotes(slot, play, measureShift);
+          else notes = transposeNotes(slot, play, measureSound);
         }
         // the click, or the percussion set chosen in the Percussion dialog (accent = its low sound, normal = its high one)
         if (!muted) hit === 'click' ? sineClick(time, ps === 'accent') : hit === 'perc' ? percHit(time, ps === 'accent')
@@ -670,8 +707,8 @@ function scheduler() {
       nextMeasure = (nextMeasure + 1) % state.measures.length;
       barCounter++;
       const gridLen = playBars().length;   // the grid restarts when all its bars (or the selected ones) have been played
-      if (gridLen && barCounter % gridLen === 0 && state.transpose.on && ++trCycles >= state.transpose.every) {
-        trShift = (trShift + state.transpose.by * state.transpose.dir + 12) % 12;
+      if (gridLen && barCounter % gridLen === 0 && inCycles() && ++trCycles >= state.transpose.every) {
+        trShift = (trShift + trInterval()) % 12;
         trCycles = 0;
       }
     }
@@ -944,7 +981,7 @@ document.addEventListener('keydown', (e) => {   // on the document: a click on t
 function idleTune() {
   if (state.playing) return;
   const bars = playBars();
-  showTune(bars.length ? bars[0] : null, false);
+  showTune(bars.length ? bars[0] : null, false, gridShift());
 }
 
 function draw() {
@@ -1681,11 +1718,11 @@ structDialog.addEventListener('close', () => { if (tuneDoc.tempo !== tempoAtOpen
 const editorLink = structDialog.querySelector('.editor-link');
 const editorUrl = editorLink.href;
 for (const type of ['click', 'auxclick', 'contextmenu']) editorLink.addEventListener(type, () => {
-  editorLink.href = `${editorUrl}#text=${encodeURIComponent(soundSeqText.value)}`;
+  editorLink.href = `${editorUrl}#text=${encodeURIComponent(state.tune)}`;
 });
 function openStructDialog() {
   tempoAtOpen = tuneDoc.tempo;
-  soundSeqText.value = state.tune;
+  syncTuneText();
   structDialog.showModal();
 }
 // |A7| is a toggle: off → on uses the structure, selects the Instrument sound (it plays the chords) and opens its dialog; on → off ignores it (no grid, no chords, no loop).
@@ -1705,27 +1742,36 @@ structBtn.addEventListener('click', () => {
 syncStructBtn();
 $('gridEdit').addEventListener('click', openStructDialog);   // the same, from the full-screen grid (redrawn as the text changes)
 structDialog.addEventListener('click', (e) => { if (e.target === structDialog) structDialog.close(); });
-// Transpose controls (Structure dialog): on / off, interval, up / down, every N passes of the grid. A change while
-// playing takes effect at the next bar line; off goes back to the written key.
-const trOn = $('trOn'), trBy = $('trBy'), trDir = $('trDir'), trEvery = $('trEvery');
+// Transpose controls (Structure dialog): the switch, the interval, and "apply every N repeats" (else the whole grid is
+// transposed). A change while playing takes effect at the next bar line; off goes back to the written key.
+const trOn = $('trOn'), trBy = $('trBy'), trDir = $('trDir'), trSound = $('trSound'), trCycle = $('trCycle'), trEvery = $('trEvery');
 function syncTranspose() {
-  const { on, by, dir, every } = state.transpose;
-  trOn.setAttribute('aria-pressed', String(on));
-  trBy.disabled = trDir.disabled = trEvery.disabled = !on;
+  const { on, cycles, sound, by, dir, every } = state.transpose;
+  trOn.checked = on;
+  trBy.disabled = trDir.disabled = trCycle.disabled = !on;
+  trEvery.disabled = !on || !cycles;
+  trSound.disabled = !on || cycles;   // in cycles the chords always sound transposed
+  trSound.checked = cycles || sound;
+  trCycle.checked = cycles;
   trBy.value = by;
   trBy.setAttribute('aria-label', t('trInterval'));
-  trDir.textContent = dir > 0 ? '↑' : '↓';
   trDir.title = t(dir > 0 ? 'trUp' : 'trDown');
+  // the arrow, and on large displays its word too (.tr-dir-text)
+  trDir.replaceChildren(dir > 0 ? '↑' : '↓', Object.assign(document.createElement('span'), { className: 'tr-dir-text', textContent: trDir.title }));
   trDir.setAttribute('aria-label', trDir.title);
   if (document.activeElement !== trEvery) trEvery.value = every;
   $('trCycles').textContent = t('trCycles', { n: every });
+  syncTuneText();
 }
 function setTranspose(change) {
   Object.assign(state.transpose, change);
   syncTranspose();
   save();
+  if (!state.playing) { idleTune(); renderGridView(); }   // playing: redrawn at the next bar line
 }
-trOn.addEventListener('click', () => setTranspose({ on: !state.transpose.on }));
+trOn.addEventListener('change', () => setTranspose({ on: trOn.checked }));
+trCycle.addEventListener('change', () => setTranspose({ cycles: trCycle.checked }));
+trSound.addEventListener('change', () => setTranspose({ sound: trSound.checked }));
 trBy.addEventListener('change', () => setTranspose({ by: +trBy.value }));
 trDir.addEventListener('click', () => setTranspose({ dir: -state.transpose.dir }));
 trEvery.addEventListener('input', () => {
@@ -1760,7 +1806,7 @@ function syncTuneShare() {
 }
 for (const r of saveTuneForm.elements.saveAs) r.addEventListener('change', syncTuneShare);
 tuneShare.addEventListener('click', async () => {
-  const base = tuneBase(), text = soundSeqText.value;
+  const base = tuneBase(), text = state.tune;
   const file = structFile(base);
   try {
     if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: file.name });
@@ -1789,10 +1835,12 @@ $('tuneLoad').addEventListener('click', () => $('tuneFile').click());
 const tuneCopy = $('tuneCopy');
 tuneCopy.addEventListener('click', async () => {
   let ok = false;
-  try { await navigator.clipboard.writeText(soundSeqText.value); ok = true; } catch {
+  try { await navigator.clipboard.writeText(state.tune); ok = true; } catch {
+    soundSeqText.value = state.tune;   // the written text, also while transposed
     soundSeqText.select();
     try { ok = document.execCommand('copy'); } catch {}
     soundSeqText.setSelectionRange(0, 0);
+    syncTuneText();
   }
   if (!ok) return;
   tuneCopy.classList.add('copied');
@@ -1815,8 +1863,8 @@ $('tuneFile').addEventListener('change', async (e) => {
     if (typeof raw?.tune !== 'string') return;
     text = raw.tune.slice(0, 20000);
   }
-  soundSeqText.value = text;
-  soundSeqText.dispatchEvent(new Event('input'));
+  setTune(text);
+  syncTuneText();
   saveTuneName.value = file.name.replace(/\.[^.]*$/, '');
 });
 
@@ -1853,11 +1901,12 @@ tuneHelpDialog.addEventListener('click', copySyntax);
 tuneHelpDialog.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('code')) { e.preventDefault(); e.stopPropagation(); copySyntax(e); }
 });
-$('soundSeqInfo').addEventListener('click', () => tuneHelpDialog.showModal());
+for (const id of ['soundSeqInfo', 'editInfo']) $(id).addEventListener('click', () => tuneHelpDialog.showModal());
 const soundSeqText = $('soundSeqText');
-soundSeqText.value = state.tune;   // restored from the last session
-soundSeqText.addEventListener('input', () => {
-  state.tune = soundSeqText.value;
+syncTuneText();   // restored from the last session
+soundSeqText.addEventListener('input', () => setTune(soundSeqText.value));
+function setTune(text) {
+  state.tune = text;
   state.tuneBars = Tune.parseTune(state.tune);
   tuneDoc = Grid.parse(state.tune);
   gridSel = null;   // the bars' keys may have moved: no loop
@@ -1865,7 +1914,7 @@ soundSeqText.addEventListener('input', () => {
   idleTune();
   renderGridView();
   save();
-});
+}
 // Preview (Structure tab): the whole tune drawn as a grid, printable (window.print prints only this page, also in the
 // home page's iframe; the print CSS hides everything but the dialog).
 const gridDialog = $('gridDialog');
@@ -1873,6 +1922,7 @@ function renderPreview() {
   const page = $('gridPage');
   page.textContent = '';
   page.append(Grid.render(tuneDoc));
+  transposeGrid(page, gridShift());
   page.scrollTop = 0;
 }
 // Prints the sheet of #gridDialog, open or not (the print CSS shows only it); the title names the PDF file.
@@ -2233,7 +2283,7 @@ function applyPreset(p) {
     state.tuneBars = Tune.parseTune(state.tune);
     tuneDoc = Grid.parse(state.tune);
     gridSel = null;
-    soundSeqText.value = state.tune;
+    syncTuneText();
     tuneGroup = null;
     loopRestart = state.playing;
     syncStructBtn();
