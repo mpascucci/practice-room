@@ -252,6 +252,18 @@
     render();
   }
 
+  function removeFile(song) {
+    if (playingId === song.id) stopPreview();
+    const key = keyOf(song);
+    delete extras[song.id]?.player;
+    delete song.player;
+    failed.delete(song.id);
+    loads.delete(song.id);
+    dropAudio(key);
+    save();
+    render();
+  }
+
   // The link row's pencil: the song's link, typed or pasted, and kept. Left empty, it is removed.
   function askLink(song) {
     small('pl-link-dialog', (dialog, foot) => {
@@ -398,12 +410,12 @@
     else explainFile(song, 'needFileText', (f) => loadSong(song, { ...again, file: f }), () => loadSong(song, { ...again, noAudio: true }), from);
   }
 
-  // The third row: the song's link (opens in a new tab) with a cross that removes it, or "not set"; the pencil adds or changes it.
+  // The third row: the song's link (opens in a new tab), or "not set"; the pencil adds or changes it, a cross after it removes it.
   function linkRow(song) {
     const li = el('li', 'pl-copy-row'), info = el('span', 'pl-info'), link = song.link;
     const opens = (node) => Object.assign(node, { href: link, target: '_blank', rel: 'noopener noreferrer', title: link });
-    // its coloured label, as the Save buttons: once there is a link, filled and opening the link's dialog
-    const tag = el(link ? 'button' : 'span', 'pl-copy pl-url-tag');
+    // its coloured label, as the Save buttons (filled once there is a link), opening the link's dialog
+    const tag = el('button', 'pl-copy pl-url-tag');
     tag.innerHTML = URL_ICON;
     tag.prepend(Object.assign(el('span', ''), { textContent: text('linkTag') }));
     tag.dataset.held = String(!!link);
@@ -412,15 +424,15 @@
     edit.title = text(link ? 'linkChange' : 'linkAdd');
     edit.setAttribute('aria-label', `${edit.title}: ${song.title}`);
     edit.addEventListener('click', () => askLink(song));
+    Object.assign(tag, { type: 'button', title: edit.title }).setAttribute('aria-label', `${edit.title}: ${song.title}`);
+    tag.addEventListener('click', () => askLink(song));
     if (link) {
-      Object.assign(tag, { type: 'button', title: edit.title }).setAttribute('aria-label', `${edit.title}: ${song.title}`);
-      tag.addEventListener('click', () => askLink(song));
       const a = Object.assign(opens(el('a', 'pl-line pl-url')), { textContent: link.replace(/^https?:\/\/(www\.)?/, '') });
       const remove = Object.assign(el('button', 'pl-icon pl-edit'), { type: 'button', innerHTML: CROSS_ICON });
       remove.title = text('linkRemove');
       remove.setAttribute('aria-label', `${remove.title}: ${song.title}`);
       remove.addEventListener('click', () => { setLink(song, ''); refocus(song, '.pl-link-edit'); });
-      info.append(a, remove, edit);
+      info.append(a, edit, remove);
     } else info.append(Object.assign(el('span', 'pl-line pl-unset'), { textContent: text('linkNotSet') }), edit);
     li.append(tag, info);
     return li;
@@ -508,6 +520,16 @@
           refocus(song, '.pl-edit');
         });
         info.append(edit);
+        if (song.player) {   // the song forgets its file: the copy goes, and its stored audio unless another song has it
+          const clear = Object.assign(el('button', 'pl-icon pl-edit'), { type: 'button', innerHTML: CROSS_ICON });
+          clear.title = text('fileRemove');
+          clear.setAttribute('aria-label', `${clear.title}: ${song.title}`);
+          clear.addEventListener('click', () => {
+            removeFile(song);
+            refocus(song, '.pl-edit');
+          });
+          info.append(clear);
+        }
       }
       if (app === 'player' && failed.get(song.id) === 'prf') info.append(Object.assign(el('span', 'pl-note-line pl-error'), { textContent: text('prfGone') }));
       li.append(b, info);
