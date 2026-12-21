@@ -410,6 +410,18 @@
     else explainFile(song, 'needFileText', (f) => loadSong(song, { ...again, file: f }), () => loadSong(song, { ...again, noAudio: true }), from);
   }
 
+  // A link as its root domain ("m.youtube.com/watch?v=…" → "youtube.com"; "bbc.co.uk" keeps its three parts); an IP
+  // address stays whole. The whole link is in the tooltip.
+  function rootDomain(link) {
+    let name = '';
+    try { name = new URL(link).hostname.replace(/\.$/, ''); } catch {}
+    if (!name) return link;
+    if (/^[\d.]+$|^\[/.test(name)) return name;
+    const parts = name.split('.');
+    const two = parts.at(-1).length === 2 && /^(ac|co|com|edu|gov|net|org)$/.test(parts.at(-2) ?? '');
+    return parts.slice(two ? -3 : -2).join('.');
+  }
+
   // The third row: the song's link (opens in a new tab), or "not set"; the pencil adds or changes it, a cross after it removes it.
   function linkRow(song) {
     const li = el('li', 'pl-copy-row'), info = el('span', 'pl-info'), link = song.link;
@@ -427,7 +439,7 @@
     Object.assign(tag, { type: 'button', title: edit.title }).setAttribute('aria-label', `${edit.title}: ${song.title}`);
     tag.addEventListener('click', () => askLink(song));
     if (link) {
-      const a = Object.assign(opens(el('a', 'pl-line pl-url')), { textContent: link.replace(/^https?:\/\/(www\.)?/, '') });
+      const a = Object.assign(opens(el('a', 'pl-line pl-url')), { textContent: rootDomain(link) });
       const remove = Object.assign(el('button', 'pl-icon pl-edit'), { type: 'button', innerHTML: CROSS_ICON });
       remove.title = text('linkRemove');
       remove.setAttribute('aria-label', `${remove.title}: ${song.title}`);

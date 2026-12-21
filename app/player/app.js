@@ -976,7 +976,7 @@ function renderEnabled() {
 // the speed) with the playhead already back on A, then plays on from A. `playing` stays true during the wait.
 // loopWaitTimer is also set while the audio waits for a metronome count-in (see Intro).
 let loopWaitTimer = 0;
-function loopWaitCancel() { clearTimeout(loopWaitTimer); loopWaitTimer = 0; clearTimeout(handTimer); handTimer = 0; countInShowUntil = 0; countInCancel(); countdownStop(); }
+function loopWaitCancel() { clearTimeout(loopWaitTimer); loopWaitTimer = 0; clearTimeout(handTimer); handTimer = 0; countInShowUntil = 0; silenceUntil = 0; countInCancel(); countdownStop(); }
 
 // Loop pause countdown: the stop button shows the whole seconds left (N … 1) instead of its square.
 let countdownTimer = 0;
@@ -1020,9 +1020,10 @@ function loopWrap() {
   introPass = true;
   if (engineHandoff()) return;   // the loop was rendered: the gapless loop engine plays it from here on
   audio.currentTime = introFrom();
-  if (state.loopPause <= 0 && !metro && !linked) return;
+  const silent = introSilence() > 0;
+  if (state.loopPause <= 0 && !metro && !linked && !silent) return;
   audio.pause();
-  const then = () => (metro ? beginCountIn() : linked ? restartTogether() : resume());
+  const then = () => (metro ? beginCountIn() : silent ? beginSilence() : linked ? restartTogether() : resume());
   if (state.loopPause > 0) {
     // The metronome is silent during the pause too: quietly ended if the intro started it (no "interrupted"),
     // stopped if linked; the count-in, or the link when the audio resumes, starts it again from beat 1.
@@ -1058,7 +1059,7 @@ function engineData(buf) {
   engineSync();
 }
 function engOK() {
-  return LoopEngine.has() && loaded && hasLoop() && state.loop && state.loopPause <= 0
+  return LoopEngine.has() && loaded && hasLoop() && state.loop && state.loopPause <= 0 && !introSilence()
     && !(introActive() && state.introMode === 'metronome') && !(metroLink && EMBEDDED && introActive());   // a linked metronome is rendered into the loop (clickCfg), but not together with an intro
 }
 function unitNow(speed = state.speed) {
@@ -1259,7 +1260,7 @@ let introAt = null, introLead = false, introPass = false;
 const introAnchor = () => (looping() ? loopA : introAt ?? startMark ?? audio.currentTime);
 function introPlaying() {
   if (!playing) return false;
-  if (countInShown()) return true;
+  if (countInShown() || silenceUntil) return true;
   if (loopWaitTimer || !introActive() || state.introMode === 'metronome') return false;
   const pos = curTime();
   if (looping()) return introPass && pos < loopA && pos >= introFrom() - 0.05;
@@ -1268,6 +1269,7 @@ function introPlaying() {
 }
 // Real seconds until the intro ends: the count-in's last beat, or the playhead reaching the anchor.
 function introLeft() {
+  if (silenceUntil) return (silenceUntil - performance.now()) / 1000;
   if (!countInShown()) return (introAnchor() - playPos()) / (audio.playbackRate || 1);
   const end = countIn === 1 ? countInStart + metronomeMeasuresSec() * 1000 : countInShowUntil;   // 1: estimated
   return (end - performance.timeOrigin - performance.now()) / 1000;
@@ -1381,6 +1383,21 @@ function introFrom(rate = audio.playbackRate) {
   if (state.introMode === 'rewind') return Math.max(0, a - state.introRewind);
   if (state.introMode === 'rewindMetronome') return Math.max(0, a - metronomeMeasuresSec() * rate);
   return a;
+}
+// A Rewind intro on an anchor at 0:00 has no track to rewind into: the same time is waited in silence instead (audio
+// paused on 0:00, so not through the loop engine). Real seconds, 0 when not needed. silenceUntil: its end while waiting
+// (performance.now() ms), else 0.
+let silenceUntil = 0;
+const introSilence = () => (introActive() && state.introMode === 'rewind' && introAnchor() < 0.05 ? state.introRewind / (audio.playbackRate || 1) : 0);
+// The wait, then the audio; a linked metronome is quiet meanwhile and starts with it.
+function beginSilence() {
+  const linked = metroLink && !tapMuted && EMBEDDED, ms = introSilence() * 1000;
+  if (linked) toShell('stop');
+  silenceUntil = performance.now() + ms;
+  loopWaitTimer = setTimeout(() => {
+    silenceUntil = 0;
+    if (linked && metroLink) restartTogether(); else resume();
+  }, ms);
 }
 // Count-in: 0 = none, 1 = asked (fallback timer running), 2 = the metronome answered (timer until its last beat ends).
 // With the metronome link on, the metronome is not stopped after the count-in (keep): it plays on until the player
@@ -1535,6 +1552,7 @@ async function startNow() {
   const from = intro ? introFrom() : startMark;
   introLead = !loop && intro && from < introAt - 0.01;
   introPass = loop && intro;
+  const silent = intro && introSilence() > 0;
   $('loopIntro').classList.remove('flashed');
   if (metroLink) ensureGrid();   // before the engine renders the loop: its clicks follow the grid
   const viaEngine = await engineBegin(from ?? audio.currentTime);   // the gapless loop engine plays it (the <audio> stays paused)
@@ -1545,7 +1563,7 @@ async function startNow() {
   try {
     if (!viaEngine) {
       if (state.transpose !== 0) await ensurePitch();
-      if (!countFirst) await audio.play();
+      if (!countFirst && !silent) await audio.play();
     }
   } catch (err) {
     engineStop();
@@ -1558,11 +1576,12 @@ async function startNow() {
   timer = setInterval(tick, 40);
   if (metroLink) ensureGrid();
   if (countFirst) beginCountIn();
+  else if (silent) beginSilence();
   else if (metroLink) {   // linked: on the beat grid if any (the audio is playing from playPos() now)
     if (beatGrid) metroOnGrid('play', playPos(), performance.timeOrigin + performance.now());
     else { toShell('play'); metroT0 = playPos(); }
   }
-  if (countFirst) startFrames();   // the count-in beats are animated while the audio waits
+  if (countFirst || silent) startFrames();   // the count-in beats are animated while the audio waits
   else startFramesWhenRunning();
   acquireWake();
   renderPlay();
