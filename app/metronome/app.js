@@ -1750,8 +1750,8 @@ function syncTranspose() {
   trOn.checked = on;
   trBy.disabled = trDir.disabled = trCycle.disabled = !on;
   trEvery.disabled = !on || !cycles;
-  trSound.disabled = !on || cycles;   // in cycles the chords always sound transposed
-  trSound.checked = cycles || sound;
+  trSound.disabled = !on || cycles;   // ticked: the sound stays original; in cycles it always moves
+  trSound.checked = !cycles && !sound;
   trCycle.checked = cycles;
   trBy.value = by;
   trBy.setAttribute('aria-label', t('trInterval'));
@@ -1771,7 +1771,7 @@ function setTranspose(change) {
 }
 trOn.addEventListener('change', () => setTranspose({ on: trOn.checked }));
 trCycle.addEventListener('change', () => setTranspose({ cycles: trCycle.checked }));
-trSound.addEventListener('change', () => setTranspose({ sound: trSound.checked }));
+trSound.addEventListener('change', () => setTranspose({ sound: !trSound.checked }));
 trBy.addEventListener('change', () => setTranspose({ by: +trBy.value }));
 trDir.addEventListener('click', () => setTranspose({ dir: -state.transpose.dir }));
 trEvery.addEventListener('input', () => {
