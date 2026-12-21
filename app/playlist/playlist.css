@@ -32,7 +32,7 @@
 .pl-song-top > .pl-grip { cursor: grab; }
 .pl-song-top .pl-toggle { flex: none; width: auto; }   /* the chevron only */
 .pl-song-top .pl-label { flex: 0 1 auto; margin-right: 8px; font-size: .92rem; }
-.pl-song-top .pl-bar { flex-basis: 21%; min-width: 28px; margin: 0 10px 0 auto; }   /* 70% of the playlist bar (30%), at the right, before the tick */
+.pl-song-top .pl-bar { flex: 0 0 21%; margin: 0 10px 0 auto; }   /* 70% of the playlist bar (30%), at the right, before the tick */
 .pl-play { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-right: 6px; padding: 0; border: 0; border-radius: 50%; background: var(--play, #2e7d32); color: #fff; cursor: pointer; }
 .pl-play svg { width: 13px; height: 13px; }
 .pl-count { font: 700 .72rem/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
@@ -60,7 +60,7 @@
 :is(.pl-bar, .pl-mem)[data-zone="late"] i { background: #e8710a; }
 :is(.pl-bar, .pl-mem)[data-zone="gone"] i { background: var(--warn, #b3261e); }
 /* folded, a playlist shows the memory of its songs right of its name */
-.pl-mem { flex: 0 1 30%; min-width: 40px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line, #c3c8ce); }
+.pl-mem { flex: 0 0 30%; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line, #c3c8ce); }
 .pl-mem i { display: block; height: 100%; border-radius: 3px; }
 .pl-card-head[aria-expanded="true"] .pl-mem { display: none; }
 /* an unfolded song: delete and rename (as a task in learn2learn), the days it was done at the right */
