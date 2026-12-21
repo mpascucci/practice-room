@@ -1719,6 +1719,10 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     return grip;
   }
 
+  // A memory bar's colour, whatever the card's: full (above the best moment to practise), best (in it), late, gone (under
+  // half of where it starts).
+  const zone = (level) => { const [low, high] = tasks.best; return level > high ? 'full' : level >= low ? 'best' : level >= low / 2 ? 'late' : 'gone'; };
+
   // A song: its title line (folds it) with the tick beside it, then its memory bar, then what it holds.
   function songCard(song, color) {
     const li = el('li', 'pl-song'), top = el('div', 'pl-song-top'), body = el('div', 'pl-song-body');
@@ -1765,11 +1769,10 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     bar.setAttribute('aria-valuenow', pct);
     bar.setAttribute('aria-label', `${song.title}: ${text('life')}`);
     fill.style.width = `${pct}%`;
-    fill.style.background = deep(color);
     bar.append(fill);
     const [low, high] = tasks.best, best = !song.today && (song.level ?? 0) >= low && song.level <= high;   // as the tracker's cards
     bar.toggleAttribute('data-best', best);
-    bar.toggleAttribute('data-low', (song.level ?? 0) < low);
+    bar.dataset.zone = zone(song.level ?? 0);
     if (best) {
       bar.title = text('bestNow');
       bar.setAttribute('aria-label', `${song.title}: ${text('life')}, ${text('bestNow')}`);
@@ -1874,7 +1877,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     mem.setAttribute('aria-valuenow', pct);
     mem.setAttribute('aria-label', `${p.name}: ${text('life')}`);
     memFill.style.width = `${pct}%`;
-    memFill.style.background = deep(p.color);
+    mem.dataset.zone = zone(level);
     mem.append(memFill);
     toggle.querySelector('.pl-label').after(mem);
     toggle.addEventListener('click', () => { if (!playing && !body.hidden && !body.querySelector('.pl-calendar')) body.append(calendar(p)); });   // drawn when first unfolded

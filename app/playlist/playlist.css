@@ -47,15 +47,18 @@
 .pl-tick:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .pl-bar { flex: 0 1 30%; min-width: 40px; height: 6px; margin: 0; border-radius: 3px; overflow: hidden; background: var(--line, #c3c8ce); }
 .pl-bar i { display: block; height: 100%; border-radius: 3px; }
-/* A song's bar: marks around the best moment to practise, red below them, green and a flag before the title between them */
+/* A song's bar: marks around the best moment to practise, and a flag before the title while it is that moment */
 .pl-song-top .pl-bar { position: relative; overflow: visible; }
 .pl-song-top .pl-bar::before { content: ''; position: absolute; left: 35%; width: 30%; top: 0; bottom: 0; background: #a9dfb4; }   /* the best moment to practise (BEST in learn2learn.js) */
 .pl-song-top .pl-bar::after { content: ''; position: absolute; left: 35%; width: 30%; top: 0; bottom: 0; box-sizing: border-box; border: solid #1d6b33; border-width: 0 2px; }   /* its start and end, over the fill */
 .pl-song-top .pl-bar i { position: relative; }   /* over the band */
-.pl-song-top .pl-bar[data-low] i { background: var(--warn, #b3261e) !important; }
-.pl-song-top .pl-bar[data-best] i { background: #35a853 !important; }
 .pl-song-top:has(.pl-bar[data-best]) .pl-label::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; background: #35a853;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 2h2v1h14l-3.5 5.5L20 14H6v8H4z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 2h2v1h14l-3.5 5.5L20 14H6v8H4z'/%3E%3C/svg%3E") center / contain no-repeat; }
+/* memory bars are coloured by their level (zone() in playlist.js), not by the card */
+:is(.pl-bar, .pl-mem)[data-zone="full"] i { background: var(--focus, #2462c4); }
+:is(.pl-bar, .pl-mem)[data-zone="best"] i { background: #35a853; }
+:is(.pl-bar, .pl-mem)[data-zone="late"] i { background: #e8710a; }
+:is(.pl-bar, .pl-mem)[data-zone="gone"] i { background: var(--warn, #b3261e); }
 /* folded, a playlist shows the memory of its songs right of its name */
 .pl-mem { flex: 0 1 30%; min-width: 40px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line, #c3c8ce); }
 .pl-mem i { display: block; height: 100%; border-radius: 3px; }
