@@ -31,7 +31,7 @@ If you want, you can support my work in at least three ways:
 
 [fflate](https://github.com/101arrowz/fflate) 0.8.4, by Arjun Barrett, under the [MIT License](https://github.com/101arrowz/fflate/blob/master/LICENSE), writes the ZIP files of exported playlists. Its notice is kept in `app/vendor/fflate.js`.
 
-[Cookie](https://fonts.google.com/specimen/Cookie), the font of the coffee button, by Ania Kruk, under the [SIL Open Font License 1.1](https://openfontlicense.org/).
+[Cookie](https://fonts.google.com/specimen/Cookie), the font of the coffee button, by Ania Kruk, under the [SIL Open Font License 1.1](https://openfontlicense.org/). Copyright (c) 2011 by Ania Kruk (hello@aniakruk.com), with Reserved Font Name "Cookie". The license text is in `app/vendor/cookie-OFL.txt`.
 
 ## Sounds and samples
 
