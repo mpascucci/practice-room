@@ -745,6 +745,9 @@ input[type="range"] {
 .seq-dialog .oct-label { color: var(--muted); font-size: .85rem; }
 
 
+/* Beat parts dialog: opened by a long press, so the finger still down must select nothing, not even the count field */
+.sub-dialog, .sub-dialog * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
 /* ---------- Presets dialog ---------- */
 /* Fixed size: the list scrolls inside it. */
 #presetsDialog { height: fit-content; max-height: none; overflow: hidden; }
