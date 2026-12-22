@@ -724,6 +724,19 @@ input[type="range"] {
 /* |A7| off: a note per beat; on (.struct-on): what each beat plays of the chord (bass / chord / click) */
 .note-fields .struct-row, .note-fields.struct-on .notes-row, .note-fields.struct-on legend small { display: none; }
 .note-fields.struct-on .struct-row { display: flex; }
+/* the sound selector(s), then "add percussion" at their right */
+.beat-row { display: flex; gap: 10px; align-items: center; }
+.beat-row > div { flex: 1 1 auto; min-width: 0; }
+.beat-row select:first-child { min-width: 0; }
+.seq-dialog .add-perc { flex: 0 1 auto; gap: 6px; line-height: 1.2; }
+.add-perc input { flex: none; }
+@media (max-width: 600px) { .beat-row .oct-label { display: none; } }   /* phones: no room for the word; the select keeps its aria-label */
+@media (max-width: 360px) {   /* the narrowest: room for the note names */
+  .beat-row, .beat-row > div { gap: 6px; }
+  .seq-dialog .beat-row select { padding: 0 2px; font-size: .9rem; }
+  .seq-dialog .add-perc { font-size: .8rem; }
+  .beat-row .notes-row select:last-child { flex: none; width: 3.1rem; }   /* one digit and the arrow */
+}
 .add-perc input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink-blue); }
 .seq-dialog select {
   height: 44px;
@@ -863,6 +876,7 @@ input[type="range"] {
 /* Structure dialog: the text fills it; (i) after the title opens the syntax help */
 .struct-dialog textarea.fill-text { min-height: min(18rem, 50dvh); }
 @media (max-width: 600px) { .struct-dialog textarea.fill-text { min-height: min(18rem, 34dvh); } }   /* phones: room for the transpose settings below */
+@media (max-width: 600px), (max-height: 480px) { .struct-dialog .help-text { display: none; } }
 @media (min-width: 601px) and (min-height: 481px) { .struct-dialog { width: min(630px, calc(100vw - 32px)); } }   /* large displays: 50% wider than the other dialogs */
 /* Structure dialog, Transpose on: the text is shown transposed, in blue, not editable */
 .struct-dialog textarea.fill-text:read-only { color: var(--ink-blue); }

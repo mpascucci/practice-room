@@ -194,27 +194,31 @@
       <div class="note-fields" id="noteFields">   <!-- |A7| on (.struct-on): what each beat plays of the structure's chords, instead of a note -->
         <fieldset class="seg">
           <legend data-i18n="normalBeat"><i class="dot normal" aria-hidden="true"></i>Normal beat <small data-i18n="noteHint">note</small></legend>
-          <div class="note-row struct-row">
-            <select id="normalPlay" aria-label="Normal beat" data-i18n-attr="aria-label:normalBeat"><option value="none" data-i18n="optNone">mute</option><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option><option value="perc" data-i18n="optPerc">percussion</option></select>
+          <div class="beat-row">
+            <div class="note-row struct-row">
+              <select id="normalPlay" aria-label="Normal beat" data-i18n-attr="aria-label:normalBeat"><option value="none" data-i18n="optNone">mute</option><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option><option value="perc" data-i18n="optPerc">percussion</option></select>
+            </div>
+            <div class="note-row notes-row">
+              <select id="normalNote" aria-label="Normal beat note" data-i18n-attr="aria-label:normalBeatNote"></select>
+              <label class="oct-label" for="normalOct" data-i18n="octave">Octave</label>
+              <select id="normalOct" aria-label="Normal beat octave" data-i18n-attr="aria-label:normalBeatOctave"></select>
+            </div>
+            <label class="note-row add-perc"><input type="checkbox" id="normalAddPerc"> <span data-i18n="addPerc">add percussion</span></label>
           </div>
-          <div class="note-row notes-row">
-            <select id="normalNote" aria-label="Normal beat note" data-i18n-attr="aria-label:normalBeatNote"></select>
-            <label class="oct-label" for="normalOct" data-i18n="octave">Octave</label>
-            <select id="normalOct" aria-label="Normal beat octave" data-i18n-attr="aria-label:normalBeatOctave"></select>
-          </div>
-          <label class="note-row add-perc"><input type="checkbox" id="normalAddPerc"> <span data-i18n="addPerc">add percussion</span></label>
         </fieldset>
         <fieldset class="seg">
           <legend data-i18n="accentBeat"><i class="dot accent" aria-hidden="true"></i>Accent beat <small data-i18n="noteHint">note</small></legend>
-          <div class="note-row struct-row">
-            <select id="accentPlay" aria-label="Accent beat" data-i18n-attr="aria-label:accentBeat"><option value="none" data-i18n="optNone">mute</option><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option><option value="perc" data-i18n="optPerc">percussion</option></select>
+          <div class="beat-row">
+            <div class="note-row struct-row">
+              <select id="accentPlay" aria-label="Accent beat" data-i18n-attr="aria-label:accentBeat"><option value="none" data-i18n="optNone">mute</option><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option><option value="perc" data-i18n="optPerc">percussion</option></select>
+            </div>
+            <div class="note-row notes-row">
+              <select id="accentNote" aria-label="Accent beat note" data-i18n-attr="aria-label:accentBeatNote"></select>
+              <label class="oct-label" for="accentOct" data-i18n="octave">Octave</label>
+              <select id="accentOct" aria-label="Accent beat octave" data-i18n-attr="aria-label:accentBeatOctave"></select>
+            </div>
+            <label class="note-row add-perc"><input type="checkbox" id="accentAddPerc"> <span data-i18n="addPerc">add percussion</span></label>
           </div>
-          <div class="note-row notes-row">
-            <select id="accentNote" aria-label="Accent beat note" data-i18n-attr="aria-label:accentBeatNote"></select>
-            <label class="oct-label" for="accentOct" data-i18n="octave">Octave</label>
-            <select id="accentOct" aria-label="Accent beat octave" data-i18n-attr="aria-label:accentBeatOctave"></select>
-          </div>
-          <label class="note-row add-perc"><input type="checkbox" id="accentAddPerc"> <span data-i18n="addPerc">add percussion</span></label>
         </fieldset>
         <fieldset class="seg">
           <legend><i class="dot silent" aria-hidden="true"></i><span data-i18n="silentBeat">Silent beat</span></legend>
@@ -263,6 +267,12 @@
         <div class="tr-row">
           <label><input type="checkbox" id="trCycle"> <span data-i18n="trApply">apply every</span></label>
           <input type="number" id="trEvery" min="1" max="99" inputmode="numeric" aria-label="apply every" data-i18n-attr="aria-label:trApply"> <span id="trCycles"></span>
+        </div>
+      </div>
+      <div class="transpose">   <!-- intro: click measures before the structure and after each transposition in cycles -->
+        <div class="tr-row">
+          <label class="tr-switch"><input type="checkbox" role="switch" id="introOn"> <span data-i18n="introToggle">Intro</span></label>
+          <label><span data-i18n="introMeasures">intro measures</span> <input type="number" id="introCount" min="1" max="99" step="1" inputmode="numeric"></label>
         </div>
       </div>
       <div class="seq-actions">

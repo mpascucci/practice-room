@@ -113,6 +113,7 @@ const state = {
   // Structure dialog: the chords move `by` semitones up (dir 1) or down (-1). `cycles`: again every `every` passes of the
   // grid; else the whole grid is read transposed, and sounds transposed too unless `sound` is false.
   transpose: { on: false, cycles: false, sound: true, by: 5, dir: 1, every: 1 },
+  intro: { on: false, measures: 1 },   // Structure dialog: click measures before the structure and after each transposition in cycles
   subs: {},         // beats divided into parts: 'm:i' → the states of its 2..MAX_PARTS parts (a beat without an entry is whole; see Beat parts)
   seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal', grouped: false },   // beat sequence dialog: its controls, as last confirmed
 };
@@ -164,6 +165,8 @@ let nextMeasure = 0;     // measure index of the next beat to schedule
 let nextBeat = 0;
 let barCounter = 0;      // measures played since start: picks the bar of the tune (playBars())
 let loopRestart = false; // a new loop: barCounter back to 0 at the next bar line
+let introDue = false;    // an intro is wanted at the next bar line (if on, and there is a structure)
+let introLeft = 0;       // intro measures still to play, the one being scheduled included
 let trShift = 0;         // semitones (0-11) the structure is transposed by now
 let trCycles = 0;        // passes of the whole grid since the last transposition
 let measureShift = 0;    // semitones the grid is shown transposed by in the measure being scheduled, chosen with measureBar
@@ -214,13 +217,15 @@ function load() {
       if (tr.dir === -1 || tr.dir === 1) state.transpose.dir = tr.dir;
       if (Number.isInteger(tr.every)) state.transpose.every = clamp(tr.every, 1, 99);
     }
+    state.intro.on = s.intro?.on === true;
+    if (Number.isInteger(s.intro?.measures)) state.intro.measures = clamp(s.intro.measures, 1, 99);
     for (const k of ['text', 'total', 'accents']) if (typeof s.seq?.[k] === 'string') state.seq[k] = s.seq[k];
     for (const k of ['down', 'up']) if (STATES.includes(s.seq?.[k])) state.seq[k] = s.seq[k];
     if (typeof s.seq?.grouped === 'boolean') state.seq.grouped = s.seq.grouped;
   } catch { /* storage unavailable — use defaults */ }
 }
 function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, groups: state.groups, subs: state.subs, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, addPerc: state.addPerc, noNote: state.noNote, silentPerc: state.silentPerc, transpose: state.transpose, seq: state.seq })); } catch {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, groups: state.groups, subs: state.subs, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, addPerc: state.addPerc, noNote: state.noNote, silentPerc: state.silentPerc, transpose: state.transpose, intro: state.intro, seq: state.seq })); } catch {}
   report();
 }
 
@@ -669,18 +674,24 @@ function scheduler() {
     if (countInEnd && nextTime >= countInEnd - 1e-6) break;   // count-in: one pass of the measures only
     // Counts may have changed since the last tick.
     if (nextMeasure >= state.measures.length) nextMeasure = 0;
+    if (introLeft) nextMeasure = 0;   // the intro repeats the first measure
     if (nextBeat >= lenOf(nextMeasure)) nextBeat = 0;
 
-    const s = state.measures[nextMeasure][nextBeat];
     if (nextBeat === 0 || measureBar === undefined) {   // a bar line: the tune's bar for this measure (a new loop starts here)
-      if (loopRestart) { barCounter = 0; trShift = 0; trCycles = 0; loopRestart = false; }
+      if (loopRestart) { barCounter = 0; trShift = 0; trCycles = 0; loopRestart = false; introDue = true; introLeft = 0; }
       if (!inCycles()) { trShift = 0; trCycles = 0; }
       measureShift = inCycles() ? trShift : gridShift();
       // the grid transposed for reading only: it sounds as written
       measureSound = !inCycles() && !state.transpose.sound ? 0 : measureShift;
       const bars = playBars();
       measureBar = bars.length ? bars[barCounter % bars.length] : null;
+      if (!bars.length || !state.intro.on) introLeft = 0;
+      else if (introDue) { introLeft = state.intro.measures; nextMeasure = 0; }
+      introDue = false;
     }
+    const intro = introLeft > 0;
+    if (nextBeat >= lenOf(nextMeasure)) nextBeat = 0;
+    const s = state.measures[nextMeasure][nextBeat];
     // The player's loop ends at loopEnd: the last beat before it (and any after) is not played, so it does not
     // crowd the beat 1 that restarts with the loop (30 ms tolerance: a loop of whole beats puts it exactly one beat before B).
     const cut = loopEnd && nextTime >= loopEnd - 60 / effBpm() - 0.03;
@@ -691,12 +702,12 @@ function scheduler() {
       const parts = sub ?? [s];
       const partLen = beatLen / parts.length;
       const whole = partLen < MIN_PART_ANIM;   // too quick to follow: light the whole beat, once
-      const instr = !!tuneBar && state.mode === 'instrument';   // the chords replace the notes
+      const instr = !intro && !!tuneBar && state.mode === 'instrument';   // the chords replace the notes
       const slot = instr ? Tune.slotAt(tuneBar, nextBeat, lenOf(nextMeasure)) : null;
       parts.forEach((ps, k) => {
         const time = nextTime + k * partLen;
         let notes = null, hit = null, muted = ps === 'silent';
-        let addPerc = !muted && state.mode === 'instrument' && state.addPerc[ps === 'accent' ? 'accent' : 'normal'];
+        let addPerc = !intro && !muted && state.mode === 'instrument' && state.addPerc[ps === 'accent' ? 'accent' : 'normal'];
         let noNote = !instr && state.mode === 'instrument' && state.noNote[ps === 'accent' ? 'accent' : 'normal'];
         if (!muted && instr) {
           const play = state.structPlay[ps === 'accent' ? 'accent' : 'normal'];   // Sound settings: bass / chord / click / percussion
@@ -707,24 +718,27 @@ function scheduler() {
           if (!slot || play === 'perc') addPerc = false;   // no chord: silent; the percussion already: not twice
         }
         // the click, or the percussion set chosen in the Percussion dialog (accent = its low sound, normal = its high one)
-        if (!muted && !noNote) hit === 'click' ? sineClick(time, ps === 'accent') : hit === 'perc' ? percHit(time, ps === 'accent')
+        if (intro) { if (!muted && state.mode !== 'mute') sineClick(time, ps === 'accent'); }   // the plain click, whatever the sound
+        else if (!muted && !noNote) hit === 'click' ? sineClick(time, ps === 'accent') : hit === 'perc' ? percHit(time, ps === 'accent')
           : click(time, ps === 'accent', sub ? Math.min(beatLen * state.noteLen, partLen) : undefined, notes);
         if (addPerc) percHit(time, ps === 'accent');
         // a silent beat's percussion (not where the structure has no chord); percHit's "accent" is the low sound
-        if (ps === 'silent' && state.mode === 'instrument' && state.silentPerc && !(instr && !slot)) percHit(time, state.silentPerc === 'low');
-        if (!whole || k === 0) queue.push({ m: nextMeasure, i: nextBeat, p: sub ? (whole ? 'all' : k) : null, t: time, bar: tuneBar, shift: measureShift });
+        if (!intro && ps === 'silent' && state.mode === 'instrument' && state.silentPerc && !(instr && !slot)) percHit(time, state.silentPerc === 'low');
+        if (!whole || k === 0) queue.push({ m: nextMeasure, i: nextBeat, p: sub ? (whole ? 'all' : k) : null, t: time, bar: tuneBar, shift: measureShift, intro });
       });
     }
 
     nextTime += 60 / effBpm();
     if (++nextBeat >= lenOf(nextMeasure)) {
       nextBeat = 0;
+      if (intro) { introLeft--; continue; }   // not a bar of the structure; the measures start over after it
       nextMeasure = (nextMeasure + 1) % state.measures.length;
       barCounter++;
       const gridLen = playBars().length;   // the grid restarts when all its bars (or the selected ones) have been played
       if (gridLen && barCounter % gridLen === 0 && inCycles() && ++trCycles >= state.transpose.every) {
         trShift = (trShift + trInterval()) % 12;
         trCycles = 0;
+        introDue = true;   // the new key is announced by an intro
       }
     }
   }
@@ -1004,7 +1018,7 @@ function draw() {
   const now = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
   let due = null;
   while (queue.length && queue[0].t <= now) due = queue.shift();
-  if (due) { setLit(diskAt(due.m, due.i), due.p); showTune(due.bar, true, due.shift); }
+  if (due) { setLit(diskAt(due.m, due.i), due.p); showTune(due.bar, !due.intro, due.shift); }   // intro: no bar highlighted yet
   rafId = requestAnimationFrame(draw);
 }
 
@@ -1083,6 +1097,9 @@ function start() {
   trCycles = 0;
   measureBar = undefined;
   loopRestart = false;
+  // none for the player's count-in or beat grid: there the metronome must stay in step with the audio
+  introDue = !countInWanted && !startAtEpoch;
+  introLeft = 0;
   queue = [];
   nextTime = ctx.currentTime + 0.06;
   if (startAtEpoch) {   // first beat at a given time and on a given beat (the player's beat grid), epoch ms comparable
@@ -1513,7 +1530,7 @@ window.addEventListener('message', (e) => {
   else if (a === 'stop' && state.playing) stop();
   else if (a === 'ping') report();
   else if (a === 'snapshot') {   // Playlists: the settings, for a song (the preset format, with the structure whenever |A7| is on, even empty)
-    parent.postMessage({ type: 'snapshot', app: 'metronome', id: e.data.id, data: { ...currentPreset('', state.structOn), transpose: state.transpose } }, '*');
+    parent.postMessage({ type: 'snapshot', app: 'metronome', id: e.data.id, data: { ...currentPreset('', state.structOn), transpose: state.transpose, intro: state.intro } }, '*');
   }
   else if (a === 'exportPreset') {   // Playlists: the current settings as a preset file (named by the song), downloaded from the shell
     const name = (typeof e.data.name === 'string' ? e.data.name : '').trim().slice(0, MAX_LABEL) || nextPresetName();
@@ -1795,6 +1812,20 @@ trEvery.addEventListener('input', () => {
 });
 trEvery.addEventListener('change', () => { trEvery.value = state.transpose.every; });
 syncTranspose();
+// Intro controls (Structure dialog), below the transpose ones.
+const introOn = $('introOn'), introCount = $('introCount');
+function syncIntro() {
+  introOn.checked = state.intro.on;
+  introCount.disabled = !state.intro.on;
+  if (document.activeElement !== introCount) introCount.value = state.intro.measures;
+}
+introOn.addEventListener('change', () => { state.intro.on = introOn.checked; syncIntro(); save(); });
+introCount.addEventListener('input', () => {
+  const v = introCount.valueAsNumber;
+  if (Number.isInteger(v) && v >= 1 && v <= 99) { state.intro.measures = v; save(); }
+});
+introCount.addEventListener('change', () => { introCount.value = state.intro.measures; });
+syncIntro();
 
 // Save / Load (Structure dialog, bottom left): the same .html file as a preset (the structure drawn, the other info, the data in a
 // hidden tag; Load requires the app's generator tag); an old .md / .txt text file still loads.
@@ -1971,7 +2002,7 @@ window.addEventListener('storage', (e) => {
 });
 // The saved settings changed outside this page (the player, a song of Playlists): take them all.
 function reloadSaved() {
-  load(); renderBeats(); syncInputs(); report(); syncStructBtn(); syncTranspose();
+  load(); renderBeats(); syncInputs(); report(); syncStructBtn(); syncTranspose(); syncIntro();
   state.tuneBars = Tune.parseTune(state.tune); tuneDoc = Grid.parse(state.tune); tuneGroup = null; idleTune(); renderGridView();
 }
 // Playlists: a song's copy (the snapshot command's data: the preset format + transpose), written over the saved
@@ -1984,6 +2015,7 @@ function applySong(d) {
   for (const k of ['mode', 'perc', 'timbre', 'normalMidi', 'accentMidi', 'noteLen', 'addPerc', 'noNote', 'silentPerc']) if (d[k] !== undefined) next[k] = d[k];
   if (d.tune != null) Object.assign(next, { tune: d.tune, structPlay: d.structPlay });
   if (d.transpose && typeof d.transpose === 'object') next.transpose = d.transpose;
+  if (d.intro && typeof d.intro === 'object') next.intro = d.intro;
   next.subs = d.subs ?? {};
   if (d.groups !== undefined) next.groups = d.groups;
   else if (cur.groups && JSON.stringify(cur.measures) !== JSON.stringify(d.measures)) next.groups = true;   // other beats: regroup
