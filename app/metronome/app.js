@@ -718,7 +718,10 @@ function scheduler() {
           if (!slot || play === 'perc') addPerc = false;   // no chord: silent; the percussion already: not twice
         }
         // the click, or the percussion set chosen in the Percussion dialog (accent = its low sound, normal = its high one)
-        if (intro) { if (!muted && state.mode !== 'mute') sineClick(time, ps === 'accent'); }   // the plain click, whatever the sound
+        if (intro) {   // the plain click, whatever the sound; a silent beat (all its parts) clicks as a normal one
+          const counted = !muted || (k === 0 && beatState(nextMeasure, nextBeat) === 'silent');
+          if (counted && state.mode !== 'mute') sineClick(time, ps === 'accent');
+        }
         else if (!muted && !noNote) hit === 'click' ? sineClick(time, ps === 'accent') : hit === 'perc' ? percHit(time, ps === 'accent')
           : click(time, ps === 'accent', sub ? Math.min(beatLen * state.noteLen, partLen) : undefined, notes);
         if (addPerc) percHit(time, ps === 'accent');
