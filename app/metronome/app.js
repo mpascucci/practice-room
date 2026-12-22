@@ -113,7 +113,7 @@ const state = {
   // Structure dialog: the chords move `by` semitones up (dir 1) or down (-1). `cycles`: again every `every` passes of the
   // grid; else the whole grid is read transposed, and sounds transposed too unless `sound` is false.
   transpose: { on: false, cycles: false, sound: true, by: 5, dir: 1, every: 1 },
-  intro: { on: false, measures: 1 },   // Structure dialog: click measures before the structure and after each transposition in cycles
+  intro: { on: false, measures: 1 },   // Structure dialog: click measures before the first play of the structure
   subs: {},         // beats divided into parts: 'm:i' → the states of its 2..MAX_PARTS parts (a beat without an entry is whole; see Beat parts)
   seq: { text: '2 2 3', total: '8', accents: '1 3 7', down: 'accent', up: 'normal', grouped: false },   // beat sequence dialog: its controls, as last confirmed
 };
@@ -678,7 +678,7 @@ function scheduler() {
     if (nextBeat >= lenOf(nextMeasure)) nextBeat = 0;
 
     if (nextBeat === 0 || measureBar === undefined) {   // a bar line: the tune's bar for this measure (a new loop starts here)
-      if (loopRestart) { barCounter = 0; trShift = 0; trCycles = 0; loopRestart = false; introDue = true; introLeft = 0; }
+      if (loopRestart) { barCounter = 0; trShift = 0; trCycles = 0; loopRestart = false; }
       if (!inCycles()) { trShift = 0; trCycles = 0; }
       measureShift = inCycles() ? trShift : gridShift();
       // the grid transposed for reading only: it sounds as written
@@ -738,7 +738,6 @@ function scheduler() {
       if (gridLen && barCounter % gridLen === 0 && inCycles() && ++trCycles >= state.transpose.every) {
         trShift = (trShift + trInterval()) % 12;
         trCycles = 0;
-        introDue = true;   // the new key is announced by an intro
       }
     }
   }
@@ -1767,6 +1766,7 @@ structBtn.addEventListener('click', () => {
   if (state.structOn) { state.mode = 'instrument'; syncMode(); }
   save();
   loopRestart = state.playing;
+  introDue = state.structOn && state.playing;   // turned on while playing: its first play
   idleTune();
   applyTuneTempo();
   if (state.structOn) openStructDialog();
