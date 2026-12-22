@@ -146,8 +146,9 @@ output { font-variant-numeric: tabular-nums; color: var(--text); margin-left: 6p
 .row-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
 .steps, .loop-btns { display: flex; gap: 8px; }
 .loop-btns button { flex: 1; white-space: nowrap; }
-.loop-btns .toggle { flex: 0 0 auto; }   /* "Start Loop" / "Stop Loop": natural width, label never wraps */
-@media (min-width: 601px) { .loop-btns .toggle .txt { display: inline-block; min-width: 10ch; text-align: center; } }   /* room for the longer label, so the button keeps its size when it toggles (text shown only above 600 px) */
+.loop-btns .toggle { flex: 0 0 auto; }
+/* Auto zoom: large displays only (the same query as largeScreen in app.js) */
+@media (max-width: 600px), (max-height: 499px) { #loopZoom { display: none; } }
 .steps button { min-width: 44px; }
 .hint { margin: 0; font-size: .78rem; color: var(--muted); }
 
@@ -398,11 +399,19 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .loop-btns .ico, .steps .ico { display: none; flex: 0 0 auto; width: 20px; height: 20px; }
 .loop-btns button { gap: 6px; }
 @media (min-width: 1100px) { .loop-btns .ico { display: block; } }
+/* large displays under 1100 px: Auto-zoom keeps its icon, and the row wraps if the buttons do not fit */
+@media (min-width: 601px) and (max-width: 1099px) {
+  .loop-btns { flex-wrap: wrap; }
+  #loopZoom .ico { display: block; }
+}
 @media (max-width: 600px) {
   .loop-btns .txt, .steps .txt { display: none; }
   .loop-btns .ico, .steps .ico { display: block; }
 }
 
+/* the waveform's right-click menu: placed at the pointer by app.js */
+#waveMenu { position: fixed; inset: auto; margin: 0; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: 0 6px 20px #0004; }
+#waveMenu::backdrop { background: transparent; }
 .zoom-reset { position: absolute; top: 6px; right: 6px; min-height: 0; height: 24px; padding: 0 8px; border-radius: 12px; font-size: .75rem; background: #000a; color: #fff; font-variant-numeric: tabular-nums; }
 
 .skip .ico { width: 20px; height: 20px; display: block; }
@@ -478,7 +487,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 }
 
 /* Select (arm loop drag) button, touch devices only */
-.arm[aria-pressed="true"], #loopSpeedUp[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+.arm[aria-pressed="true"], #loopSpeedUp[aria-pressed="true"], #loopZoom[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 .wave.armed { box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* portable devices: no track title label (errors, which are not .loaded, stay visible) */
@@ -486,20 +495,49 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
   .track-name.loaded { display: none; }
 }
 
+/* Loop on / off: a green rocker switch, shaped as Rhythm's red light switch (.rocker in ../rhythm/style.css): O (left) raised and lit
+   = on, I (right) raised and dim = off. Large displays add the "Loop" label. */
+.loop-on-lbl { display: none; }
+.loop-switch { display: contents; }
+.loop-switch:has([aria-checked="true"]) .loop-on-lbl,
+#loopPanel:has(#loopOn[aria-checked="true"]) .row-head .lt { color: #2f8cff; }   /* loop on: "Loop" and "Loop A–B" are blue */
+#loopOn {
+  flex: none;
+  width: 64px; height: 40px; min-height: 0; padding: 4px; border-radius: 5px; border: 1px solid #000; cursor: pointer;
+  background: linear-gradient(180deg, #333, #141414 40%, #0b0b0b); box-shadow: inset 0 1px 0 #ffffff26, inset 0 0 0 2px #000, 0 2px 5px var(--shadow);
+}
+#loopOn .cap {
+  display: flex; align-items: center; justify-content: space-around; width: 100%; height: 100%; border-radius: 3px;
+  background: linear-gradient(90deg, #083e19, #0b5021 45%, #0f672c 62%, #137534 86%, #35944f 88%, #053213 92%, #032209);
+  box-shadow: inset 0 1px 0 #ffffff33, inset 0 -1px 0 #0006; transition: background 80ms, box-shadow 120ms;
+}
+#loopOn[aria-checked="true"] .cap {
+  background: linear-gradient(270deg, #139e3e, #1bbc4c 45%, #2ad95d 62%, #46eb75 86%, #a0f8bb 88%, #0e7e30 92%, #095b22);
+  box-shadow: inset 0 1px 0 #ffffff59, inset 0 -1px 0 #0005, 0 0 12px 2px #2af46ca6;
+}
+#loopOn .cap svg { width: 34%; height: 60%; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; transition: transform 120ms; }
+#loopOn[aria-checked="true"] .cap svg:first-child { transform: translateX(12%) scaleX(.82); }
+#loopOn[aria-checked="false"] .cap svg:last-child { transform: translateX(-12%); }
+#loopOn .cap circle { vector-effect: non-scaling-stroke; }
+@media (min-width: 601px) and (min-height: 500px) {
+  .loop-switch { display: flex; align-items: center; gap: 8px; }
+  .loop-on-lbl { display: block; align-self: center; margin-left: 6px; cursor: pointer; }
+}
+@media (prefers-reduced-motion: reduce) { #loopOn .cap, #loopOn .cap svg { transition: none; } }
+
 /* Loop pause: label + output on the left, slider on the right */
 .loop-pause { display: flex; align-items: center; gap: 12px; }
 .loop-pause label { flex: 0 0 auto; }
 .loop-pause output { flex: 0 0 auto; min-width: 4.5ch; margin-left: -6px; text-align: left; font-variant-numeric: tabular-nums; }   /* close to the slider (6px), no extra room after it (just the row gap); fixed room for "10 s", so the slider does not resize */
 .loop-pause input[type="range"] { flex: 1 1 auto; }
-.loop-pause .intro { flex: 0 0 auto; min-height: 0; height: 28px; padding: 0 10px; font-size: .8rem; }   /* tiny toggle; the label is the same in every language */
-.loop-pause .intro { width: var(--loop-toggle-w, auto); }   /* as wide as the Start/Stop Loop button, at every screen size (width measured in app.js) */
+.transport .intro { font-size: .85rem; }   /* left of the metronome link; the label is the same in every language */
 .intro[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 /* While it plays: the intro button stays lit yellow, after fading twice on the first intro of a Play. Two iterations only: see "No infinite CSS
    animation" in ARCHITECTURE. */
-.loop-pause .intro.leading { background: var(--mark); border-color: var(--mark); color: #1a1400; }
-.loop-pause .intro.leading:not(.flashed) { animation: introFlash .6s ease-in-out 2; }
+.transport .intro.leading { background: var(--mark); border-color: var(--mark); color: #1a1400; }
+.transport .intro.leading:not(.flashed) { animation: introFlash .6s ease-in-out 2; }
 @keyframes introFlash { 50% { opacity: .2; } }
-@media (prefers-reduced-motion: reduce) { .loop-pause .intro.leading:not(.flashed) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .transport .intro.leading:not(.flashed) { animation: none; } }
 
 /* Intro dialog: one section per mode, each opened by its radio; the other sections are dimmed and disabled */
 #introDialog, #dlDialog, #speedUpDialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 0; width: min(92vw, 400px); }
@@ -581,7 +619,22 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .marker-tool:hover { filter: brightness(1.2); }
 .marker-label:hover { background: #ee82ff; }
 .marker-label:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-.seek { min-height: 146px; }   /* the label strip adds 22px */
+.seek { min-height: 176px; }   /* the label strip adds 22px, the zoom bar 30px */
+/* zoom bar: above the waveform and its marker labels, on the right */
+.zoom-bar { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 4px; }
+:is(.zoom-bar, .zoom-quick) button { min-width: 40px; min-height: 0; height: 26px; padding: 0 8px; border-radius: 8px; font-size: .75rem; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+:is(.zoom-bar, .zoom-quick) button svg { width: 14px; height: 14px; margin: 0 -1px; }
+:is(.zoom-bar, .zoom-quick) .marker-disk { width: 11px; height: 11px; margin: 0 2px; border-radius: 50%; background: #e040fb; }   /* the markers' colour */
+:is(.zoom-bar, .zoom-quick) button:disabled .marker-disk { opacity: .5; }
+.zoom-bar .zoom-ico { width: 20px; height: 20px; flex: 0 0 auto; align-self: center; fill: var(--muted); }
+/* small displays: no zoom bar; three of its buttons are right of (i) */
+.zoom-quick { display: flex; gap: 4px; }
+@media (min-width: 601px) and (min-height: 500px) { .zoom-quick { display: none; } }
+:not(.zoom-quick) > button > .only-quick, .zoom-quick .not-quick { display: none; }   /* the same buttons, other icons right of (i) */
+.zoom-quick .zoom-ico { width: 16px; height: 16px; flex: 0 0 auto; align-self: center; fill: var(--muted); }
+.title-wrap .zoom-quick button { min-width: 32px; height: 30px; padding: 0 5px; }
+.title-wrap .zoom-quick .marker-disk { width: 9px; height: 9px; margin: 0 1px; }
+@media (max-width: 600px), (max-height: 499px) { .zoom-bar { display: none; } .seek { min-height: 146px; } }
 
 /* Marker name dialog */
 #markerDialog { border-color: #e040fb; }
@@ -616,7 +669,6 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
   .loop-btns .ico, .steps .ico { display: block; }
   .loop-btns { gap: 6px; }
   .loop-btns button { padding: 0 6px; }
-  .loop-btns .toggle .txt { display: none; }   /* beats the tablet rule above (icon only: Start / Stop loop shows in the icon, title and aria-label) */
   .steps { gap: 4px; }
   .steps button { min-width: 36px; padding: 0 6px; }
   .steps .fine { padding: 0 6px; margin-right: 4px; }
@@ -626,4 +678,32 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
   #transposeOut::after { content: " " attr(data-short); }   /* the unit, short */
   .tune .panel { padding: 8px 10px; }
   .row-head { min-height: 0; flex-wrap: wrap; gap: 4px 6px; }
+}
+
+/* narrow phones: the zoom buttons and the file actions share the top row, all a bit smaller */
+@media (max-width: 520px) {
+  .top, .title-wrap { gap: 4px; }
+  .zoom-quick { gap: 3px; }
+  .title-wrap .zoom-quick button { min-width: 28px; padding: 0 3px; font-size: .68rem; }
+  .actions { gap: 3px; }
+  .actions .open, .actions .btn, .actions .rec, .actions #normalize, .actions #takeDownload { flex: 0 0 32px; width: 32px; height: 32px; min-width: 32px; min-height: 32px; padding: 0; border-radius: 50%; }
+  .actions #takeDownload .ico-share { display: none; }
+  .actions .rec[aria-pressed="true"] { flex: 0 0 auto; width: auto; border-radius: 16px; padding: 0 8px; }   /* the timer, while recording */
+}
+/* space between (i) and the zoom label; the narrowest phones shrink the file actions to make room for it */
+.zoom-quick { margin-left: clamp(8px, calc(100vw - 332px), 28px); }   /* less where 28px do not fit */
+@media (max-width: 340px) {
+  .zoom-quick { gap: 2px; }
+  .actions { gap: 2px; }
+  .actions .open, .actions .btn, .actions .rec, .actions #normalize, .actions #takeDownload { flex-basis: 29px; width: 29px; height: 29px; min-width: 29px; min-height: 29px; }
+}
+
+/* narrow phones: six transport buttons (intro, metronome link, rewind, pause, play, marker) on one line */
+@media (max-width: 380px) {
+  .transport { gap: 6px; }
+  .transport .skip { min-width: 44px; padding: 0 6px; }
+}
+@media (max-width: 340px) {
+  .transport { gap: 4px; }
+  .transport .skip { min-width: 42px; padding: 0 4px; }
 }

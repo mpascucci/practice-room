@@ -23,7 +23,7 @@ const el = {
   normalize: $('normalize'), normDialog: $('normDialog'), normForm: $('normForm'), normCanvas: $('normCanvas'), normLimit: $('normLimit'), normInfo: $('normInfo'), normCancel: $('normCancel'), normOk: $('normOk'),
 };
 
-const state = { speed: 100, transpose: 0, transposeFine: false, loop: true, loopPause: 0, introOn: false, introMode: 'rewind', introRewind: 2, speedUpPct: 5, speedUpEvery: 1, speedUpFrom: 50, speedUpTo: 100 };   // loop = the A-B loop toggle; remembered even when no A-B is set. introOn: the Intro toggle; introMode: the chosen intro. speedUpFrom null: the current speed
+const state = { speed: 100, transpose: 0, transposeFine: false, loop: true, loopPause: 0, introOn: false, introMode: 'rewind', introRewind: 2, speedUpPct: 5, speedUpEvery: 1, speedUpFrom: 50, speedUpTo: 100, loopZoom: true };   // loop = the A-B loop toggle; remembered even when no A-B is set. introOn: the Intro toggle; introMode: the chosen intro. speedUpFrom null: the current speed
 let trackName = '';
 let url = null;
 let loaded = false;
@@ -54,6 +54,7 @@ function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s && typeof s.loop === 'boolean') state.loop = s.loop;
+    if (s && typeof s.loopZoom === 'boolean') state.loopZoom = s.loopZoom;
     if (s && Number.isFinite(s.loopPause)) state.loopPause = Math.min(10, Math.max(0, Math.round(s.loopPause)));
     if (s && Number.isFinite(s.speed)) state.speed = Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(s.speed)));
     if (s && Number.isFinite(s.transpose)) state.transpose = Math.min(TRANSPOSE_MAX, Math.max(TRANSPOSE_MIN, Math.round(s.transpose * 2) / 2));
@@ -300,6 +301,8 @@ function viewToMark() {
 // when an intro rewinds before A) fills the window (with a little margin), since the window then stays still. Later
 // plays of the same loop and intro leave the mark and the view alone. A start mark set by hand (seekTo with mark)
 // after the loop was last changed skips both (mark and view stay): markLoop is the loop it was set with.
+// Auto zoom off, and always on small displays (they have no button for it): the start mark still goes to A, the view stays.
+const largeScreen = matchMedia('(min-width: 601px) and (min-height: 500px)');
 let preparedLoop = '';
 let markLoop = '';
 const loopKey = () => `${loopA}-${loopB}`;
@@ -314,9 +317,15 @@ function prepareLoop() {
   preparedLoop = key;
   if (markLoop === loopKey()) return;   // start mark set by hand since the loop changed: keep it, and the zoom too
   startMark = loopA;
-  const pad = (loopB - from) * 0.05;
-  viewStart = (from - pad) / d;
-  viewSpan = (loopB - from + 2 * pad) / d;
+  if (!state.loopZoom || !largeScreen.matches) { drawWave(); return; }
+  zoomTo(from, loopB);
+}
+// Fit [a, b] (seconds) in the view, with a little margin.
+function zoomTo(a, b) {
+  const d = audio.duration || 0, pad = (b - a) * 0.05;
+  if (!d) return;
+  viewStart = (a - pad) / d;
+  viewSpan = (b - a + 2 * pad) / d;
   afterZoom();
 }
 
@@ -545,7 +554,9 @@ function placeMarkerLabels(d) {
   labelEls.forEach((b, i) => {
     const f = d ? (markers[i].t / d - viewStart) / viewSpan : -1;
     b.style.display = f < -0.01 || f > 1.01 ? 'none' : '';   // outside the zoomed view
-    b.style.left = `${f * 100}%`;
+    // small displays: the label stays inside the waveform's width (its line stays where the marker is)
+    const half = largeScreen.matches ? 0 : b.offsetWidth / 2;
+    b.style.left = half ? `clamp(${half}px, ${f * 100}%, calc(100% - ${half}px))` : `${f * 100}%`;
   });
   placeTrash();
 }
@@ -562,6 +573,7 @@ function drawWave() {
   if (!colors) {
     const cs = getComputedStyle(cv);   // the canvas: in light theme it sits in a dark-display scope (style.css)
     colors = { accent: cs.getPropertyValue('--accent').trim(), dim: cs.getPropertyValue('--accent-dim').trim(), text: cs.getPropertyValue('--text').trim(), mark: cs.getPropertyValue('--mark').trim() || '#f2c744', start: cs.getPropertyValue('--start').trim() || '#5aa9ff' };
+    colors.ahead = `color-mix(in srgb, ${colors.accent} 50%, ${colors.dim})`;   // the wave after the position: between the two
   }
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -594,7 +606,7 @@ function drawWave() {
       let p = 0;
       for (let k = a; k < b && k < PEAK_BUCKETS; k++) if (peaks[k] > p) p = peaks[k];
       const bh = Math.max(2, p * (h - 12));
-      g.fillStyle = (f0 + f1) / 2 <= frac ? colors.accent : colors.dim;
+      g.fillStyle = (f0 + f1) / 2 <= frac ? colors.accent : colors.ahead;
       g.globalAlpha = ci && (f0 + f1) / 2 * d >= ciFrom && (f0 + f1) / 2 * d < ci.end ? 0.3 : 1;   // faint under the count-in measures
       g.fillRect(x, mid - bh / 2, bw, bh);
     }
@@ -935,13 +947,14 @@ function renderTranspose() {
 function renderLoop() {
   drawWave();
   engineSync();
-  // the button names the action it will do: "Start Loop" when off, "Stop Loop" when on
+  // a switch: aria-checked is the state; the title names the action of a click
   const label = t(state.loop ? 'stopLoop' : 'startLoop');
   el.loopOn.dataset.on = state.loop;
-  el.loopOn.setAttribute('aria-label', label);
+  el.loopOn.setAttribute('aria-checked', state.loop);
   el.loopOn.title = `${label} (L)`;
-  el.loopOn.querySelector('.txt').textContent = label;
   el.clearLoop.disabled = loopA == null && loopB == null;
+  for (const b of zoomButtons) b.disabled = !loaded;
+  zoomLoop.disabled = !loaded || !hasLoop();
 }
 function renderTime() {
   const d = audio.duration || 0;
@@ -2206,11 +2219,9 @@ function renderLoopPause() {
   el.loopPauseOut.textContent = `${state.loopPause} s`;
   engineSync();
 }
-// Intro button (loop settings), a toggle like Speed-up: off, a click opens the Intro dialog (behaviour: see Intro), and
-// closing it (any way) turns the intro on with the chosen mode; on, a click turns it off without the dialog. Saved
+// Intro button (transport), a toggle: off, a click opens the Intro dialog (behaviour: see Intro), whose Close turns the
+// intro on with the chosen mode and Cancel leaves it off; on, a click turns it off without the dialog. Saved
 // (state.introOn). In the dialog the radio picks the active section; the controls of the other sections are disabled.
-// Its width follows the Start/Stop Loop button (CSS).
-new ResizeObserver(() => $('loopIntro').style.setProperty('--loop-toggle-w', el.loopOn.offsetWidth + 'px')).observe(el.loopOn);
 const introDialog = $('introDialog'), introRewind = $('introRewind');
 function renderIntro() {
   engineSync();
@@ -2237,13 +2248,22 @@ function setIntro(on) {
   renderIntro();
   if (!playing) prepareLoop();   // zoom to the new intro + loop right away
 }
+let introBefore = null;   // the choices when the dialog was opened, restored by a cancel
 $('loopIntro').addEventListener('click', () => {
   if (state.introOn) { setIntro(false); return; }
+  introBefore = { introMode: state.introMode, introRewind: state.introRewind };
+  introDialog.returnValue = '';
   renderIntro();
   introDialog.showModal();
 });
-$('introClose').addEventListener('click', () => introDialog.close());
-introDialog.addEventListener('close', () => setIntro(true));   // any way of closing (button, backdrop, Esc): on
+$('introClose').addEventListener('click', () => introDialog.close('ok'));
+$('introCancel').addEventListener('click', () => introDialog.close());
+// Close turns the intro on; Cancel, Esc and the backdrop leave it off, with the choices as they were.
+introDialog.addEventListener('close', () => {
+  if (introDialog.returnValue === 'ok') { setIntro(true); return; }
+  Object.assign(state, introBefore);
+  setIntro(false);
+});
 introDialog.addEventListener('click', (e) => { if (e.target === introDialog) introDialog.close(); });   // backdrop click
 
 // Speed-up button (loop row), a toggle: off, a click opens a dialog with the ramp (from F % to T %, + X % every N
@@ -2336,6 +2356,14 @@ $('loopSpeedUp').addEventListener('click', () => {
 $('speedUpClose').addEventListener('click', () => speedUpDialog.close());
 speedUpDialog.addEventListener('close', () => { renderSpeedUp(); setSpeedUp(true); });   // Close, Esc or backdrop: on
 speedUpDialog.addEventListener('click', (e) => { if (e.target === speedUpDialog) speedUpDialog.close(); });   // backdrop click
+// Auto zoom toggle: turned on, it fits the view to the loop at once (when stopped)
+const renderLoopZoom = () => $('loopZoom').setAttribute('aria-pressed', state.loopZoom);
+$('loopZoom').addEventListener('click', () => {
+  state.loopZoom = !state.loopZoom;
+  save();
+  renderLoopZoom();
+  if (state.loopZoom) { preparedLoop = ''; if (!playing) prepareLoop(); }
+});
 el.loopPause.addEventListener('input', () => {
   state.loopPause = +el.loopPause.value;
   renderLoopPause();
@@ -2746,6 +2774,59 @@ box.addEventListener('dblclick', (e) => {
 });
 el.zoomReset.addEventListener('click', resetView);
 
+// The markers around time t, or the start / end of the audio where there is none.
+function markerRange(t) {
+  const times = markers.map((m) => m.t);
+  return [Math.max(0, ...times.filter((m) => m <= t)), Math.min(audio.duration, ...times.filter((m) => m > t))];
+}
+
+// Zoom bar above the waveform. "Playback start" = the start mark (the playhead if there is none).
+const zoomButtons = document.querySelectorAll('.zoom-bar button'), zoomLoop = $('zoomLoop');
+const zoomFrom = () => startMark ?? audio.currentTime;
+$('zoomAll').addEventListener('click', resetView);
+// Small displays have no zoom bar: its first three buttons (the same nodes) sit right of (i) instead.
+const quickZoom = [$('zoomAll'), zoomLoop, $('zoomMarkers')];
+const placeZoom = () => {
+  if (largeScreen.matches) document.querySelector('.zoom-bar .zoom-ico').after(...quickZoom);
+  else $('zoomQuick').append(...quickZoom);
+};
+largeScreen.addEventListener('change', placeZoom);
+placeZoom();
+// A-B and markers: after the zoom, the playback start moves to the beginning of the range.
+const zoomToRange = (a, b) => { zoomTo(a, b); seekTo(a, true); };
+zoomLoop.addEventListener('click', () => zoomToRange(loopA, loopB));
+$('zoomMarkers').addEventListener('click', () => zoomToRange(...markerRange(zoomFrom())));
+for (const b of document.querySelectorAll('.zoom-bar [data-zoom]')) b.addEventListener('click', () => {
+  const d = audio.duration || 0;
+  if (!d) return;
+  viewSpan = +b.dataset.zoom / d;
+  viewStart = zoomFrom() / d - viewSpan / 2;   // the playback start in the middle (near the ends the view stops at them)
+  afterZoom();
+});
+
+// Right click (mouse): a menu at the pointer. "Loop between markers": A and B go to the markers around the clicked
+// point, or to the start / end of the audio where there is none.
+const waveMenu = $('waveMenu'), loopBetween = $('loopBetween');
+let menuRange = null;   // [a, b] seconds, from where the menu was opened
+box.addEventListener('contextmenu', (e) => {
+  if (e.pointerType === 'touch') return;
+  e.preventDefault();
+  if (!loaded || !audio.duration) return;
+  menuRange = markerRange(timeAtX(e.clientX));
+  loopBetween.disabled = menuRange[1] - menuRange[0] < MIN_LOOP;
+  waveMenu.showModal();
+  waveMenu.style.left = `${Math.max(0, Math.min(e.clientX, innerWidth - waveMenu.offsetWidth - 4))}px`;
+  waveMenu.style.top = `${Math.max(0, Math.min(e.clientY, innerHeight - waveMenu.offsetHeight - 4))}px`;
+});
+loopBetween.addEventListener('click', () => {
+  waveMenu.close();
+  pauseForDrag();   // as for a dragged loop: play on from the new A
+  setLoopRegion(...menuRange);
+  if (dragPaused) { dragPaused = false; start(); }
+});
+waveMenu.addEventListener('click', (e) => { if (e.target === waveMenu) waveMenu.close(); });   // backdrop click
+waveMenu.addEventListener('contextmenu', (e) => { e.preventDefault(); if (e.target === waveMenu) waveMenu.close(); });
+
 el.seek.addEventListener('input', () => {
   if (!loaded) return;
   fill(el.seek, el.seek.value, 0, 1000);
@@ -3023,6 +3104,7 @@ load();
 speedStep();
 renderTranspose();
 renderLoopPause();
+renderLoopZoom();
 renderIntro();
 renderMetroBpm();
 renderEnabled();

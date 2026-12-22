@@ -647,11 +647,11 @@ function transposeText(text, shift) {
     return chords ? parts.map((p, i) => (i % 2 === 0 && p && isChordToken(p) ? move(p) : p)).join('') : line;
   }).join('\n');
 }
-// The text shown: while Transpose is on, transposed (in blue) and not editable.
+// The text shown: while the whole grid is transposed (not in cycles), transposed (in blue) and not editable.
 function syncTuneText() {
-  const area = $('soundSeqText'), { on } = state.transpose;
-  const text = on ? transposeText(state.tune, trInterval()) : state.tune;
-  area.readOnly = on;
+  const area = $('soundSeqText'), shift = gridShift();   // 0: off, or in cycles
+  const text = transposeText(state.tune, shift);
+  area.readOnly = shift !== 0;
   if (area.value !== text) area.value = text;
 }
 function transposeGrid(box, shift) {

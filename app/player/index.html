@@ -14,6 +14,7 @@
       <div class="title-wrap">
         <h1 class="title" data-i18n="player">Player</h1>
         <button type="button" class="info-btn" id="infoBtn" aria-label="Gestures help" title="Gestures help" data-i18n-attr="aria-label:gesturesHelp title:gesturesHelp" aria-haspopup="dialog">i</button>
+        <span class="zoom-quick" id="zoomQuick" role="group" aria-label="Zoom" data-i18n-attr="aria-label:gZoom"><svg class="zoom-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zM12 10h-2v2H9v-2H7V9h2V7h1v2h2v1z"/></svg></span>   <!-- small displays: app.js moves 100%, A-B and markers here -->
       </div>
       <div class="actions">
         <button type="button" class="btn" id="normalize" hidden disabled aria-label="Normalize" title="Normalize the volume" data-i18n-attr="aria-label:normalize title:normalizeTitle">
@@ -35,6 +36,16 @@
     <p class="track-name placeholder" id="trackName" aria-live="polite"></p>
 
     <section class="seek" aria-label="Position" data-i18n-attr="aria-label:position">
+      <div class="zoom-bar" role="group" aria-label="Zoom" data-i18n-attr="aria-label:gZoom">
+        <!-- Google Material Icons "zoom_in" (Apache 2.0) -->
+        <svg class="zoom-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zM12 10h-2v2H9v-2H7V9h2V7h1v2h2v1z"/></svg>
+        <button type="button" id="zoomAll" disabled aria-label="Show the whole audio" title="Show the whole audio" data-i18n-attr="aria-label:zoomAll title:zoomAll">100%</button>
+        <button type="button" id="zoomLoop" disabled aria-label="Zoom on the A–B loop" title="Zoom on the A–B loop" data-i18n-attr="aria-label:zoomLoop title:zoomLoop"><span class="not-quick">|A-B|</span><span class="only-quick">|-|</span></button>
+        <button type="button" id="zoomMarkers" disabled aria-label="Zoom between the markers around the playback start" title="Zoom between the markers around the playback start" data-i18n-attr="aria-label:zoomMarkers title:zoomMarkers"><i class="marker-disk"></i><i class="marker-disk not-quick"></i></button>
+        <button type="button" data-zoom="5" disabled aria-label="Show 5 seconds around the playback start" title="Show 5 seconds around the playback start" data-i18n-attr="aria-label:zoom5 title:zoom5">5s</button>
+        <button type="button" data-zoom="10" disabled aria-label="Show 10 seconds around the playback start" title="Show 10 seconds around the playback start" data-i18n-attr="aria-label:zoom10 title:zoom10">10s</button>
+        <button type="button" data-zoom="30" disabled aria-label="Show 30 seconds around the playback start" title="Show 30 seconds around the playback start" data-i18n-attr="aria-label:zoom30 title:zoom30">30s</button>
+      </div>
       <div class="marker-strip" id="markerStrip" aria-label="Markers" data-i18n-attr="aria-label:markers"></div>
       <div class="wave">
         <canvas id="wave" aria-hidden="true"></canvas>
@@ -47,6 +58,7 @@
     </section>
 
     <section class="transport" aria-label="Transport" data-i18n-attr="aria-label:transport">
+      <button type="button" class="skip intro" id="loopIntro" aria-haspopup="dialog" aria-pressed="false">intro</button>
       <button type="button" class="skip" id="metroLink" aria-pressed="false" hidden aria-label="Metronome with the player" title="Metronome with the player (C): starts and stops with the player. Tap it repeatedly to set the tempo." data-i18n-attr="aria-label:metroLinkAria title:metroLinkTitle">
         <span class="icons"><svg class="ico tap" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.3 9.6a4.2 4.2 0 1 1 7.4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M10 21.5l-3.3-4.6a1.5 1.5 0 0 1 2.4-1.8l1.9 2.1V8.5a1.5 1.5 0 0 1 3 0v5.3l3.4.9a2 2 0 0 1 1.4 2.3l-.9 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l4 18H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g class="needle-r"><path d="M12 17 16 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="14.7" cy="10" r="1.6" fill="currentColor"/></g><g class="needle-l"><path d="M12 17 8 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9.3" cy="10" r="1.6" fill="currentColor"/></g></svg></span><span class="bpm" id="metroBpm" aria-hidden="true"></span>
       </button>
@@ -113,16 +125,19 @@
         <button type="button" class="arm" id="armLoop" hidden disabled aria-pressed="false" aria-label="Select a loop region" title="Select a loop region: tap, then drag on the waveform" data-i18n-attr="aria-label:selectLoopAria title:selectLoopTitle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5v14M8 12h8M8 12l2.500-2.500M8 12l2.500 2.500M16 12l-2.500-2.500M16 12l-2.500 2.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="txt" data-i18n="select">Select</span></button>
         <button type="button" id="clearLoop" disabled aria-label="Clear loop" title="Clear loop" data-i18n-attr="aria-label:clearLoop title:clearLoop"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5l4 4a1.5 1.5 0 0 1 0 2.1L10.700 19.500H6.300l-2.500-2.500a1.500 1.500 0 0 1 0-2.100L13.400 4.500a1.500 1.500 0 0 1 2.100 0zM8 10l6 6M11 19.500h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="txt" data-i18n="clear">Clear</span></button>
         <button type="button" id="loopSpeedUp" aria-haspopup="dialog" aria-pressed="false" aria-label="Speed up the loop" title="Speed up the loop" data-i18n-attr="aria-label:loopSpeedUpTitle title:loopSpeedUpTitle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 18a8.500 8.500 0 1 1 15 0M12 15.500l4-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="15.500" r="1.500" fill="currentColor"/></svg><span class="txt" data-i18n="loopSpeedUp">Speed-up</span></button>
-        <button type="button" class="toggle" id="loopOn" data-on="true" aria-label="Stop loop" title="Stop loop (L)">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="txt">Stop Loop</span>
+        <button type="button" id="loopZoom" aria-pressed="true" aria-label="Zoom the waveform on the loop" title="Zoom the waveform on the loop" data-i18n-attr="aria-label:loopZoomTitle title:loopZoomTitle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.200 15.200L20 20M10.500 8v5M8 10.500h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="txt" data-i18n="loopZoom">Auto</span></button>
+        <span class="loop-switch">   <!-- kept together when the row wraps -->
+        <label class="loop-on-lbl" for="loopOn" data-i18n="loop">Loop</label>
+        <button type="button" class="toggle" id="loopOn" role="switch" aria-checked="true" data-on="true" aria-label="Loop" title="Stop loop (L)" data-i18n-attr="aria-label:loop">
+          <!-- a rocker switch, as Rhythm's light switch (#precLight) -->
+          <span class="cap" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5.5"/></svg><svg viewBox="0 0 20 20"><path d="M10 4v12"/></svg></span>
         </button>
+        </span>
       </div>
       <div class="loop-pause">
         <label for="loopPause" data-i18n="loopPause">Pause</label>
         <input id="loopPause" type="range" min="0" max="10" step="1" value="0" aria-label="Pause before replaying the loop, in seconds" data-i18n-attr="aria-label:loopPauseAria">
         <output id="loopPauseOut" for="loopPause"></output>
-        <button type="button" class="intro" id="loopIntro" aria-haspopup="dialog" aria-pressed="false">intro</button>
       </div>
     </section>
     </div>
@@ -153,6 +168,7 @@
         <dt data-i18n="gLoop">Set loop A–B</dt><dd data-mouse="Shift + drag" data-touch="tap {select} then drag on the wave" data-i18n-attr="data-mouse:gShiftDrag data-touch:gTapSelect"></dd>
         <dt data-i18n="gAddMarker">Add a marker</dt><dd data-mouse="bookmark button or M, then name it" data-touch="bookmark button, then name it" data-i18n-attr="data-mouse:gBookmarkM data-touch:gBookmark"></dd>
         <dt data-i18n="gRename">Edit a marker</dt><dd data-mouse="click its label" data-touch="tap its label" data-i18n-attr="data-mouse:gClickLabel data-touch:gTapLabel"></dd>
+        <dt data-i18n="gLoopMarkers">Loop between markers</dt><dd data-mouse="right-click" data-i18n-attr="data-mouse:gRightClick"></dd>
         <dt data-i18n="gLimit">Move a loop limit</dt><dd data-mouse="drag its bar" data-touch="drag its handle" data-i18n-attr="data-mouse:gDragBar data-touch:gDragHandle"></dd>
         <dt data-i18n="gLoopMove">Move the loop</dt><dd data-mouse="drag the A–B line" data-touch="drag the A–B line" data-i18n-attr="data-mouse:gDragLine data-touch:gDragLine"></dd>
         <dt data-i18n="gMove">Move a marker</dt><dd data-mouse="drag its label" data-touch="drag its label" data-i18n-attr="data-mouse:gDragLabel data-touch:gDragLabel"></dd>
@@ -182,8 +198,16 @@
         <label class="check"><input type="radio" name="introMode" value="rewindMetronome"><span data-i18n="introRewindMetronome">Rewind by metronome</span></label>
         <p class="hint" data-i18n="introRewindMetronomeHint">Start before the loop's "A" marker (loop off: the playback start), by the length of your current metronome measures.</p>
       </div>
-      <button type="button" id="introClose" data-i18n="close">Close</button>
+      <div class="confirm-btns">
+        <button type="button" id="introCancel" data-i18n="cancel">Cancel</button>
+        <button type="button" id="introClose" data-i18n="close">Close</button>
+      </div>
     </div>
+  </dialog>
+
+  <!-- Right click on the waveform: its menu, at the pointer -->
+  <dialog id="waveMenu" aria-label="Loop A–B" data-i18n-attr="aria-label:loopAB">
+    <button type="button" id="loopBetween" data-i18n="loopBetween">Loop between markers</button>
   </dialog>
 
   <dialog id="speedUpDialog" aria-labelledby="speedUpTitle">
