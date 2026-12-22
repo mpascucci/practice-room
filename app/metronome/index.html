@@ -195,23 +195,31 @@
         <fieldset class="seg">
           <legend data-i18n="normalBeat"><i class="dot normal" aria-hidden="true"></i>Normal beat <small data-i18n="noteHint">note</small></legend>
           <div class="note-row struct-row">
-            <select id="normalPlay" aria-label="Normal beat" data-i18n-attr="aria-label:normalBeat"><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option><option value="perc" data-i18n="optPerc">percussion</option></select>
+            <select id="normalPlay" aria-label="Normal beat" data-i18n-attr="aria-label:normalBeat"><option value="none" data-i18n="optNone">none</option><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option><option value="perc" data-i18n="optPerc">percussion</option></select>
           </div>
           <div class="note-row notes-row">
             <select id="normalNote" aria-label="Normal beat note" data-i18n-attr="aria-label:normalBeatNote"></select>
             <label class="oct-label" for="normalOct" data-i18n="octave">Octave</label>
             <select id="normalOct" aria-label="Normal beat octave" data-i18n-attr="aria-label:normalBeatOctave"></select>
           </div>
+          <label class="note-row add-perc"><input type="checkbox" id="normalAddPerc"> <span data-i18n="addPerc">add percussion</span></label>
         </fieldset>
         <fieldset class="seg">
           <legend data-i18n="accentBeat"><i class="dot accent" aria-hidden="true"></i>Accent beat <small data-i18n="noteHint">note</small></legend>
           <div class="note-row struct-row">
-            <select id="accentPlay" aria-label="Accent beat" data-i18n-attr="aria-label:accentBeat"><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option><option value="perc" data-i18n="optPerc">percussion</option></select>
+            <select id="accentPlay" aria-label="Accent beat" data-i18n-attr="aria-label:accentBeat"><option value="none" data-i18n="optNone">none</option><option value="bass" data-i18n="optBass">bass</option><option value="chord" data-i18n="optChord">chord</option><option value="click" data-i18n="optClick">click</option><option value="perc" data-i18n="optPerc">percussion</option></select>
           </div>
           <div class="note-row notes-row">
             <select id="accentNote" aria-label="Accent beat note" data-i18n-attr="aria-label:accentBeatNote"></select>
             <label class="oct-label" for="accentOct" data-i18n="octave">Octave</label>
             <select id="accentOct" aria-label="Accent beat octave" data-i18n-attr="aria-label:accentBeatOctave"></select>
+          </div>
+          <label class="note-row add-perc"><input type="checkbox" id="accentAddPerc"> <span data-i18n="addPerc">add percussion</span></label>
+        </fieldset>
+        <fieldset class="seg">
+          <legend><i class="dot silent" aria-hidden="true"></i><span data-i18n="silentBeat">Silent beat</span></legend>
+          <div class="note-row">
+            <select id="silentPerc" aria-label="Silent beat" data-i18n-attr="aria-label:silentBeat"><option value="" data-i18n="optNone">none</option><option value="low" data-i18n="optLowPerc">low percussion</option><option value="high" data-i18n="optHighPerc">high percussion</option></select>
           </div>
         </fieldset>
       </div>
@@ -404,7 +412,7 @@
         <label for="subCount" data-i18n="subDivisions">Subdivisions</label>
         <div class="stepper">
           <button type="button" data-step="subdiv" data-dir="-1" aria-label="Fewer parts" data-i18n-attr="aria-label:fewerParts">−</button>
-          <input id="subCount" type="number" inputmode="numeric" min="1" max="4" step="1" value="1" readonly>
+          <input id="subCount" type="number" inputmode="numeric" min="1" max="6" step="1" value="1" readonly>
           <button type="button" data-step="subdiv" data-dir="1" aria-label="More parts" data-i18n-attr="aria-label:moreParts">+</button>
         </div>
       </div>

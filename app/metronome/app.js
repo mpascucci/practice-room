@@ -1,10 +1,12 @@
 // Metronome — Web Audio lookahead scheduler, Worker-driven timer, rAF-synced visuals.
 
 const STATES = ['silent', 'normal', 'accent'];
+const SILENT_PERCS = ['', 'low', 'high'];   // what a silent beat plays in Instrument mode: nothing, or a percussion sound
+const readFlags = (o) => ({ normal: o?.normal === true, accent: o?.accent === true });
 const MIN_BEATS = 1, MAX_BEATS = 24;
 const MIN_MEASURES = 1, MAX_MEASURES = 8;
 const MIN_PART_ANIM = 0.25;  // s — parts shorter than this are not lit one by one: the whole beat is lit instead
-const MAX_PARTS = 4;         // a beat can be divided into 2..MAX_PARTS parts (see Beat parts)
+const MAX_PARTS = 6;         // a beat can be divided into 2..MAX_PARTS parts (see Beat parts)
 const MIN_BPM = 5, MAX_BPM = 300;
 const LOOKAHEAD = 0.12;      // seconds of audio scheduled ahead
 const TICK_MS = 25;          // scheduler wake-up interval
@@ -104,7 +106,10 @@ const state = {
   perc: 'bass-snare', // percussion set: a folder in sounds/ (see PERC_SETS)
   tune: DEFAULT_TUNE,   // tune structure, music grid markdown (Structure dialog): shown above the beats; with Instrument its chords replace the notes
   structOn: false,   // the |A7| toggle: the structure is used (grid shown, even empty; chords; loop); off, it is ignored
-  structPlay: { normal: 'chord', accent: 'bass' },   // Instrument with a structure: what each beat plays ('bass' | 'chord' | 'click' | 'perc')
+  structPlay: { normal: 'chord', accent: 'bass' },   // Instrument with a structure: what each beat plays ('none' | 'bass' | 'chord' | 'click' | 'perc')
+  addPerc: { normal: false, accent: false },   // Instrument: these beats play the percussion too, with or without a structure
+  noNote: { normal: false, accent: false },   // Instrument without a structure: these beats play no note ("none")
+  silentPerc: '',   // Instrument: one of SILENT_PERCS
   // Structure dialog: the chords move `by` semitones up (dir 1) or down (-1). `cycles`: again every `every` passes of the
   // grid; else the whole grid is read transposed, and sounds transposed too unless `sound` is false.
   transpose: { on: false, cycles: false, sound: true, by: 5, dir: 1, every: 1 },
@@ -195,7 +200,10 @@ function load() {
     state.noteLen = readLen(s) ?? state.noteLen;
     if (typeof s.tune === 'string') state.tune = s.tune;
     state.structOn = s.structOn === true;   // off unless the user turned it on, also for saves older than the toggle
-    for (const k of ['normal', 'accent']) if (['bass', 'chord', 'click', 'perc'].includes(s.structPlay?.[k])) state.structPlay[k] = s.structPlay[k];
+    for (const k of ['normal', 'accent']) if (['none', 'bass', 'chord', 'click', 'perc'].includes(s.structPlay?.[k])) state.structPlay[k] = s.structPlay[k];
+    state.addPerc = readFlags(s.addPerc);
+    state.noNote = readFlags(s.noNote);
+    if (SILENT_PERCS.includes(s.silentPerc)) state.silentPerc = s.silentPerc;
     const tr = s.transpose;
     if (tr) {
       state.transpose.on = tr.on === true;
@@ -212,7 +220,7 @@ function load() {
   } catch { /* storage unavailable — use defaults */ }
 }
 function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, groups: state.groups, subs: state.subs, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, transpose: state.transpose, seq: state.seq })); } catch {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, groups: state.groups, subs: state.subs, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, addPerc: state.addPerc, noNote: state.noNote, silentPerc: state.silentPerc, transpose: state.transpose, seq: state.seq })); } catch {}
   report();
 }
 
@@ -498,7 +506,7 @@ function ensureAudio() {
     out.connect(ctx.destination);
   }
   if (ctx.state === 'suspended') ctx.resume();
-  if (state.mode === 'percussion' || structPerc()) loadPerc();
+  if (state.mode === 'percussion' || instPerc()) loadPerc();
   if (!worker) {
     const src = `let id=null;onmessage=e=>{if(e.data==='start'){clearInterval(id);id=setInterval(()=>postMessage(0),${TICK_MS});}else{clearInterval(id);id=null;}};`;
     worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
@@ -525,8 +533,8 @@ function sineClick(time, accent) {
 // (normal beats). To change a set's sounds, replace its two files (and bump VERSION in sw.js).
 const percBuffers = {};   // set -> {low, high}
 const percLoading = {};   // set -> Promise
-// Instrument with a structure, a beat set to play the percussion: its samples are needed too.
-const structPerc = () => state.mode === 'instrument' && state.structOn && Object.values(state.structPlay).includes('perc');
+// Instrument, a beat also (or, with a structure, only) playing the percussion: its samples are needed too.
+const instPerc = () => state.mode === 'instrument' && (!!state.silentPerc || Object.values(state.addPerc).includes(true) || (state.structOn && Object.values(state.structPlay).includes('perc')));
 function loadPerc(set = state.perc) {
   percLoading[set] ??= Promise.all(['low', 'high'].map(async (kind) => {
     try {
@@ -607,10 +615,10 @@ function instrumentNote(time, dur, midi, peak) {
 }
 
 // The midi notes of a structure's slot, transposed by `shift` semitones: the bass stays in its G♯1-G2 range (32-43),
-// the other tones move by the shortest way (at most a tritone).
+// the other tones stay in their octave (from F3, extensions from F4).
 function transposeNotes(slot, play, shift) {
   if (play === 'bass') return slot.root.map((m) => 32 + (m - 32 + shift) % 12);
-  return slot.rest.map((m) => m + (shift > 6 ? shift - 12 : shift));
+  return slot.rest.map((m) => { const low = m < 65 ? 53 : 65; return low + (m - low + shift) % 12; });
 }
 
 // The chord names of a drawn grid, transposed (the written name is kept on the element, restored at 0).
@@ -688,15 +696,22 @@ function scheduler() {
       parts.forEach((ps, k) => {
         const time = nextTime + k * partLen;
         let notes = null, hit = null, muted = ps === 'silent';
+        let addPerc = !muted && state.mode === 'instrument' && state.addPerc[ps === 'accent' ? 'accent' : 'normal'];
+        let noNote = !instr && state.mode === 'instrument' && state.noNote[ps === 'accent' ? 'accent' : 'normal'];
         if (!muted && instr) {
           const play = state.structPlay[ps === 'accent' ? 'accent' : 'normal'];   // Sound settings: bass / chord / click / percussion
           if (!slot) muted = true;
+          else if (play === 'none') noNote = true;
           else if (play === 'click' || play === 'perc') hit = play;
           else notes = transposeNotes(slot, play, measureSound);
+          if (!slot || play === 'perc') addPerc = false;   // no chord: silent; the percussion already: not twice
         }
         // the click, or the percussion set chosen in the Percussion dialog (accent = its low sound, normal = its high one)
-        if (!muted) hit === 'click' ? sineClick(time, ps === 'accent') : hit === 'perc' ? percHit(time, ps === 'accent')
+        if (!muted && !noNote) hit === 'click' ? sineClick(time, ps === 'accent') : hit === 'perc' ? percHit(time, ps === 'accent')
           : click(time, ps === 'accent', sub ? Math.min(beatLen * state.noteLen, partLen) : undefined, notes);
+        if (addPerc) percHit(time, ps === 'accent');
+        // a silent beat's percussion (not where the structure has no chord); percHit's "accent" is the low sound
+        if (ps === 'silent' && state.mode === 'instrument' && state.silentPerc && !(instr && !slot)) percHit(time, state.silentPerc === 'low');
         if (!whole || k === 0) queue.push({ m: nextMeasure, i: nextBeat, p: sub ? (whole ? 'all' : k) : null, t: time, bar: tuneBar, shift: measureShift });
       });
     }
@@ -1941,10 +1956,10 @@ const noteSels = {
   accent: [$('accentNote'), $('accentOct')],
 };
 const renderNoteNames = () => {
-  for (const [noteSel] of Object.values(noteSels)) [...noteSel.options].forEach((o, i) => { o.text = noteName(i); });
+  for (const [noteSel] of Object.values(noteSels)) [...noteSel.options].forEach((o) => { o.text = o.value ? noteName(+o.value) : t('optNone'); });
 };
 for (const [noteSel, octSel] of Object.values(noteSels)) {
-  noteSel.innerHTML = LETTERS.map((_, i) => `<option value="${i}"></option>`).join('');
+  noteSel.innerHTML = '<option value=""></option>' + LETTERS.map((_, i) => `<option value="${i}"></option>`).join('');
   octSel.innerHTML = Array.from({ length: MAX_OCT - MIN_OCT + 1 }, (_, i) =>
     `<option value="${MIN_OCT + i}">${MIN_OCT + i}</option>`).join('');
 }
@@ -1966,7 +1981,7 @@ function applySong(d) {
   let cur = {};
   try { cur = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch {}
   const next = { ...cur, bpm: d.bpm, mult: d.mult, measures: d.measures, lens: d.lens, structOn: d.tune != null };
-  for (const k of ['mode', 'perc', 'timbre', 'normalMidi', 'accentMidi', 'noteLen']) if (d[k] !== undefined) next[k] = d[k];
+  for (const k of ['mode', 'perc', 'timbre', 'normalMidi', 'accentMidi', 'noteLen', 'addPerc', 'noNote', 'silentPerc']) if (d[k] !== undefined) next[k] = d[k];
   if (d.tune != null) Object.assign(next, { tune: d.tune, structPlay: d.structPlay });
   if (d.transpose && typeof d.transpose === 'object') next.transpose = d.transpose;
   next.subs = d.subs ?? {};
@@ -1981,25 +1996,28 @@ function applySong(d) {
     showTune(null, false);
   }
   syncMode();
-  if (ctx && (state.mode === 'percussion' || (state.structOn && structPerc()))) loadPerc();   // samples of a set not used yet
+  if (ctx && (state.mode === 'percussion' || instPerc())) loadPerc();   // samples of a set not used yet
   return true;
 }
 function syncNoteSelects() {
   settingsForm.elements.timbre.value = state.timbre;
   for (const kind of ['normal', 'accent']) {
     const midi = state[kind + 'Midi'];
-    noteSels[kind][0].value = midi % 12;
+    noteSels[kind][0].value = state.noNote[kind] ? '' : midi % 12;
+    noteSels[kind][1].disabled = state.noNote[kind];
     noteSels[kind][1].value = Math.floor(midi / 12) - 1;
   }
 }
 for (const kind of ['normal', 'accent']) {
   for (const sel of noteSels[kind]) {
     sel.addEventListener('change', () => {
-      state[kind + 'Midi'] = 12 * (+noteSels[kind][1].value + 1) + +noteSels[kind][0].value;
+      const [noteSel, octSel] = noteSels[kind], none = noteSel.value === '';
+      state.noNote[kind] = octSel.disabled = none;
+      if (!none) state[kind + 'Midi'] = 12 * (+octSel.value + 1) + +noteSel.value;
       save();
       // Audition the note (a user gesture, so audio may start).
       ensureAudio();
-      if (!state.playing) click(ctx.currentTime + 0.02, kind === 'accent');
+      if (!state.playing && !none) click(ctx.currentTime + 0.02, kind === 'accent');
     });
   }
 }
@@ -2088,12 +2106,33 @@ modeInst.addEventListener('click', () => {   // the first click selects it, a se
   $('noteFields').classList.toggle('struct-on', state.structOn);   // |A7| on: per beat, bass / chord / click instead of a note
   $('normalPlay').value = state.structPlay.normal;
   $('accentPlay').value = state.structPlay.accent;
+  syncAddPerc();
+  $('silentPerc').value = state.silentPerc;
   settingsDialog.showModal();
+});
+// "add percussion" of the normal and accent beats: nothing to add when the beat already plays the percussion.
+function syncAddPerc() {
+  for (const k of ['normal', 'accent']) {
+    const only = state.structOn && state.structPlay[k] === 'perc';
+    $(k + 'AddPerc').checked = only || state.addPerc[k];
+    $(k + 'AddPerc').disabled = only;
+  }
+}
+for (const k of ['normal', 'accent']) $(k + 'AddPerc').addEventListener('change', (e) => {
+  state.addPerc[k] = e.target.checked;
+  save();
+  if (e.target.checked) { ensureAudio(); loadPerc(); }
+});
+$('silentPerc').addEventListener('change', (e) => {
+  state.silentPerc = e.target.value;
+  save();
+  if (state.silentPerc) { ensureAudio(); loadPerc(); }
 });
 settingsDialog.addEventListener('click', (e) => { if (e.target === settingsDialog) settingsDialog.close(); });
 for (const k of ['normal', 'accent']) $(k + 'Play').addEventListener('change', (e) => {
   state.structPlay[k] = e.target.value;
   save();
+  syncAddPerc();
   if (e.target.value === 'perc') { ensureAudio(); loadPerc(); }   // the samples, before the first beat needs them
 });
 
@@ -2106,7 +2145,7 @@ syncMode();
 const PRESETS_KEY = 'metronome:presets:v1';
 const MAX_PRESETS = 50;
 const MAX_LABEL = 20;
-const STRUCT_PLAYS = ['bass', 'chord', 'click', 'perc'];   // what a beat plays of the structure (Sound settings, presets)
+const STRUCT_PLAYS = ['none', 'bass', 'chord', 'click', 'perc'];   // what a beat plays of the structure (Sound settings, presets)
 const presetsDialog = $('presetsDialog');
 const presetName = $('presetName');
 const presetList = $('presetList');
@@ -2134,6 +2173,9 @@ function normPreset(p) {
       normalMidi: clamp(p.normalMidi, MIN_MIDI, MAX_MIDI),
       accentMidi: clamp(p.accentMidi, MIN_MIDI, MAX_MIDI),
       noteLen: readLen(p),
+      addPerc: readFlags(p.addPerc),
+      noNote: readFlags(p.noNote),
+      silentPerc: SILENT_PERCS.includes(p.silentPerc) ? p.silentPerc : '',
     });
   }
   if (typeof p.tune === 'string' && p.tune.trim()) {   // a structure (newer presets)
@@ -2245,7 +2287,7 @@ function currentPreset(name, withTune = presetTune()) {
   const p = {
     name, bpm: state.bpm, mult: state.mult, measures: state.measures.map((m) => [...m]), lens: [...state.lens],
     mode: state.mode, perc: state.perc, timbre: state.timbre,
-    normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen,
+    normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, addPerc: { ...state.addPerc }, noNote: { ...state.noNote }, silentPerc: state.silentPerc,
     groups: readGroups(state.groups, state.measures),   // a copy; null: not grouped
     subs: copySubs(),   // the divided beats
   };
@@ -2274,7 +2316,7 @@ function applyPreset(p) {
   state.subs = readSubs(p.subs, state.measures);
   if (hasSubs()) state.groups = null;   // parts and groups exclude each other
   if (p.mode) {
-    Object.assign(state, { mode: p.mode, perc: p.perc, timbre: p.timbre, normalMidi: p.normalMidi, accentMidi: p.accentMidi, noteLen: p.noteLen });
+    Object.assign(state, { mode: p.mode, perc: p.perc, timbre: p.timbre, normalMidi: p.normalMidi, accentMidi: p.accentMidi, noteLen: p.noteLen, addPerc: { ...p.addPerc }, noNote: { ...p.noNote }, silentPerc: p.silentPerc });
     syncMode();
     if (ctx && state.mode === 'percussion') loadPerc();   // samples of a set not used yet load now (silent until decoded)
   }
@@ -2289,7 +2331,7 @@ function applyPreset(p) {
     syncStructBtn();
     idleTune();
     renderGridView();
-    if (ctx && structPerc()) loadPerc();
+    if (ctx && instPerc()) loadPerc();
   }
   renderBeats();
   syncInputs();
