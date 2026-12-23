@@ -136,7 +136,7 @@ output { font-variant-numeric: tabular-nums; color: var(--text); margin-left: 6p
 .play.counting .sweep { display: block; animation: sweep 1s linear var(--n, 1); }
 /* An intro is playing (introPlaying() in app.js): the stop button turns hollow, running but not in the music yet,
    with "intro" and the seconds left (s.0) in place of the square (a click still stops) */
-.play.leading { background: var(--panel); color: var(--stop); box-shadow: inset 0 0 0 3px var(--stop); }
+.play.leading { background: #fff; color: var(--stop); box-shadow: inset 0 0 0 3px var(--stop); }
 .play .lead { display: none; grid-area: 1 / 1; font: 700 .95rem/1 system-ui, sans-serif; pointer-events: none; }
 .play.leading .lead { display: grid; place-content: center; justify-items: center; gap: 2px; }
 #leadLeft { font-size: .7rem; font-weight: 600; font-variant-numeric: tabular-nums; }
