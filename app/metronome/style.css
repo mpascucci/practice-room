@@ -334,6 +334,13 @@ body {
 .play[aria-pressed="true"] { background: var(--stop); }
 .play[aria-pressed="true"] .icon-play { display: none; }
 .play[aria-pressed="true"] .icon-stop { display: block; }
+/* The structure's intro is playing (renderLead() in app.js), as in the player: the stop button turns hollow, with
+   "intro" and the seconds left (s.0) in place of the square (a click still stops) */
+.play.leading[aria-pressed="true"] { background: var(--panel); color: var(--stop); box-shadow: inset 0 0 0 3px var(--stop); }
+.play .lead { display: none; grid-area: 1 / 1; font: 700 .95rem/1 system-ui, sans-serif; pointer-events: none; }
+.play.leading .lead { display: grid; place-content: center; justify-items: center; gap: 2px; }
+.lead-left { font-size: .7rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.play.leading[aria-pressed="true"] .icon-stop { display: none; }
 
 /* ---------- Collapsible controls (slide down) ---------- */
 .drawer-toggle {

@@ -167,6 +167,7 @@ let barCounter = 0;      // measures played since start: picks the bar of the tu
 let loopRestart = false; // a new loop: barCounter back to 0 at the next bar line
 let introDue = false;    // an intro is wanted at the next bar line (if on, and there is a structure)
 let introLeft = 0;       // intro measures still to play, the one being scheduled included
+let introStart = 0, introEnd = 0;   // ctx times of the intro's first beat and of the first beat after it (0 = no intro)
 let trShift = 0;         // semitones (0-11) the structure is transposed by now
 let trCycles = 0;        // passes of the whole grid since the last transposition
 let measureShift = 0;    // semitones the grid is shown transposed by in the measure being scheduled, chosen with measureBar
@@ -685,13 +686,15 @@ function scheduler() {
       measureSound = !inCycles() && !state.transpose.sound ? 0 : measureShift;
       const bars = playBars();
       measureBar = bars.length ? bars[barCounter % bars.length] : null;
-      if (!bars.length || !state.intro.on) introLeft = 0;
-      else if (introDue) { introLeft = state.intro.measures; nextMeasure = 0; }
+      if (!bars.length || !state.intro.on) introLeft = introEnd = 0;
+      else if (introDue) { introLeft = state.intro.measures; nextMeasure = 0; introStart = nextTime; }
       introDue = false;
     }
     const intro = introLeft > 0;
     if (nextBeat >= lenOf(nextMeasure)) nextBeat = 0;
     const s = state.measures[nextMeasure][nextBeat];
+    // recomputed at each beat of the intro: the tempo may change meanwhile
+    if (intro) introEnd = nextTime + (introLeft * lenOf(nextMeasure) - nextBeat) * 60 / effBpm();
     // The player's loop ends at loopEnd: the last beat before it (and any after) is not played, so it does not
     // crowd the beat 1 that restarts with the loop (30 ms tolerance: a loop of whole beats puts it exactly one beat before B).
     const cut = loopEnd && nextTime >= loopEnd - 60 / effBpm() - 0.03;
@@ -1021,7 +1024,17 @@ function draw() {
   let due = null;
   while (queue.length && queue[0].t <= now) due = queue.shift();
   if (due) { setLit(diskAt(due.m, due.i), due.p); showTune(due.bar, !due.intro, due.shift); }   // intro: no bar highlighted yet
+  renderLead(now);
   rafId = requestAnimationFrame(draw);
+}
+
+// The play buttons while the intro plays: "intro" and the seconds left.
+function renderLead(now) {
+  const on = now < introEnd && introStart - now < 0.5;   // turned on while playing: not before its bar line
+  for (const b of [playBtn, gridPlay]) {
+    b.classList.toggle('leading', on);
+    if (on) b.querySelector('.lead-left').textContent = Math.max(0, introEnd - Math.max(now, introStart)).toFixed(1);   // s.0
+  }
 }
 
 // ---------- Transport ----------
@@ -1102,6 +1115,7 @@ function start() {
   // none for the player's count-in or beat grid: there the metronome must stay in step with the audio
   introDue = !countInWanted && !startAtEpoch;
   introLeft = 0;
+  introEnd = 0;
   queue = [];
   nextTime = ctx.currentTime + 0.06;
   if (startAtEpoch) {   // first beat at a given time and on a given beat (the player's beat grid), epoch ms comparable
@@ -1141,6 +1155,8 @@ function stop() {
   worker?.postMessage('stop');
   cancelAnimationFrame(rafId);
   queue = [];
+  introEnd = 0;
+  renderLead(0);
   setLit(null);
   idleTune();
   for (const b of [playBtn, gridPlay]) { b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', t('play')); }
