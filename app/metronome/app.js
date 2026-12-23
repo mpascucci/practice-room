@@ -503,6 +503,15 @@ function syncInputs() {
 }
 
 // ---------- Audio ----------
+// Safari (installed web app on macOS) can leave a context silent after another app has played sound, and only a
+// new one brings the sound back. So each play starts on a new context. Only during a user gesture: one created
+// without it may not be allowed to start.
+function renewAudio() {
+  if (!ctx || !navigator.userActivation?.isActive) return;
+  ctx.close().catch(() => {});
+  ctx = out = brassWave = null;   // what belongs to the old context; decoded samples work on any
+}
+
 function ensureAudio() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
@@ -545,7 +554,7 @@ function loadPerc(set = state.perc) {
     try {
       const res = await fetch(`sounds/${set}/${PERC_FILES[set]?.[kind] ?? kind + '.flac'}`);
       (percBuffers[set] ??= {})[kind] = await ctx.decodeAudioData(await res.arrayBuffer());
-    } catch { /* missing or undecodable: that drum stays silent */ }
+    } catch { delete percLoading[set]; }   // missing or undecodable: that drum stays silent until the next try
   }));
   return percLoading[set];
 }
@@ -1088,6 +1097,7 @@ showClock();
 setInterval(showClock, 1000);
 
 function start() {
+  renewAudio();
   ensureAudio();
   startTimer();
   state.playing = true;
