@@ -48,7 +48,7 @@ const state = {
   mode: 'click',    // 'click' | 'mute' (light only)
   latency: { mic: null, pad: null },   // s, measured by the calibration (null: not yet), shared by both exercises
   prec: { bpm: 120, mode: 'click', light: true },   // Precision's own: tempo, sound type, the LED bar lit by the clicks
-  poly: { bpm: 60, mode: 'click', n1: 3, n2: 2 },   // Polyrhythms: tempo of the accents, the two numbers
+  poly: { bpm: 60, mode: 'click', n1: 3, n2: 2, mute1: false, mute2: false },   // Polyrhythms: tempo of the accents, the two numbers, each voice muted
   playing: false,
 };
 const effBpm = () => (ex === 'poly' ? state.poly.bpm : ex === 'precision' ? state.prec.bpm : state.bpm * state.mult);
@@ -104,6 +104,7 @@ function load() {
     const q = s.poly ?? {};
     if (Number.isInteger(q.bpm)) state.poly.bpm = clamp(q.bpm, MIN_BPM, MAX_BPM);
     for (const k of ['n1', 'n2']) if (Number.isInteger(q[k])) state.poly[k] = clamp(q[k], 1, 9);
+    for (const k of ['mute1', 'mute2']) if (typeof q[k] === 'boolean') state.poly[k] = q[k];
     for (const k of ['mic', 'pad']) {
       const v = s.latency?.[k];
       if (Number.isFinite(v) && Math.abs(v) <= CALIB_MAX) state.latency[k] = v;
@@ -193,6 +194,7 @@ function syncInputs() {
   $('polyN1').value = state.poly.n1;
   $('polyN2').value = state.poly.n2;
   $('polyTempo').value = $('polyTempoRange').value = state.poly.bpm;
+  for (const n of [1, 2]) $(`polyMute${n}`).setAttribute('aria-pressed', state.poly[`mute${n}`]);
 }
 
 // ---------- Audio ----------
@@ -1114,10 +1116,10 @@ function polyLight(step) {
   for (const ring of polyLeds) ring.forEach((led, i) => led.classList.toggle('lit', i === step));
 }
 function polySchedule() {
-  const { n1, n2, bpm } = state.poly;
+  const { n1, n2, bpm, mute1, mute2 } = state.poly;
   const horizon = ctx.currentTime + LOOKAHEAD;
   while (nextTime < horizon) {
-    const normal = polyStep % n1 === 0, accent = polyStep % n2 === 0;
+    const normal = !mute1 && polyStep % n1 === 0, accent = !mute2 && polyStep % n2 === 0;
     const level = normal && accent ? 0.65 : 1;   // together: quieter each, not to clip
     if (normal) click(nextTime, false, level);
     if (accent) click(nextTime, true, level);
@@ -1160,6 +1162,7 @@ function setPoly(key, value) {
   save();
 }
 $('polyPlay').addEventListener('click', toggle);
+for (const n of [1, 2]) $(`polyMute${n}`).addEventListener('click', () => { state.poly[`mute${n}`] = !state.poly[`mute${n}`]; syncInputs(); save(); });
 bindNumber($('polyN1'), (v) => setPoly('n1', v));
 bindNumber($('polyN2'), (v) => setPoly('n2', v));
 bindNumber($('polyTempo'), setTempo);

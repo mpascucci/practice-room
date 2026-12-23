@@ -277,7 +277,20 @@
 }
 
 /* Polyrhythms: two LED rings in the LED bar's look (.led); they take the height left by the controls */
-.app > .tab-panel > .poly-rings { flex: 1 1 0; min-height: 120px; width: min(100%, 560px); }
+.app > .tab-panel > .poly-stage { position: relative; flex: 1 1 0; min-height: 150px; width: min(100%, 560px); container-type: size; }
+.poly-rings { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* the mute toggles, in the rings' hole (its diameter: 57% of the rings') */
+.poly-mutes { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 3cqmin; }
+.poly-mutes button {
+  display: grid; place-items: center; width: clamp(34px, 18cqmin, 56px); aspect-ratio: 1; padding: 0; border-radius: 50%;
+  border: 2px solid var(--c); background: transparent; color: var(--c); cursor: pointer;
+}
+.poly-mutes .normal { --c: var(--normal); }
+.poly-mutes .accent { --c: var(--accent); }
+.poly-mutes button[aria-pressed="false"] { background: var(--c); color: var(--bg); }
+.poly-mutes button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.poly-mutes svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.poly-mutes [aria-pressed="false"] .off, .poly-mutes [aria-pressed="true"] .on { display: none; }
 .poly-rings .housing { fill: none; stroke: #121212; }
 .poly-rings path { fill: var(--c); }
 .poly-rings .whole { stroke: var(--c); }
@@ -296,8 +309,9 @@
 @media (orientation: landscape) and (max-height: 499px) {
   .app > #panel-poly:not([hidden]) {
     display: grid; flex: 1 1 0; min-height: 0; width: min(100%, 900px);
-    grid-template: auto auto auto / 1fr 1fr; align-content: center; justify-items: center; align-items: center; gap: 8px 24px;
+    grid-template: 1fr auto auto 1fr / 1fr 1fr; justify-items: center; align-items: center; gap: 8px 24px;
   }
-  .app > #panel-poly > .poly-rings { grid-area: 1 / 1 / 4 / 2; width: 100%; height: 100%; min-height: 0; }
-  #panel-poly > * { grid-column: 2; min-width: 0; }
+  .app > #panel-poly > .poly-stage { grid-area: 1 / 1 / -1 / 2; width: 100%; height: 100%; min-height: 0; }
+  #panel-poly > .controls { grid-area: 2 / 2; min-width: 0; }
+  #panel-poly > .poly-bar { grid-area: 3 / 2; min-width: 0; }
 }

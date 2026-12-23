@@ -11,7 +11,7 @@ I18N.add({
   },
   it: {
     exercise: 'Esercizio',
-    tabPoly: 'Poliritmi', tabRandom: 'Accenti casuali',
+    muteYellow: 'Silenzia i battiti gialli', muteBlue: 'Silenzia i battiti blu', tabPoly: 'Poliritmi', tabRandom: 'Accenti casuali',
     tabAccuracy: 'Precisione',
     rhythmSubtitle: 'Suona gli accenti generati a caso.',
     precisionSubtitle: 'Segui il metronomo. Cerca di essere preciso a tempi lenti.',
@@ -70,7 +70,7 @@ I18N.add({
   },
   fr: {
     exercise: 'Exercice',
-    tabPoly: 'Polyrythmes', tabRandom: 'Accents aléatoires',
+    muteYellow: 'Couper les temps jaunes', muteBlue: 'Couper les temps bleus', tabPoly: 'Polyrythmes', tabRandom: 'Accents aléatoires',
     tabAccuracy: 'Précision',
     rhythmSubtitle: 'Jouez les accents générés au hasard.',
     precisionSubtitle: 'Suivez le métronome. Essayez d’être précis à tempo lent.',
@@ -129,7 +129,7 @@ I18N.add({
   },
   es: {
     exercise: 'Ejercicio',
-    tabPoly: 'Polirritmos', tabRandom: 'Acentos aleatorios',
+    muteYellow: 'Silenciar los pulsos amarillos', muteBlue: 'Silenciar los pulsos azules', tabPoly: 'Polirritmos', tabRandom: 'Acentos aleatorios',
     tabAccuracy: 'Precisión',
     rhythmSubtitle: 'Toca los acentos generados al azar.',
     precisionSubtitle: 'Sigue el metrónomo. Intenta ser preciso a tempos lentos.',
@@ -188,7 +188,7 @@ I18N.add({
   },
   de: {
     exercise: 'Übung',
-    tabPoly: 'Polyrhythmen', tabRandom: 'Zufällige Akzente',
+    muteYellow: 'Gelbe Schläge stummschalten', muteBlue: 'Blaue Schläge stummschalten', tabPoly: 'Polyrhythmen', tabRandom: 'Zufällige Akzente',
     tabAccuracy: 'Präzision',
     rhythmSubtitle: 'Spiele die zufällig erzeugten Akzente.',
     precisionSubtitle: 'Folge dem Metronom. Versuche, bei langsamen Tempi präzise zu sein.',
@@ -247,7 +247,7 @@ I18N.add({
   },
   pt: {
     exercise: 'Exercício',
-    tabPoly: 'Polirritmos', tabRandom: 'Acentos aleatórios',
+    muteYellow: 'Silenciar as batidas amarelas', muteBlue: 'Silenciar as batidas azuis', tabPoly: 'Polirritmos', tabRandom: 'Acentos aleatórios',
     tabAccuracy: 'Precisão',
     rhythmSubtitle: 'Toque os acentos gerados ao acaso.',
     precisionSubtitle: 'Siga o metrônomo. Tente ser preciso em tempos lentos.',
@@ -305,7 +305,7 @@ I18N.add({
     nextAria: 'Próximo compasso: {n} tempos, acentuados: {list}',
   },
   tr: {
-    exercise: 'Alıştırma', tabPoly: 'Poliritimler', tabRandom: 'Rastgele aksanlar', tabAccuracy: 'Hassasiyet',
+    exercise: 'Alıştırma', muteYellow: 'Sarı vuruşları sessize al', muteBlue: 'Mavi vuruşları sessize al', tabPoly: 'Poliritimler', tabRandom: 'Rastgele aksanlar', tabAccuracy: 'Hassasiyet',
     rhythmSubtitle: 'Rastgele üretilen aksanları çalın.',
     precisionSubtitle: 'Metronomu izleyin. Yavaş tempoda hassas olmaya çalışın.', light: 'Işık',
     avgImprecision: 'Ortalama kayma', missed: 'kaçan:', measureBeats: 'Ölçü vuruşları', beats: 'Vuruş',

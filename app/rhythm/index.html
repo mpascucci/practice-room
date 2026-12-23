@@ -235,7 +235,18 @@
         </div>
       </div>
 
-      <svg class="poly-rings" id="polyRings" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+      <div class="poly-stage">
+        <svg class="poly-rings" id="polyRings" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+        <!-- in the middle of the rings: each voice's sound off -->
+        <div class="poly-mutes">
+          <button type="button" id="polyMute2" class="accent" aria-pressed="false" aria-label="Mute the yellow beats" title="Mute the yellow beats" data-i18n-attr="aria-label:muteYellow title:muteYellow">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg>
+          </button>
+          <button type="button" id="polyMute1" class="normal" aria-pressed="false" aria-label="Mute the blue beats" title="Mute the blue beats" data-i18n-attr="aria-label:muteBlue title:muteBlue">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg>
+          </button>
+        </div>
+      </div>
 
       <div class="poly-bar">
         <div class="controls">
