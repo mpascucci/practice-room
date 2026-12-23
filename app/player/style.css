@@ -499,8 +499,9 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
    = on, I (right) raised and dim = off. Large displays add the "Loop" label. */
 .loop-on-lbl { display: none; }
 .loop-switch { display: contents; }
-.loop-switch:has([aria-checked="true"]) .loop-on-lbl,
-#loopPanel:has(#loopOn[aria-checked="true"]) .row-head .lt { color: #2f8cff; }   /* loop on: "Loop" and "Loop A–B" are blue */
+.loop-switch:has([aria-checked="true"]:enabled) .loop-on-lbl,
+#loopPanel:has(#loopOn[aria-checked="true"]:enabled) .row-head .lt { color: #2f8cff; }   /* loop on: "Loop" and "Loop A–B" are blue */
+.tune .panel.changed .lt { color: #2f8cff; }   /* speed or transpose changed: its title is blue */
 #loopOn {
   flex: none;
   width: 64px; height: 40px; min-height: 0; padding: 4px; border-radius: 5px; border: 1px solid #000; cursor: pointer;
@@ -530,6 +531,8 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .loop-pause label { flex: 0 0 auto; }
 .loop-pause output { flex: 0 0 auto; min-width: 4.5ch; margin-left: -6px; text-align: left; font-variant-numeric: tabular-nums; }   /* close to the slider (6px), no extra room after it (just the row gap); fixed room for "10 s", so the slider does not resize */
 .loop-pause input[type="range"] { flex: 1 1 auto; }
+/* no A-B loop: the labels are dimmed as their disabled controls */
+.loop-pause:has(input:disabled) :is(label, output), .loop-switch:has(:disabled) .loop-on-lbl { opacity: .4; cursor: default; }
 .transport .intro { font-size: .85rem; }   /* left of the metronome link; the label is the same in every language */
 .intro[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 /* While it plays: the intro button stays lit yellow, after fading twice on the first intro of a Play. Two iterations only: see "No infinite CSS

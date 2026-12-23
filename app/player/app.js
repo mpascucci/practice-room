@@ -889,6 +889,7 @@ function renderSpeed() {
   el.speed.value = state.speed;
   fill(el.speed, state.speed, SPEED_MIN, SPEED_MAX);
   el.speedOut.textContent = `${state.speed}%`;
+  el.speed.closest('.panel').classList.toggle('changed', state.speed !== 100);
   audio.defaultPlaybackRate = audio.playbackRate = state.speed / 100;
 }
 // ---------- Transpose (pitch shift) ----------
@@ -931,6 +932,7 @@ function renderTranspose() {
   el.transpose.step = state.transposeFine ? 0.5 : 1;
   el.transposeFine.setAttribute('aria-pressed', String(state.transposeFine));
   el.transpose.value = state.transpose;
+  el.transpose.closest('.panel').classList.toggle('changed', state.transpose !== 0);
   fill(el.transpose, state.transpose, TRANSPOSE_MIN, TRANSPOSE_MAX);
   const sign = state.transpose > 0 ? '+' : state.transpose < 0 ? '−' : '';
   el.transposeOut.textContent = `${sign}${Math.abs(state.transpose)}`;
@@ -955,6 +957,8 @@ function renderLoop() {
   el.clearLoop.disabled = loopA == null && loopB == null;
   for (const b of zoomButtons) b.disabled = !loaded;
   zoomLoop.disabled = !loaded || !hasLoop();
+  // without both A and B there is no loop: its switch and settings do nothing
+  for (const b of [el.loopOn, $('loopSpeedUp'), $('loopZoom'), el.loopPause]) b.disabled = !hasLoop();
 }
 function renderTime() {
   const d = audio.duration || 0;
@@ -2843,6 +2847,8 @@ function setB() {
   if (loopA == null) loopA = 0;
   if (t <= loopA + 0.2) return;
   loopB = t;
+  state.loop = true;   // setting B switches the loop on
+  save();
   renderLoop();
 }
 el.setA.addEventListener('click', setA);
@@ -2856,7 +2862,7 @@ el.markerRemove.addEventListener('click', () => {
   el.markerDialog.close();
 });
 el.clearLoop.addEventListener('click', () => { loopA = loopB = null; renderLoop(); });
-const toggleLoop = () => { state.loop = !state.loop; prepareLoop(); save(); renderLoop(); };   // Start Loop: fit the view to A-B at once
+const toggleLoop = () => { if (!hasLoop()) return; state.loop = !state.loop; prepareLoop(); save(); renderLoop(); };   // Start Loop: fit the view to A-B at once
 el.loopOn.addEventListener('click', toggleLoop);
 
 // Keyboard: Space play/pause, arrows seek, [ ] set A/B, L loop on/off, C metronome link button (tap tempo while playing).
