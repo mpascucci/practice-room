@@ -534,7 +534,7 @@ function start() {
   recStop();   // starting or stopping the drone ends a recording
   recBtn.disabled = true;   // and the drone would be heard by the microphone: no recording while it plays
   if (!ctx) buildGraph();
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
   playing = true;
   applyMaster(volToGain(MASTER_VOL), ATTACK / 3);   // bellows fill up
   playBtn.setAttribute('aria-pressed', 'true');

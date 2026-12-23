@@ -510,7 +510,7 @@ function ensureAudio() {
     out.gain.value = shellVol;
     out.connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
   if (state.mode === 'percussion' || instPerc()) loadPerc();
   if (!worker) {
     const src = `let id=null;onmessage=e=>{if(e.data==='start'){clearInterval(id);id=setInterval(()=>postMessage(0),${TICK_MS});}else{clearInterval(id);id=null;}};`;

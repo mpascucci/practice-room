@@ -107,7 +107,7 @@ const LoopEngine = (() => {
     try { const c = ensureCtx(); if (c.state !== 'running') await c.resume(); return c.state === 'running'; } catch { return false; }
   }
   const running = () => !!ctx && ctx.state === 'running';
-  function resume() { if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); }
+  function resume() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
   function setVolume(v) { volume = v; if (master) master.gain.value = v; }
 
   // ----- public: playing -----
