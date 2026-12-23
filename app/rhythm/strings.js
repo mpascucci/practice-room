@@ -11,7 +11,7 @@ I18N.add({
   },
   it: {
     exercise: 'Esercizio',
-    tabRandom: 'Accenti casuali',
+    tabPoly: 'Poliritmi', tabRandom: 'Accenti casuali',
     tabAccuracy: 'Precisione',
     rhythmSubtitle: 'Suona gli accenti generati a caso.',
     precisionSubtitle: 'Segui il metronomo. Cerca di essere preciso a tempi lenti.',
@@ -70,7 +70,7 @@ I18N.add({
   },
   fr: {
     exercise: 'Exercice',
-    tabRandom: 'Accents aléatoires',
+    tabPoly: 'Polyrythmes', tabRandom: 'Accents aléatoires',
     tabAccuracy: 'Précision',
     rhythmSubtitle: 'Jouez les accents générés au hasard.',
     precisionSubtitle: 'Suivez le métronome. Essayez d’être précis à tempo lent.',
@@ -129,7 +129,7 @@ I18N.add({
   },
   es: {
     exercise: 'Ejercicio',
-    tabRandom: 'Acentos aleatorios',
+    tabPoly: 'Polirritmos', tabRandom: 'Acentos aleatorios',
     tabAccuracy: 'Precisión',
     rhythmSubtitle: 'Toca los acentos generados al azar.',
     precisionSubtitle: 'Sigue el metrónomo. Intenta ser preciso a tempos lentos.',
@@ -188,7 +188,7 @@ I18N.add({
   },
   de: {
     exercise: 'Übung',
-    tabRandom: 'Zufällige Akzente',
+    tabPoly: 'Polyrhythmen', tabRandom: 'Zufällige Akzente',
     tabAccuracy: 'Präzision',
     rhythmSubtitle: 'Spiele die zufällig erzeugten Akzente.',
     precisionSubtitle: 'Folge dem Metronom. Versuche, bei langsamen Tempi präzise zu sein.',
@@ -247,7 +247,7 @@ I18N.add({
   },
   pt: {
     exercise: 'Exercício',
-    tabRandom: 'Acentos aleatórios',
+    tabPoly: 'Polirritmos', tabRandom: 'Acentos aleatórios',
     tabAccuracy: 'Precisão',
     rhythmSubtitle: 'Toque os acentos gerados ao acaso.',
     precisionSubtitle: 'Siga o metrônomo. Tente ser preciso em tempos lentos.',
@@ -305,7 +305,7 @@ I18N.add({
     nextAria: 'Próximo compasso: {n} tempos, acentuados: {list}',
   },
   tr: {
-    exercise: 'Alıştırma', tabRandom: 'Rastgele aksanlar', tabAccuracy: 'Hassasiyet',
+    exercise: 'Alıştırma', tabPoly: 'Poliritimler', tabRandom: 'Rastgele aksanlar', tabAccuracy: 'Hassasiyet',
     rhythmSubtitle: 'Rastgele üretilen aksanları çalın.',
     precisionSubtitle: 'Metronomu izleyin. Yavaş tempoda hassas olmaya çalışın.', light: 'Işık',
     avgImprecision: 'Ortalama kayma', missed: 'kaçan:', measureBeats: 'Ölçü vuruşları', beats: 'Vuruş',

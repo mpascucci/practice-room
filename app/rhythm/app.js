@@ -48,10 +48,11 @@ const state = {
   mode: 'click',    // 'click' | 'mute' (light only)
   latency: { mic: null, pad: null },   // s, measured by the calibration (null: not yet), shared by both exercises
   prec: { bpm: 120, mode: 'click', light: true },   // Precision's own: tempo, sound type, the LED bar lit by the clicks
+  poly: { bpm: 60, mode: 'click', n1: 3, n2: 2 },   // Polyrhythms: tempo of the accents, the two numbers
   playing: false,
 };
-const effBpm = () => (ex === 'precision' ? state.prec.bpm : state.bpm * state.mult);
-const settings = () => (ex === 'precision' ? state.prec : state);   // the shown exercise's bpm and mode
+const effBpm = () => (ex === 'poly' ? state.poly.bpm : ex === 'precision' ? state.prec.bpm : state.bpm * state.mult);
+const settings = () => (ex === 'poly' ? state.poly : ex === 'precision' ? state.prec : state);   // the shown exercise's bpm and mode
 
 // A measure: `total` booleans, `active` of them true (accented), at random places (partial Fisher–Yates shuffle).
 function randomMeasure() {
@@ -100,6 +101,9 @@ function load() {
     if (Number.isInteger(p.bpm)) state.prec.bpm = clamp(p.bpm, PREC_MIN_BPM, PREC_MAX_BPM);
     if (['click', 'mute'].includes(p.mode)) state.prec.mode = p.mode;
     if (typeof p.light === 'boolean') state.prec.light = p.light;
+    const q = s.poly ?? {};
+    if (Number.isInteger(q.bpm)) state.poly.bpm = clamp(q.bpm, MIN_BPM, MAX_BPM);
+    for (const k of ['n1', 'n2']) if (Number.isInteger(q[k])) state.poly[k] = clamp(q[k], 1, 9);
     for (const k of ['mic', 'pad']) {
       const v = s.latency?.[k];
       if (Number.isFinite(v) && Math.abs(v) <= CALIB_MAX) state.latency[k] = v;
@@ -186,6 +190,9 @@ function syncInputs() {
   }
   showEff();
   precLight.setAttribute('aria-checked', state.prec.light);
+  $('polyN1').value = state.poly.n1;
+  $('polyN2').value = state.poly.n2;
+  $('polyTempo').value = $('polyTempoRange').value = state.poly.bpm;
 }
 
 // ---------- Audio ----------
@@ -218,14 +225,14 @@ function ensureAudio() {
 }
 
 // The metronome's click: short sine tick.
-function click(time, accent) {
+function click(time, accent, level = 1) {
   if (settings().mode === 'mute') return;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = 'sine';
   osc.frequency.setValueAtTime(accent ? 1760 : 1100, time);
   gain.gain.setValueAtTime(0.0001, time);
-  gain.gain.exponentialRampToValueAtTime(accent ? 0.9 : 0.6, time + 0.002);
+  gain.gain.exponentialRampToValueAtTime(level * (accent ? 0.9 : 0.6), time + 0.002);
   gain.gain.exponentialRampToValueAtTime(0.0001, time + (accent ? 0.08 : 0.05));
   osc.connect(gain).connect(out);
   osc.start(time);
@@ -234,6 +241,7 @@ function click(time, accent) {
 
 function scheduler() {
   if (!state.playing) return;
+  if (ex === 'poly') { polySchedule(); return; }
   const horizon = ctx.currentTime + LOOKAHEAD;
   while (nextTime < horizon) {
     // Past the end: on to the upcoming measure, and a new random one after it.
@@ -276,6 +284,7 @@ function draw() {
 function start() {
   ensureAudio();
   state.playing = true;
+  if (ex === 'poly') { polyStart(); return; }
   // The measures on screen play first, in order.
   measure = shown;
   upcoming = shownNext;
@@ -305,6 +314,9 @@ function halt() {
   beats = [];
   setLit(null);
   ledOff();
+  polyLight(-1);
+  $('polyPlay').setAttribute('aria-pressed', 'false');
+  $('polyPlay').setAttribute('aria-label', t('play'));
   ui.play.setAttribute('aria-pressed', 'false');
   ui.play.setAttribute('aria-label', t('play'));
   UI.precision.play.hidden = true;
@@ -360,7 +372,7 @@ function setTempo(bpm) {
   bpm = clamp(Math.round(bpm), prec ? PREC_MIN_BPM : MIN_BPM, prec ? PREC_MAX_BPM : MAX_BPM);
   if (!Number.isFinite(bpm)) return;
   settings().bpm = bpm;
-  ui.tempoRange.value = bpm;
+  (ex === 'poly' ? $('polyTempoRange') : ui.tempoRange).value = bpm;
   showEff();
   save();
 }
@@ -447,6 +459,10 @@ const stepActions = {
   tempoBig: (d) => setTempo(settings().bpm + 5 * d),  // −5/+5 at the ends of the slider
   total: (d) => setTotal(state.total + d),
   active: (d) => setActive(state.active + d),
+  polyN1: (d) => setPoly('n1', state.poly.n1 + d),
+  polyN2: (d) => setPoly('n2', state.poly.n2 + d),
+  polyTempo: (d) => setTempo(state.poly.bpm + d),
+  polyTempoBig: (d) => setTempo(state.poly.bpm + 5 * d),
 };
 document.querySelectorAll('[data-step]').forEach((btn) => {
   let holdTimer = 0;
@@ -466,6 +482,11 @@ document.querySelectorAll('[data-step]').forEach((btn) => {
 // ←/→ = tempo ∓1 (Shift: ∓5), ↑/↓ = beats (Precision: no tap tempo or beats).
 document.addEventListener('keydown', (e) => {
   if (calibDialog.open) return;   // its own keys (Escape, Enter, Space on its buttons)
+  if (ex === 'poly' && e.key === ' ' && !(e.target instanceof HTMLInputElement && e.target.type !== 'range')) {
+    e.preventDefault();   // no tap pad here: Space = play / stop
+    if (!e.repeat) toggle();
+    return;
+  }
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range' && e.target.type !== 'radio') return;
   if (e.key === ' ' && !(e.target instanceof HTMLSelectElement)) {
     e.preventDefault();   // no click of a focused button, no pick of a radio
@@ -496,7 +517,7 @@ if (EMBEDDED) document.documentElement.classList.add('embedded');
 
 function report() {
   if (!EMBEDDED) return;
-  const info = ex === 'precision' ? `${effBpm()} BPM` : `${effBpm()} BPM · ${state.active}/${state.total}`;
+  const info = ex !== 'random' ? `${effBpm()} BPM` : `${effBpm()} BPM · ${state.active}/${state.total}`;
   parent.postMessage({ type: 'status', app: 'rhythm', playing: state.playing, info }, '*');
 }
 
@@ -964,6 +985,7 @@ if (matchMedia('(pointer: coarse)').matches) {
 I18N.onChange(() => {
   render();
   for (const u of Object.values(UI)) u.play.setAttribute('aria-label', t(state.playing && u === ui ? 'stop' : 'play'));
+  $('polyPlay').setAttribute('aria-label', t(state.playing && ex === 'poly' ? 'stop' : 'play'));
   if (tapInfo.textContent) tapInfo.textContent = t('tapAgain');
 });
 
@@ -979,9 +1001,11 @@ function showTab(tab) {
     other.tabIndex = other === tab ? 0 : -1;
     document.getElementById(other.getAttribute('aria-controls')).hidden = other !== tab;
   }
-  ex = tab.id === 'tab-precision' ? 'precision' : 'random';
-  ui = UI[ex];
-  render(nextMeasure(), nextMeasure());
+  ex = tab.id.slice('tab-'.length);
+  if (ex !== 'poly') {   // Polyrhythms has its own controls and rings
+    ui = UI[ex];
+    render(nextMeasure(), nextMeasure());
+  }
   report();
 }
 tabs.forEach((tab, i) => {
@@ -1054,6 +1078,96 @@ precLight.addEventListener('click', () => {
   save();
 });
 
+// ---------- Polyrhythms ----------
+// Two rings of n1 × n2 LEDs aligned radially, played on one step clock: the outer ring has a normal beat every n1
+// steps, the inner one an accent every n2 steps. The tempo is the accents'. The first step is at the top, clockwise.
+const polyRings = $('polyRings');
+let polyStep = 0;      // the next step to schedule
+let polyQueue = [];    // scheduled steps awaiting display
+let polyLeds = [];     // per ring, its LEDs
+function polyDraw() {
+  const { n1, n2 } = state.poly, n = n1 * n2;
+  const svg = (tag, attrs) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  };
+  const at = (r, a) => `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}`;
+  polyRings.replaceChildren();
+  polyLeds = [[82, 96, n1, 'normal'], [60, 74, n2, 'accent']].map(([r0, r1, every, kind]) => {
+    polyRings.append(svg('circle', { class: 'housing', r: (r0 + r1) / 2, 'stroke-width': r1 - r0 + 6 }));
+    return Array.from({ length: n }, (_, i) => {
+      const gap = Math.min(0.025, Math.PI / n / 4);
+      const a = (i - 0.5) * 2 * Math.PI / n + gap, b = (i + 0.5) * 2 * Math.PI / n - gap;
+      const large = b - a > Math.PI ? 1 : 0;
+      // a single LED (1 × 1) is the whole ring
+      const led = n === 1 ? svg('circle', { r: (r0 + r1) / 2, fill: 'none', 'stroke-width': r1 - r0, class: 'whole' })
+        : svg('path', { d: `M${at(r1, a)}A${r1} ${r1} 0 ${large} 1 ${at(r1, b)}L${at(r0, b)}A${r0} ${r0} 0 ${large} 0 ${at(r0, a)}Z` });
+      led.classList.add(i % every ? 'silent' : kind);
+      polyRings.append(led);
+      return led;
+    });
+  });
+}
+// Lights the step's LED in both rings (-1: none).
+function polyLight(step) {
+  for (const ring of polyLeds) ring.forEach((led, i) => led.classList.toggle('lit', i === step));
+}
+function polySchedule() {
+  const { n1, n2, bpm } = state.poly;
+  const horizon = ctx.currentTime + LOOKAHEAD;
+  while (nextTime < horizon) {
+    const normal = polyStep % n1 === 0, accent = polyStep % n2 === 0;
+    const level = normal && accent ? 0.65 : 1;   // together: quieter each, not to clip
+    if (normal) click(nextTime, false, level);
+    if (accent) click(nextTime, true, level);
+    polyQueue.push({ step: polyStep, t: nextTime });
+    nextTime += 60 / bpm / n2;   // n2 steps from an accent to the next
+    polyStep = (polyStep + 1) % (n1 * n2);
+  }
+}
+function polyAnimate() {
+  const now = ctx.currentTime - outLatency();
+  let due = null;
+  while (polyQueue.length && polyQueue[0].t <= now) due = polyQueue.shift();
+  if (due) polyLight(due.step);
+  rafId = requestAnimationFrame(polyAnimate);
+}
+function polyStart() {
+  polyStep = 0;
+  polyQueue = [];
+  nextTime = ctx.currentTime + 0.06;
+  polySchedule();
+  worker.postMessage('start');
+  rafId = requestAnimationFrame(polyAnimate);
+  $('polyPlay').setAttribute('aria-pressed', 'true');
+  $('polyPlay').setAttribute('aria-label', t('stop'));
+  requestWakeLock();
+  report();
+  checkBlocked();
+}
+// A new n1 or n2: new rings; while playing, again from the first step.
+function setPoly(key, value) {
+  value = clamp(Math.round(value), 1, 9);
+  if (value === state.poly[key]) return;
+  state.poly[key] = value;
+  $(key === 'n1' ? 'polyN1' : 'polyN2').value = value;
+  polyDraw();
+  if (state.playing && ex === 'poly') {
+    polyStep = 0;
+    polyQueue = [];
+  }
+  save();
+}
+$('polyPlay').addEventListener('click', toggle);
+bindNumber($('polyN1'), (v) => setPoly('n1', v));
+bindNumber($('polyN2'), (v) => setPoly('n2', v));
+bindNumber($('polyTempo'), setTempo);
+$('polyTempoRange').addEventListener('input', () => {
+  setTempo($('polyTempoRange').valueAsNumber);
+  $('polyTempo').value = state.poly.bpm;
+});
+
 // ---------- Collapsible controls (Random accents; as the metronome's) ----------
 // Collapsed, the tempo slider (with its -5 / +5) and Play move to the mini bar (same nodes, so their
 // listeners go along). Phones in landscape collapse it automatically, without saving; a game opens it (the pad is
@@ -1090,5 +1204,6 @@ LANDSCAPE.addEventListener('change', syncDrawer);
 load();
 render(randomMeasure(), randomMeasure());
 syncInputs();
+polyDraw();
 report();
 syncDrawer();

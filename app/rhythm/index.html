@@ -15,6 +15,7 @@
     <div class="dlg-tabs modes" role="tablist" aria-label="Exercise" data-i18n-attr="aria-label:exercise">
       <button type="button" role="tab" id="tab-random" aria-controls="panel-random" aria-selected="true" data-i18n="tabRandom">Random accents</button>
       <button type="button" role="tab" id="tab-precision" aria-controls="panel-precision" aria-selected="false" tabindex="-1" data-i18n="tabAccuracy">Precision</button>
+      <button type="button" role="tab" id="tab-poly" aria-controls="panel-poly" aria-selected="false" tabindex="-1" data-i18n="tabPoly">Polyrhythms</button>
     </div>
 
     <!-- the tab panels: display: contents (style.css), so their children stay the flex items of .app -->
@@ -212,6 +213,53 @@
         </div>
       </div>
     </div>
+    </div>
+    <!-- Polyrhythms: two rings of n1 × n2 LEDs on one step clock (app.js "Polyrhythms") -->
+    <div class="tab-panel" id="panel-poly" role="tabpanel" aria-labelledby="tab-poly" hidden>
+      <div class="controls">
+        <div class="field">
+          <label for="polyN1"><i class="dot normal"></i> n1</label>
+          <div class="stepper">
+            <button type="button" data-step="polyN1" data-dir="-1" aria-label="n1 −1">−</button>
+            <input id="polyN1" type="number" inputmode="numeric" min="1" max="9" step="1" value="3">
+            <button type="button" data-step="polyN1" data-dir="1" aria-label="n1 +1">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="polyN2"><i class="dot accent"></i> n2</label>
+          <div class="stepper">
+            <button type="button" data-step="polyN2" data-dir="-1" aria-label="n2 −1">−</button>
+            <input id="polyN2" type="number" inputmode="numeric" min="1" max="9" step="1" value="2">
+            <button type="button" data-step="polyN2" data-dir="1" aria-label="n2 +1">+</button>
+          </div>
+        </div>
+      </div>
+
+      <svg class="poly-rings" id="polyRings" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+
+      <div class="poly-bar">
+        <div class="controls">
+          <div class="field tempo">
+            <label for="polyTempo" data-i18n="tempo">Tempo <span class="unit">BPM</span></label>
+            <div class="tempo-row">
+              <div class="stepper">
+                <button type="button" data-step="polyTempo" data-dir="-1" aria-label="Slower" data-i18n-attr="aria-label:slower">−</button>
+                <input id="polyTempo" type="number" inputmode="numeric" min="5" max="300" step="1" value="60">
+                <button type="button" data-step="polyTempo" data-dir="1" aria-label="Faster" data-i18n-attr="aria-label:faster">+</button>
+              </div>
+            </div>
+            <div class="tempo-slider">
+              <button type="button" class="nudge" data-step="polyTempoBig" data-dir="-1" aria-label="Slower by 5" data-i18n-attr="aria-label:slowerBig">−5</button>
+              <input id="polyTempoRange" type="range" min="5" max="300" step="5" value="60" aria-label="Tempo slider" data-i18n-attr="aria-label:tempoSlider">
+              <button type="button" class="nudge" data-step="polyTempoBig" data-dir="1" aria-label="Faster by 5" data-i18n-attr="aria-label:fasterBig">+5</button>
+            </div>
+          </div>
+        </div>
+        <button class="play" id="polyPlay" type="button" aria-pressed="false" aria-label="Play" data-i18n-attr="aria-label:play">
+          <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+        </button>
+      </div>
     </div>
   </main>
 
