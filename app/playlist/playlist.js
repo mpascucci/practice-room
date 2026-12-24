@@ -1143,7 +1143,7 @@
         file.append(line);
       }
       // the audio (in a ZIP only), with its size
-      const keys = [...new Set(p.songs.filter(whole).map(keyOf))], bytes = keys.reduce((n, k) => n + (stored.get(k)?.size || heard.get(k)?.size || 0), 0);
+      const keys = [...new Set(p.songs.map(keyOf).filter(Boolean))], bytes = keys.reduce((n, k) => n + (stored.get(k)?.size || heard.get(k)?.size || 0), 0);
       const [line, audio] = check('plAudio', bytes ? `${text('exportAudio')} (${fmtBytes(bytes)})` : text('exportAudio'), saved.audio && !!keys.length);
       audio.disabled = !keys.length;
       file.append(line);
@@ -1226,22 +1226,24 @@
     catch (err) {
       console.error('ZIP export', err);
       const why = `${err?.name}: ${err?.message}`;
-      notice(err?.song ? text('exportFailedSong', { t: err.song, why }) : `${text('exportFailed')} (${why})`);
+      notice(err?.missing ? text('exportMissing', { t: err.song }) : err?.song ? text('exportFailedSong', { t: err.song, why }) : `${text('exportFailed')} (${why})`);
     }
     working--;
   }
   // The ZIP: the same page, and beside it, if asked, the songs' audio, stored as it is (already compressed). `audio` in the page's
-  // data says which file is which: [{ key (fingerprint), path, name, type }]. A song whose whole audio is not at hand
-  // (never its clip) goes without. The output is gathered in Blobs, so that the archive is never whole in JS memory.
+  // data says which file is which: [{ key (fingerprint), path, name, type }]. The audio stored on the device (IndexedDB),
+  // else the original file (picked this session, or open in the player); neither: an error names the song (never its clip). The output is gathered in Blobs, so that the archive is never whole in JS memory.
   async function buildZip(p, choice) {
     const files = [], used = new Set();
     for (const [i, song] of (choice.audio ? p.songs : []).entries()) {
       const key = keyOf(song);
       if (!key || used.has(key)) continue;
-      let blob = heard.get(key);
-      if (!blob && stored.has(key)) blob = await songGet(key).catch(() => null);
-      if (!blob) blob = await host.playerAudio(key).catch(() => null);
-      if (!blob) continue;
+      let blob = stored.has(key) ? await songGet(key).catch(() => null) : null;
+      if (!blob) {   // not stored any more: the original file, which may have been moved or changed since
+        blob = heard.get(key) || await host.playerAudio(key).catch(() => null);
+        try { await blob.slice(0, 1).arrayBuffer(); }
+        catch { throw Object.assign(new Error('audio not found'), { song: song.title, missing: true }); }
+      }
       used.add(key);
       const name = blob.name || song.player.data.file.name || song.title, ext = /\.[a-z0-9]{1,5}$/i.exec(name)?.[0] || '';
       files.push({ key, blob, name, song: song.title, type: blob.type || '', path: `audio/${String(i + 1).padStart(2, '0')} ${fileBase(song.title)}${ext}` });

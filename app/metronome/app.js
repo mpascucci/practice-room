@@ -1498,7 +1498,7 @@ document.querySelectorAll('[data-step]').forEach((btn) => {
   btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); step(); } });
 });
 
-// Keyboard: Space = play/stop, T = tap, ←/→ = tempo ∓1 (Shift: ∓5), ↑/↓ = beats.
+// Keyboard: Space = play/stop, T = tap, ←/→ = tempo ∓1 (Shift: ∓5), ↑/↓ = tempo ±5.
 document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;   // a dialog handles its own keys
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
@@ -1512,8 +1512,8 @@ document.addEventListener('keydown', (e) => {
       if (!e.repeat) tap(); break;
     case 'ArrowRight': e.preventDefault(); setTempo(state.bpm + big); syncInputs(); break;
     case 'ArrowLeft':  e.preventDefault(); setTempo(state.bpm - big); syncInputs(); break;
-    case 'ArrowUp':    e.preventDefault(); setBeatCount(beatCount() + 1); syncInputs(); break;
-    case 'ArrowDown':  e.preventDefault(); setBeatCount(beatCount() - 1); syncInputs(); break;
+    case 'ArrowUp':    e.preventDefault(); setTempo(state.bpm + 5); syncInputs(); break;
+    case 'ArrowDown':  e.preventDefault(); setTempo(state.bpm - 5); syncInputs(); break;
   }
 });
 
