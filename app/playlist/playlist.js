@@ -1223,7 +1223,11 @@
     working++;
     notice(text('zipping'));
     try { download(await buildZip(p, choice), `${fileBase(p.name)}_1PR-playlist.zip`); }
-    catch { notice(text('exportFailed')); }
+    catch (err) {
+      console.error('ZIP export', err);
+      const why = `${err?.name}: ${err?.message}`;
+      notice(err?.song ? text('exportFailedSong', { t: err.song, why }) : `${text('exportFailed')} (${why})`);
+    }
     working--;
   }
   // The ZIP: the same page, and beside it, if asked, the songs' audio, stored as it is (already compressed). `audio` in the page's
@@ -1240,7 +1244,7 @@
       if (!blob) continue;
       used.add(key);
       const name = blob.name || song.player.data.file.name || song.title, ext = /\.[a-z0-9]{1,5}$/i.exec(name)?.[0] || '';
-      files.push({ key, blob, name, type: blob.type || '', path: `audio/${String(i + 1).padStart(2, '0')} ${fileBase(song.title)}${ext}` });
+      files.push({ key, blob, name, song: song.title, type: blob.type || '', path: `audio/${String(i + 1).padStart(2, '0')} ${fileBase(song.title)}${ext}` });
     }
     const page = await buildPage(p, choice, files.map(({ key, path, name, type }) => ({ key, path, name, type })));
     const parts = [];
@@ -1259,7 +1263,7 @@
       entry.push(new Uint8Array(0), true);
     };
     await add(`${fileBase(p.name)}.html`, new Blob([page]));
-    for (const f of files) await add(f.path, f.blob);
+    for (const f of files) await add(f.path, f.blob).catch((err) => { throw Object.assign(new Error(err?.message), { name: err?.name, song: f.song }); });   // the toast names the song
     zip.end();
     if (failed) throw failed;
     flush();
