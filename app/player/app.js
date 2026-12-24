@@ -62,7 +62,7 @@ function load() {
     if (s && INTRO_MODES.includes(s.introMode)) state.introMode = s.introMode;
     if (s && typeof s.introOn === 'boolean') state.introOn = s.introOn;
     else if (s && INTRO_MODES.includes(s.introMode)) state.introOn = true;   // saved before the toggle: a chosen intro was on
-    if (s && Number.isFinite(s.introRewind)) state.introRewind = Math.min(10, Math.max(1, Math.round(s.introRewind * 2) / 2));
+    if (s && Number.isFinite(s.introRewind)) state.introRewind = Math.min(10, Math.max(1, s.introRewind));
     if (s && Number.isFinite(s.speedUpPct)) state.speedUpPct = clampInt(s.speedUpPct, 1, 50);
     if (s && Number.isFinite(s.speedUpEvery)) state.speedUpEvery = clampInt(s.speedUpEvery, 1, 20);
     if (s && Number.isFinite(s.speedUpFrom)) state.speedUpFrom = clampInt(s.speedUpFrom, SPEED_MIN, SPEED_MAX);
@@ -2406,10 +2406,11 @@ function renderIntro() {
   introRewind.value = state.introRewind;
   introRewind.disabled = state.introMode !== 'rewind';
   fill(introRewind, state.introRewind, 1, 10);
-  $('introRewindOut').textContent = `${state.introRewind} s`;
+  const shownSec = Math.round(state.introRewind * 10) / 10;   // a dragged length has more decimals
+  $('introRewindOut').textContent = `${shownSec} s`;
   // the time is set at 100 % speed: the rewound span is track time, so at other speeds it lasts introRewind / speed
   const realSec = Math.round(state.introRewind * 100 / state.speed * 10) / 10;
-  $('introRewindHint').textContent = t('introRewindHint', { n: state.introRewind })
+  $('introRewindHint').textContent = t('introRewindHint', { n: shownSec })
     + ' ' + t('introRewindNote')
     + (state.speed !== 100 ? ' ' + t('introRewindAtSpeed', { p: state.speed, m: realSec }) : '');
   $('loopIntro').setAttribute('aria-pressed', state.introOn);
@@ -2636,8 +2637,8 @@ function hitBarHandle(clientX, clientY) {
   }
   return best;
 }
-// The intro's handle, at its start: dragging it (mouse or touch) sets the length of a Rewind intro, in the slider's
-// steps and limits; any other intro mode becomes Rewind. Applied while dragging, saved on release.
+// The intro's handle, at its start: dragging it (mouse or touch) sets the length of a Rewind intro, continuously
+// (the slider steps by 0.5 s) within the slider's limits; any other intro mode becomes Rewind. Applied while dragging, saved on release.
 const INTRO_HANDLE = 12;   // px, its height
 function hitIntroHandle(clientX, clientY, pointerType) {
   if (!loaded || !audio.duration) return false;
@@ -2648,7 +2649,7 @@ function hitIntroHandle(clientX, clientY, pointerType) {
     && Math.abs(clientX - xOfTime(intro[0])) <= (touch ? HANDLE_TOUCH_X : LIMIT_PX);
 }
 function introDragTo(x) {
-  const sec = Math.round((introAnchor() - timeAtX(x)) * 2) / 2;
+  const sec = introAnchor() - timeAtX(x);
   state.introMode = 'rewind';
   state.introRewind = Math.min(+introRewind.max, Math.max(+introRewind.min, sec));
   renderIntro();
