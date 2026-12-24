@@ -957,6 +957,7 @@ function renderLoop() {
   el.clearLoop.disabled = loopA == null && loopB == null;
   for (const b of zoomButtons) b.disabled = !loaded;
   zoomLoop.disabled = !loaded || !hasLoop();
+  renderEdit();
   // without both A and B there is no loop: its switch and settings do nothing
   for (const b of [el.loopOn, $('loopSpeedUp'), $('loopZoom'), el.loopPause]) b.disabled = !hasLoop();
 }
@@ -1775,6 +1776,7 @@ function unloadTrack() {
   loopA = loopB = null;
   clearMarkers();
   startMark = null;
+  undoStack = [];
   trackName = '';
   takeUnsaved = false;
   viewStart = 0; viewSpan = 1;
@@ -1900,6 +1902,7 @@ function openFile(file, isTake = false, restored = false) {
   loopA = loopB = null;
   clearMarkers();
   startMark = null;
+  undoStack = [];
   loaded = false;
   peaks = null;
   LoopEngine.clear();
@@ -2156,7 +2159,7 @@ function encodeWav(buf, gain, ceil) {
 }
 
 // Swap the audio for another rendering of the same track: unlike openFile, markers, loop, start mark and per-track memory stay.
-function replaceAudio(file) {
+function replaceAudio(file, unsaved = true) {
   if (playing) stop();
   if (url) URL.revokeObjectURL(url);
   url = URL.createObjectURL(file);
@@ -2169,8 +2172,8 @@ function replaceAudio(file) {
   rawPeak = 0;
   renderEnabled();
   computePeaks(file, ++loadToken);
-  keepAudio(file, true);
-  takeUnsaved = true;
+  keepAudio(file, unsaved);
+  takeUnsaved = unsaved;
   audio.src = url;
   renderSpeed();
 }
@@ -2183,6 +2186,7 @@ async function applyNormalize() {
     const buf = await new Ctx(1, 1, 44100).decodeAudioData(await file.arrayBuffer());
     if (token !== loadToken) return;   // another file was opened meanwhile
     const blob = encodeWav(buf, gain, NORM_CEIL);
+    undoStack = [];   // Undo would take the normalization back too
     replaceAudio(new File([blob], `${trackName.replace(/-normalized$/, '')}-normalized.wav`, { type: 'audio/wav' }));
     el.normDialog.close();
   } catch {
@@ -2191,6 +2195,102 @@ async function applyNormalize() {
     el.normOk.disabled = false;
   }
 }
+// ---------- Delete a region ----------
+// Waveform menu: the audio between a and b (track seconds; the A-B region, or markers / the start or end of the track) is
+// removed and the rest reloaded as a WAV, like Normalize. Markers, loop, start mark and beat grid move with their audio;
+// markers inside the region are removed, and so is the one at b if there is one at a (both would fall on the join). The new audio has another fingerprint: the per-file
+// memory moves to it.
+// Undo (toolbar, like Delete): what each delete replaced, for the loaded track; in memory only, so not after a reload.
+let cutting = false;
+const UNDO_MAX = 10;
+let undoStack = [];
+// a region can be deleted if it is long enough, and so is what would be left
+const canCut = (a, b) => b - a >= MIN_LOOP && audio.duration - (b - a) >= MIN_LOOP;
+function renderEdit() {
+  $('cutSelection').disabled = !(loaded && peaks && !cutting && hasLoop() && canCut(loopA, loopB));
+  $('undoCut').disabled = !(loaded && !cutting && undoStack.length);
+}
+// The per-file memory follows the audio: the entry of `from` is dropped, the current state is saved under `to`.
+function moveMemory(from, to) {
+  trackKey = to;
+  trackSynced = true;
+  lastSnap = '';
+  persistTrack();
+  if (from && from !== to) {
+    const files = readFiles();
+    delete files[from];
+    writeFiles(files);
+  }
+  report();
+}
+// replaceAudio, then the playhead on the start mark and the whole track in view
+function swapAudio(file, unsaved) {
+  const mark = startMark ?? 0;
+  replaceAudio(file, unsaved);
+  // once loaded (the durationchange handler, which runs first, puts the playhead on 0)
+  audio.addEventListener('loadedmetadata', () => { audio.currentTime = mark; }, { once: true });
+  markerKey = '';
+  preparedLoop = markLoop = '';
+  resetView();
+}
+function undoCut() {
+  if (cutting || !loaded || !undoStack.length) return;
+  if (playing) stop();
+  const u = undoStack.pop(), from = trackKey;
+  ({ markers, markerSeq, loopA, loopB, startMark, beatGrid } = u);
+  swapAudio(u.file, u.unsaved);
+  moveMemory(from, u.key);
+}
+async function cutRegion(a, b) {
+  const file = curFile, token = loadToken;
+  if (cutting || !file) return;
+  cutting = true;
+  renderEdit();
+  if (playing) stop();
+  persistTrack();
+  setWaveLoading(true);
+  try {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const buf = await new Ctx(1, 1, 44100).decodeAudioData(await file.arrayBuffer());
+    const rate = buf.sampleRate, from = Math.round(a * rate), to = Math.min(buf.length, Math.round(b * rate));
+    const length = buf.length - (to - from);
+    const data = Array.from({ length: buf.numberOfChannels }, (_, c) => {
+      const src = buf.getChannelData(c), out = new Float32Array(length);
+      out.set(src.subarray(0, from));
+      out.set(src.subarray(to), from);
+      return out;
+    });
+    const blob = encodeWav({ numberOfChannels: data.length, length, sampleRate: rate, getChannelData: (c) => data[c] }, 1, 1);
+    const cut = new File([blob], `${trackName.replace(/-cut$/, '')}-cut.wav`, { type: 'audio/wav' });
+    const key = await fingerprint(cut);
+    if (token !== loadToken) return;   // another file was opened meanwhile
+
+    // what Undo puts back
+    undoStack.push({ file, key: trackKey, unsaved: takeUnsaved, markers: markers.map((m) => ({ ...m })), markerSeq, loopA, loopB, startMark, beatGrid: beatGrid && { ...beatGrid } });
+    if (undoStack.length > UNDO_MAX) undoStack.shift();
+
+    const len = b - a, shift = (t) => (t <= a ? t : t >= b ? t - len : a);
+    const twoMarkers = markers.some((m) => m.t === a);
+    markers = markers.filter((m) => !(m.t > a && m.t < b) && !(twoMarkers && m.t === b)).map((m) => ({ ...m, t: shift(m.t) }));
+    if (loopA != null) loopA = shift(loopA);
+    if (loopB != null) loopB = shift(loopB);
+    if (hasLoop() && loopB - loopA < MIN_LOOP) loopA = loopB = null;   // the loop was (almost) all in the region
+    startMark = shift(startMark ?? 0);
+    // the grid is evenly spaced, so it can follow one side only: the one its origin is on (cut at 0: what is left)
+    if (beatGrid && (a <= 0 || beatGrid.t0 >= b)) beatGrid = { ...beatGrid, t0: beatGrid.t0 - len };
+
+    const oldKey = trackKey;
+    swapAudio(cut, true);
+    moveMemory(oldKey, key);
+  } catch {
+    recMessage(t('cutFailed'), true);
+  } finally {
+    cutting = false;
+    renderEdit();
+    if (token === loadToken) setWaveLoading(false);   // else the new audio's decoding owns the animation
+  }
+}
+
 el.normalize.addEventListener('click', openNormalize);
 el.normLimit.addEventListener('input', renderNorm);
 el.normCancel.addEventListener('click', () => el.normDialog.close());
@@ -2548,6 +2648,15 @@ function setLoopLimits(a, b) {
   markLoop = '';   // the mark moved with A, not by hand: the next play still fits the view to the new loop
   renderLoop();
 }
+// The time at clientX, on a marker if one is within SNAP_PX (the nearest): for a dragged loop limit.
+function snapToMarker(clientX) {
+  let t = timeAtX(clientX), best = SNAP_PX + 1;
+  for (const m of markers) {
+    const dist = Math.abs(clientX - xOfTime(m.t));
+    if (dist < best) { best = dist; t = m.t; }
+  }
+  return t;
+}
 function seekAtX(clientX) {
   if (!loaded || !audio.duration) return;
   // Magnetic markers, loop limits (A, B) and major beat ticks (first beat of each measure, while the beat grid is shown): a click within
@@ -2660,7 +2769,7 @@ box.addEventListener('pointermove', (e) => {
       if (['limit', 'loopMove', 'loop'].includes(sel.mode)) pauseForDrag();
     }
     if (sel.active && sel.mode === 'limit') {
-      const t = timeAtX(e.clientX), d = audio.duration;
+      const t = snapToMarker(e.clientX), d = audio.duration;
       // The dragged bar can cross the other one: A and B then swap (the range is always [lo, hi], at least MIN_LOOP).
       const other = sel.which === 'A' ? loopB : (loopA ?? 0);
       let a, b;
@@ -2785,7 +2894,7 @@ function markerRange(t) {
 }
 
 // Zoom bar above the waveform. "Playback start" = the start mark (the playhead if there is none).
-const zoomButtons = document.querySelectorAll('.zoom-bar button'), zoomLoop = $('zoomLoop');
+const zoomButtons = document.querySelectorAll('.zoom-bar button:not(.edit-btn)'), zoomLoop = $('zoomLoop');
 const zoomFrom = () => startMark ?? audio.currentTime;
 $('zoomAll').addEventListener('click', resetView);
 // Small displays have no zoom bar: its first three buttons (the same nodes) sit right of (i) instead.
@@ -2810,14 +2919,23 @@ for (const b of document.querySelectorAll('.zoom-bar [data-zoom]')) b.addEventLi
 
 // Right click (mouse): a menu at the pointer. "Loop between markers": A and B go to the markers around the clicked
 // point, or to the start / end of the audio where there is none.
-const waveMenu = $('waveMenu'), loopBetween = $('loopBetween');
+const waveMenu = $('waveMenu'), loopBetween = $('loopBetween'), deleteRegion = $('deleteRegion');
 let menuRange = null;   // [a, b] seconds, from where the menu was opened
+let cutRange = null;    // [a, b] seconds to delete: the A-B region if clicked inside it, else menuRange
 box.addEventListener('contextmenu', (e) => {
   if (e.pointerType === 'touch') return;
   e.preventDefault();
   if (!loaded || !audio.duration) return;
   menuRange = markerRange(timeAtX(e.clientX));
   loopBetween.disabled = menuRange[1] - menuRange[0] < MIN_LOOP;
+  // inside the A-B region (also with the loop off), Delete takes that region; elsewhere the one between the markers
+  const at = timeAtX(e.clientX), inLoop = hasLoop() && at >= loopA && at <= loopB;
+  cutRange = inLoop ? [loopA, loopB] : menuRange;
+  deleteRegion.dataset.i18n = inLoop ? 'deleteSelected' : 'deleteRegion';
+  I18N.apply(waveMenu);
+  // without markers or selection the region is the whole track: nothing would be left
+  const len = cutRange[1] - cutRange[0];
+  deleteRegion.disabled = !(inLoop || markers.length) || !peaks || cutting || len < MIN_LOOP || audio.duration - len < MIN_LOOP;
   waveMenu.showModal();
   waveMenu.style.left = `${Math.max(0, Math.min(e.clientX, innerWidth - waveMenu.offsetWidth - 4))}px`;
   waveMenu.style.top = `${Math.max(0, Math.min(e.clientY, innerHeight - waveMenu.offsetHeight - 4))}px`;
@@ -2827,6 +2945,13 @@ loopBetween.addEventListener('click', () => {
   pauseForDrag();   // as for a dragged loop: play on from the new A
   setLoopRegion(...menuRange);
   if (dragPaused) { dragPaused = false; start(); }
+});
+$('cutSelection').addEventListener('click', () => { if (hasLoop()) cutRegion(loopA, loopB); });
+$('undoCut').addEventListener('click', undoCut);
+deleteRegion.addEventListener('click', async () => {
+  waveMenu.close();
+  const range = cutRange, text = deleteRegion.dataset.i18n === 'deleteSelected' ? 'confirmDeleteSelected' : 'confirmDeleteRegion';
+  if (largeScreen.matches || await confirmBox(text, 'remove')) cutRegion(...range);   // large screens have Undo
 });
 waveMenu.addEventListener('click', (e) => { if (e.target === waveMenu) waveMenu.close(); });   // backdrop click
 waveMenu.addEventListener('contextmenu', (e) => { e.preventDefault(); if (e.target === waveMenu) waveMenu.close(); });

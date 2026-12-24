@@ -37,6 +37,10 @@
 
     <section class="seek" aria-label="Position" data-i18n-attr="aria-label:position">
       <div class="zoom-bar" role="group" aria-label="Zoom" data-i18n-attr="aria-label:gZoom">
+        <span class="edit-bar">   <!-- left of the row -->
+          <button type="button" class="edit-btn" id="cutSelection" disabled aria-label="Delete selected region" title="Delete selected region" data-i18n-attr="aria-label:deleteSelected title:deleteSelected"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg></button>
+          <button type="button" class="edit-btn" id="undoCut" disabled aria-label="Undo delete" title="Undo delete" data-i18n-attr="aria-label:undoDelete title:undoDelete"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        </span>
         <!-- Google Material Icons "zoom_in" (Apache 2.0) -->
         <svg class="zoom-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zM12 10h-2v2H9v-2H7V9h2V7h1v2h2v1z"/></svg>
         <button type="button" id="zoomAll" disabled aria-label="Show the whole audio" title="Show the whole audio" data-i18n-attr="aria-label:zoomAll title:zoomAll">100%</button>
@@ -169,6 +173,7 @@
         <dt data-i18n="gAddMarker">Add a marker</dt><dd data-mouse="bookmark button or M, then name it" data-touch="bookmark button, then name it" data-i18n-attr="data-mouse:gBookmarkM data-touch:gBookmark"></dd>
         <dt data-i18n="gRename">Edit a marker</dt><dd data-mouse="click its label" data-touch="tap its label" data-i18n-attr="data-mouse:gClickLabel data-touch:gTapLabel"></dd>
         <dt data-i18n="gLoopMarkers">Loop between markers</dt><dd data-mouse="right-click" data-i18n-attr="data-mouse:gRightClick"></dd>
+        <dt data-i18n="gDeleteRegion">Delete audio (loop or between markers)</dt><dd data-mouse="right-click" data-i18n-attr="data-mouse:gRightClick"></dd>
         <dt data-i18n="gLimit">Move a loop limit</dt><dd data-mouse="drag its bar" data-touch="drag its handle" data-i18n-attr="data-mouse:gDragBar data-touch:gDragHandle"></dd>
         <dt data-i18n="gLoopMove">Move the loop</dt><dd data-mouse="drag the A–B line" data-touch="drag the A–B line" data-i18n-attr="data-mouse:gDragLine data-touch:gDragLine"></dd>
         <dt data-i18n="gMove">Move a marker</dt><dd data-mouse="drag its label" data-touch="drag its label" data-i18n-attr="data-mouse:gDragLabel data-touch:gDragLabel"></dd>
@@ -206,8 +211,9 @@
   </dialog>
 
   <!-- Right click on the waveform: its menu, at the pointer -->
-  <dialog id="waveMenu" aria-label="Loop A–B" data-i18n-attr="aria-label:loopAB">
+  <dialog id="waveMenu" aria-label="Markers" data-i18n-attr="aria-label:markers">
     <button type="button" id="loopBetween" data-i18n="loopBetween">Loop between markers</button>
+    <button type="button" id="deleteRegion" data-i18n="deleteRegion">Delete region between markers</button>
   </dialog>
 
   <dialog id="speedUpDialog" aria-labelledby="speedUpTitle">
