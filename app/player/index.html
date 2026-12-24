@@ -212,8 +212,11 @@
 
   <!-- Right click on the waveform: its menu, at the pointer -->
   <dialog id="waveMenu" aria-label="Markers" data-i18n-attr="aria-label:markers">
-    <button type="button" id="loopBetween" data-i18n="loopBetween">Loop between markers</button>
-    <button type="button" id="deleteRegion" data-i18n="deleteRegion">Delete region between markers</button>
+    <div class="menu" role="menu" tabindex="-1" autofocus>   <!-- focused itself, so no item looks chosen on opening -->
+      <button type="button" role="menuitem" id="loopBetween"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1"/></svg><span data-i18n="loopBetween">Loop between markers</span></button>
+      <hr>
+      <button type="button" role="menuitem" id="deleteRegion"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg><span data-i18n="deleteRegion">Delete region between markers</span></button>
+    </div>
   </dialog>
 
   <dialog id="speedUpDialog" aria-labelledby="speedUpTitle">

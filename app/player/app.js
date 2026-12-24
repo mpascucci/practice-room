@@ -593,6 +593,17 @@ function drawWave() {
     if (xb > xa) g.fillRect(xa, 0, xb - xa, h);
   }
 
+  // Intro area, light blue under the waveform; a handle at its start (drawn further down)
+  const intro = d ? introRegion() : null;
+  if (intro) {
+    const xa = Math.max(0, xOf(intro[0])), xb = Math.min(w, xOf(intro[1]));
+    g.save();
+    g.globalAlpha = 0.18;
+    g.fillStyle = colors.start;
+    if (xb > xa) g.fillRect(xa, 0, xb - xa, h);
+    g.restore();
+  }
+
   // waveform: bright before the playhead, dim after
   if (peaks) {
     // fixed bar grid over the whole track, so scrolling only translates the bars (no shimmer)
@@ -716,6 +727,12 @@ function drawWave() {
     g.restore();
   }
 
+  if (cutPreview && d) {
+    const xa = Math.max(0, xOf(cutPreview[0])), xb = Math.min(w, xOf(cutPreview[1]));
+    g.fillStyle = 'rgba(220, 50, 50, 0.4)';
+    if (xb > xa) g.fillRect(xa, 0, xb - xa, h);
+  }
+
   // Loop marks, above the bookmarks and the fixed first beat (the shaded loop region stays under the waveform).
   // Handles: rounded segments 4 px thick (4x the A-B line), in the colour of the A / B bars (the horizontal one at the
   // A-B line's height ly, LOOP_Y; the vertical ones at mid height):
@@ -770,6 +787,53 @@ function drawWave() {
     g.fillRect(cx - 1, 0, 2, h);
     g.fillText(label, left ? cx + 4 : cx - 4 - g.measureText(label).width, 3);
     drawHandle(cx, 24, true);
+  }
+
+  // the loop "Loop between markers" would set: the marks of an A-B loop (region, line, bars with their handles), see-through
+  if (loopPreview && d) {
+    const [xa, xb] = loopPreview.map(xOf);
+    g.save();
+    g.globalAlpha = 0.16;
+    g.fillStyle = colors.accent;
+    g.fillRect(xa, 0, xb - xa, h);
+    g.globalAlpha = 0.5;
+    g.strokeStyle = g.fillStyle = colors.text;
+    g.setLineDash([4, 4]);
+    g.beginPath();
+    g.moveTo(xa, ly);
+    g.lineTo(xb, ly);
+    g.stroke();
+    g.restore();
+    g.save();
+    g.globalAlpha = 0.5;
+    for (const [x, label, left] of [[xa, 'A', true], [xb, 'B', false]]) {
+      if (x < -1 || x > w + 1) continue;
+      const cx = Math.min(w - 1, Math.max(1, x));
+      g.fillStyle = colors.text;
+      g.fillRect(cx - 1, 0, 2, h);
+      g.fillText(label, left ? cx + 4 : cx - 4 - g.measureText(label).width, 3);
+      drawHandle(cx, 24, true);
+    }
+    const mid2 = (xa + xb) / 2, len = Math.min(24, (xb - xa) / 2);
+    if (len > 3) drawHandle(mid2, len);
+    g.restore();
+  }
+
+  // the intro's handle, at its start: a tiny blue segment at mid height, dragged to set its length
+  if (intro) {
+    const x = xOf(intro[0]);
+    if (x >= 0 && x <= w) {
+      const cx = Math.min(w - 2, Math.max(2, x));
+      g.save();
+      g.strokeStyle = colors.start;
+      g.lineWidth = 4;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(cx, mid - INTRO_HANDLE / 2);
+      g.lineTo(cx, mid + INTRO_HANDLE / 2);
+      g.stroke();
+      g.restore();
+    }
   }
 
   // playhead (yellow) and start mark (where the next play begins, blue), drawn last, on top of everything; the start
@@ -1401,6 +1465,14 @@ function introFrom(rate = audio.playbackRate) {
   if (state.introMode === 'rewind') return Math.max(0, a - state.introRewind);
   if (state.introMode === 'rewindMetronome') return Math.max(0, a - metronomeMeasuresSec() * rate);
   return a;
+}
+// The intro on the track, for drawWave(): [start, end] in seconds (Metronome intro: the count-in measures). Null with
+// the intro off, with nothing before the anchor to show, or while the anchor still follows the playhead.
+function introRegion() {
+  if (!introActive() || !(looping() || introAt != null || startMark != null || !playing)) return null;
+  const ci = state.introMode === 'metronome' ? countInSpan() : null;
+  const from = ci ? Math.max(0, ci.end - ci.len) : introFrom(), to = ci ? ci.end : introAnchor();
+  return from < to - 0.01 ? [from, to] : null;
 }
 // A Rewind intro on an anchor at 0:00 has no track to rewind into: the same time is waited in silence instead (audio
 // paused on 0:00, so not through the loop engine). Real seconds, 0 when not needed. silenceUntil: its end while waiting
@@ -2351,6 +2423,7 @@ function setIntro(on) {
   save();
   renderIntro();
   if (!playing) prepareLoop();   // zoom to the new intro + loop right away
+  drawWave();
 }
 let introBefore = null;   // the choices when the dialog was opened, restored by a cancel
 $('loopIntro').addEventListener('click', () => {
@@ -2522,6 +2595,8 @@ function pauseForDrag() {
   dragPaused = true;
   stop(true);
 }
+let cutPreview = null;   // [a, b] seconds about to be deleted, painted red (menu item under the pointer, confirm dialog)
+let loopPreview = null;  // [a, b] seconds: the loop a menu item would set, drawn faintly while it is pointed at
 let dragRange = null;    // [lo, hi] seconds while dragging out a loop region (preview only, applied on release)
 const MIN_LOOP = 0.2, DRAG_PX = 6, LIMIT_PX = 6, LINE_TOUCH_PX = 12, SNAP_PX = 10;
 
@@ -2560,6 +2635,28 @@ function hitBarHandle(clientX, clientY) {
     if (dist < bestDist) { best = { type: 'limit', which }; bestDist = dist; }
   }
   return best;
+}
+// The intro's handle, at its start: dragging it (mouse or touch) sets the length of a Rewind intro, in the slider's
+// steps and limits; any other intro mode becomes Rewind. Applied while dragging, saved on release.
+const INTRO_HANDLE = 12;   // px, its height
+function hitIntroHandle(clientX, clientY, pointerType) {
+  if (!loaded || !audio.duration) return false;
+  const intro = introRegion();
+  if (!intro) return false;
+  const r = box.getBoundingClientRect(), touch = pointerType === 'touch';
+  return Math.abs(clientY - (r.top + r.height / 2)) <= (touch ? HANDLE_TOUCH_Y : INTRO_HANDLE)
+    && Math.abs(clientX - xOfTime(intro[0])) <= (touch ? HANDLE_TOUCH_X : LIMIT_PX);
+}
+function introDragTo(x) {
+  const sec = Math.round((introAnchor() - timeAtX(x)) * 2) / 2;
+  state.introMode = 'rewind';
+  state.introRewind = Math.min(+introRewind.max, Math.max(+introRewind.min, sec));
+  renderIntro();
+  drawWave();
+}
+function introDragEnd() {
+  save();
+  if (!playing) prepareLoop();   // zoom to the new intro + loop, like setIntro()
 }
 // The A-B line (horizontal, 1/4 of the height from the bottom, between the bars): dragging it moves A and B together, keeping
 // the loop length (mouse and touch; previewed in dragRange and applied on release, like a limit bar).
@@ -2704,6 +2801,7 @@ function startPinch() {
   pinch = { dist: Math.max(10, Math.abs(a - b)), span: viewSpan, anchor: viewStart + (midX - r.left) / r.width * viewSpan };
   gestureHadPinch = true;
   if (sel?.active && (sel.mode === 'grid' || sel.mode === 'gridTempo')) gridDragEnd(sel);   // the grid stays where it was dragged
+  if (sel?.active && sel.mode === 'intro') introDragEnd();   // the intro stays as dragged
   gridDragN = null;
   box.classList.remove('dragging-limit');
   sel = dragRange = null;   // a second finger turns the gesture into a pinch
@@ -2732,16 +2830,17 @@ box.addEventListener('pointerdown', (e) => {
     // The beat-tick strip at the bottom (grid shown): drag = move the beat grid, or with a fixed first beat change the
     // tempo (stretch the ticks around it; its own tick still moves the grid).
     const hit = e.pointerType !== 'touch' ? hitBar(e.clientX) : armLoop ? null : hitBarHandle(e.clientX, e.clientY);   // touch: by the bar's handle
-    const line = !hit && !armLoop && hitLoopLine(e.clientX, e.clientY, e.pointerType === 'touch' ? LINE_TOUCH_PX : LIMIT_PX);
-    const grid = !hit && !line && !armLoop && hitGrid(e.clientY);
-    const mode = hit ? hit.type : line ? 'loopMove' : grid ? 'grid' : e.pointerType === 'touch' ? (armLoop ? 'loop' : 'scrub') : (e.shiftKey ? 'loop' : 'pan');
+    const intro = !hit && !armLoop && !hitGrid(e.clientY) && hitIntroHandle(e.clientX, e.clientY, e.pointerType);
+    const line = !hit && !intro && !armLoop && hitLoopLine(e.clientX, e.clientY, e.pointerType === 'touch' ? LINE_TOUCH_PX : LIMIT_PX);
+    const grid = !hit && !intro && !line && !armLoop && hitGrid(e.clientY);
+    const mode = hit ? hit.type : intro ? 'intro' : line ? 'loopMove' : grid ? 'grid' : e.pointerType === 'touch' ? (armLoop ? 'loop' : 'scrub') : (e.shiftKey ? 'loop' : 'pan');
     sel = { x0: e.clientX, t0: timeAtX(e.clientX), active: false, mode, which: hit?.which, start: viewStart };
     if (grid) {
       gridDragN = gridGrab(e.clientX);
       Object.assign(sel, { n: gridDragN, g0: beatGrid.t0, step0: beatGrid.step, tg: beatGrid.t0 + gridDragN * beatGrid.step });
       if (beatGrid.fixed && gridDragN !== 0) sel.mode = 'gridTempo';
     }
-    if (hit || grid) box.classList.add('dragging-limit');
+    if (hit || intro || grid) box.classList.add('dragging-limit');
     if (line) box.classList.add('dragging-line');
   } else if (ptrs.size === 2) {
     startPinch();
@@ -2763,12 +2862,18 @@ box.addEventListener('pointermove', (e) => {
   ptrs.set(e.pointerId, e.clientX);
   if (pinch && ptrs.size >= 2) applyPinch();
   else if (sel && ptrs.size === 1 && !gestureHadPinch) {
-    if (!sel.active && Math.abs(e.clientX - sel.x0) > (['limit', 'loopMove', 'grid', 'gridTempo'].includes(sel.mode) && e.pointerType !== 'touch' ? 2 : DRAG_PX)) {
+    if (!sel.active && Math.abs(e.clientX - sel.x0) > (['limit', 'intro', 'loopMove', 'grid', 'gridTempo'].includes(sel.mode) && e.pointerType !== 'touch' ? 2 : DRAG_PX)) {
       sel.active = true;
       if (sel.mode === 'pan') box.classList.add('panning');
       if (['limit', 'loopMove', 'loop'].includes(sel.mode)) pauseForDrag();
+      if (sel.mode === 'intro' && playing && !recording) {
+        const anchor = introAnchor();   // taken before the pause, which would move it to the playhead with the loop off
+        pauseForDrag();
+        startMark = audio.currentTime = anchor;   // play on from there, with the new intro
+      }
     }
-    if (sel.active && sel.mode === 'limit') {
+    if (sel.active && sel.mode === 'intro') introDragTo(e.clientX);
+    else if (sel.active && sel.mode === 'limit') {
       const t = snapToMarker(e.clientX), d = audio.duration;
       // The dragged bar can cross the other one: A and B then swap (the range is always [lo, hi], at least MIN_LOOP).
       const other = sel.which === 'A' ? loopB : (loopA ?? 0);
@@ -2812,7 +2917,8 @@ function endPointer(e) {
     if (dragRange) setLoopLimits(dragRange[0], dragRange[1]);
     else if (s.mode === 'limit') { const t = s.which === 'A' ? loopA : loopB; if (t != null) seekTo(t, true); }   // a plain click on a limit bar: start mark exactly on it
     else if (!gestureHadPinch) seekAtX(e.clientX);   // a plain click / tap on the A-B line: like anywhere else on the wave
-  } else if (s && (s.mode === 'grid' || s.mode === 'gridTempo') && s.active) gridDragEnd(s);
+  } else if (s && s.mode === 'intro' && s.active) introDragEnd();
+  else if (s && (s.mode === 'grid' || s.mode === 'gridTempo') && s.active) gridDragEnd(s);
   else if (s && (s.mode === 'grid' || s.mode === 'gridTempo') && e.type === 'pointerup' && !gestureHadPinch) {   // a click / tap on the ticks: start mark; the second of a double one on the same tick: first beat
     const now = performance.now();
     if (lastGridTap && now - lastGridTap.at < DBL_MS && lastGridTap.n === s.n) { lastGridTap = null; toggleFirstBeat(s.n); }
@@ -2852,8 +2958,9 @@ box.addEventListener('pointermove', (e) => {
   const overGrid = !armLoop && hitGrid(e.clientY);
   setShiftCursor(e.shiftKey && !overGrid);
   const overBar = !!hitBar(e.clientX);
-  if (!sel) box.classList.toggle('over-limit', overBar || overGrid);   // resize cursor over a loop limit bar or the beat ticks
-  if (!sel) box.classList.toggle('over-line', !overBar && !armLoop && hitLoopLine(e.clientX, e.clientY, LIMIT_PX));   // move cursor over the A-B line
+  const overIntro = !overBar && !overGrid && !armLoop && hitIntroHandle(e.clientX, e.clientY, e.pointerType);
+  if (!sel) box.classList.toggle('over-limit', overBar || overIntro || overGrid);   // resize cursor over a loop limit bar, the intro handle or the beat ticks
+  if (!sel) box.classList.toggle('over-line', !overBar && !overIntro && !armLoop && hitLoopLine(e.clientX, e.clientY, LIMIT_PX));   // move cursor over the A-B line
 });
 box.addEventListener('pointerleave', () => box.classList.remove('over-limit', 'over-line'));   // stays right even if the key event went elsewhere
 // The Select button only makes sense with a touch screen.
@@ -2905,8 +3012,13 @@ const placeZoom = () => {
 };
 largeScreen.addEventListener('change', placeZoom);
 placeZoom();
-// A-B and markers: after the zoom, the playback start moves to the beginning of the range.
-const zoomToRange = (a, b) => { zoomTo(a, b); seekTo(a, true); };
+// A-B and markers: the playback start moves to the beginning of the range, and the view includes the intro leading to
+// it (not the one of a loop that starts elsewhere).
+const zoomToRange = (a, b) => {
+  seekTo(a, true);   // first: with the loop off, the intro is before the playback start
+  const intro = Math.abs(introAnchor() - a) < 0.01 ? introRegion() : null;
+  zoomTo(Math.min(a, intro?.[0] ?? a), b);
+};
 zoomLoop.addEventListener('click', () => zoomToRange(loopA, loopB));
 $('zoomMarkers').addEventListener('click', () => zoomToRange(...markerRange(zoomFrom())));
 for (const b of document.querySelectorAll('.zoom-bar [data-zoom]')) b.addEventListener('click', () => {
@@ -2931,7 +3043,7 @@ box.addEventListener('contextmenu', (e) => {
   // inside the A-B region (also with the loop off), Delete takes that region; elsewhere the one between the markers
   const at = timeAtX(e.clientX), inLoop = hasLoop() && at >= loopA && at <= loopB;
   cutRange = inLoop ? [loopA, loopB] : menuRange;
-  deleteRegion.dataset.i18n = inLoop ? 'deleteSelected' : 'deleteRegion';
+  deleteRegion.lastElementChild.dataset.i18n = inLoop ? 'deleteSelected' : 'deleteRegion';
   I18N.apply(waveMenu);
   // without markers or selection the region is the whole track: nothing would be left
   const len = cutRange[1] - cutRange[0];
@@ -2946,12 +3058,36 @@ loopBetween.addEventListener('click', () => {
   setLoopRegion(...menuRange);
   if (dragPaused) { dragPaused = false; start(); }
 });
-$('cutSelection').addEventListener('click', () => { if (hasLoop()) cutRegion(loopA, loopB); });
+// Delete (the button and the menu) always asks first.
+async function askCut(textKey, a, b) {
+  showCut([a, b]);
+  const ok = await confirmBox(textKey, 'remove');
+  showCut(null);
+  if (ok) cutRegion(a, b);
+}
+function showCut(range) { cutPreview = range; drawWave(); }
+for (const ev of ['pointerenter', 'focus']) deleteRegion.addEventListener(ev, () => { if (!deleteRegion.disabled) showCut(cutRange); });
+// Off the item, or the menu closed with the pointer still on it. Not once the confirm dialog took over (these come late).
+const unpreview = () => { if (!el.confirmDialog.open) showCut(null); };
+for (const ev of ['pointerleave', 'blur']) deleteRegion.addEventListener(ev, unpreview);
+waveMenu.addEventListener('close', unpreview);
+// "Loop between markers" pointed at: its loop is shown before it is set
+function showLoop(range) { loopPreview = range; drawWave(); }
+for (const ev of ['pointerenter', 'focus']) loopBetween.addEventListener(ev, () => { if (!loopBetween.disabled) showLoop(menuRange); });
+for (const ev of ['pointerleave', 'blur']) loopBetween.addEventListener(ev, () => showLoop(null));
+waveMenu.addEventListener('close', () => showLoop(null));
+$('cutSelection').addEventListener('click', () => { if (hasLoop()) askCut('confirmDeleteSelected', loopA, loopB); });
 $('undoCut').addEventListener('click', undoCut);
-deleteRegion.addEventListener('click', async () => {
+deleteRegion.addEventListener('click', () => {
   waveMenu.close();
-  const range = cutRange, text = deleteRegion.dataset.i18n === 'deleteSelected' ? 'confirmDeleteSelected' : 'confirmDeleteRegion';
-  if (largeScreen.matches || await confirmBox(text, 'remove')) cutRegion(...range);   // large screens have Undo
+  const range = cutRange, text = deleteRegion.lastElementChild.dataset.i18n === 'deleteSelected' ? 'confirmDeleteSelected' : 'confirmDeleteRegion';
+  askCut(text, ...range);
+});
+waveMenu.addEventListener('keydown', (e) => {   // arrows move between the items, as in any menu
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const items = [...waveMenu.querySelectorAll('[role="menuitem"]:enabled')], i = items.indexOf(document.activeElement), down = e.key === 'ArrowDown';
+  items.at(i < 0 ? (down ? 0 : -1) : (i + (down ? 1 : -1)) % items.length)?.focus();
 });
 waveMenu.addEventListener('click', (e) => { if (e.target === waveMenu) waveMenu.close(); });   // backdrop click
 waveMenu.addEventListener('contextmenu', (e) => { e.preventDefault(); if (e.target === waveMenu) waveMenu.close(); });
