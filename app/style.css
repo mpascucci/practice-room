@@ -461,13 +461,12 @@ body {
 .coffee-gif { display: block; width: calc(100% + 40px); height: auto; margin: -8px -20px 8px; }   /* edge to edge: the hand comes in from the right */
 #coffeeText { text-align: justify; hyphens: auto; }
 .coffee-body .coffee-sign { text-align: right; font-style: italic; }
-.coffee-foot { display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 20px 16px; }
+/* the coffee button on its own row (its label is long in some languages), Close and Share in two equal halves below */
+.coffee-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 20px 16px; }
 .coffee-foot .dlg-btn { padding: 0 16px; text-decoration: none; }
-#coffeeClose { margin-right: auto; }
 /* the look of Buy Me a Coffee's own button, without their script (offline, no third party) */
 @font-face { font-family: Cookie; src: url(vendor/cookie.woff2) format('woff2'); font-display: swap; }
-#coffeeGo { border: 1px solid #000; background: #5f7fff; color: #fff; font: 1.6rem/1 Cookie, cursive; }
-@media (max-width: 440px) { #coffeeGo { order: -1; flex-basis: 100%; } }   /* no room for three: its own row, above the others */
+#coffeeGo { order: -1; grid-column: 1 / -1; border: 1px solid #000; background: #5f7fff; color: #fff; font: 1.6rem/1 Cookie, cursive; }
 
 /* ---------- Share dialog (QR code) ---------- */
 #shareDialog {

@@ -23,7 +23,7 @@ const el = {
   normalize: $('normalize'), normDialog: $('normDialog'), normForm: $('normForm'), normCanvas: $('normCanvas'), normLimit: $('normLimit'), normInfo: $('normInfo'), normCancel: $('normCancel'), normOk: $('normOk'),
 };
 
-const state = { speed: 100, transpose: 0, transposeFine: false, loop: true, loopPause: 0, introOn: false, introMode: 'rewind', introRewind: 2, speedUpPct: 5, speedUpEvery: 1, speedUpFrom: 50, speedUpTo: 100, loopZoom: true };   // loop = the A-B loop toggle; remembered even when no A-B is set. introOn: the Intro toggle; introMode: the chosen intro. speedUpFrom null: the current speed
+const state = { speed: 100, transpose: 0, transposeFine: false, loop: true, loopPause: 0, introOn: false, introMode: 'rewind', introRewind: 2, speedUpPct: 5, speedUpEvery: 1, speedUpFrom: 50, speedUpTo: 100 };   // loop = the A-B loop toggle; remembered even when no A-B is set. introOn: the Intro toggle; introMode: the chosen intro. speedUpFrom null: the current speed
 let trackName = '';
 let url = null;
 let loaded = false;
@@ -54,7 +54,6 @@ function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s && typeof s.loop === 'boolean') state.loop = s.loop;
-    if (s && typeof s.loopZoom === 'boolean') state.loopZoom = s.loopZoom;
     if (s && Number.isFinite(s.loopPause)) state.loopPause = Math.min(10, Math.max(0, Math.round(s.loopPause)));
     if (s && Number.isFinite(s.speed)) state.speed = Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(s.speed)));
     if (s && Number.isFinite(s.transpose)) state.transpose = Math.min(TRANSPOSE_MAX, Math.max(TRANSPOSE_MIN, Math.round(s.transpose * 2) / 2));
@@ -297,11 +296,8 @@ function viewToMark() {
   afterZoom();
 }
 
-// First play of an A-B loop: put the start mark at A and zoom so that the played part (A-B, from the intro start
-// when an intro rewinds before A) fills the window (with a little margin), since the window then stays still. Later
-// plays of the same loop and intro leave the mark and the view alone. A start mark set by hand (seekTo with mark)
-// after the loop was last changed skips both (mark and view stay): markLoop is the loop it was set with.
-// Auto zoom off, and always on small displays (they have no button for it): the start mark still goes to A, the view stays.
+// First play of an A-B loop: put the start mark at A. Later plays of the same loop and intro leave it alone, and so does
+// a start mark set by hand (seekTo with mark) after the loop was last changed: markLoop is the loop it was set with.
 const largeScreen = matchMedia('(min-width: 601px) and (min-height: 500px)');
 let preparedLoop = '';
 let markLoop = '';
@@ -315,10 +311,9 @@ function prepareLoop() {
   const key = `${loopA}-${loopB}-${from}`;
   if (key === preparedLoop) return;
   preparedLoop = key;
-  if (markLoop === loopKey()) return;   // start mark set by hand since the loop changed: keep it, and the zoom too
+  if (markLoop === loopKey()) return;   // start mark set by hand since the loop changed: keep it
   startMark = loopA;
-  if (!state.loopZoom || !largeScreen.matches) { drawWave(); return; }
-  zoomTo(from, loopB);
+  drawWave();
 }
 // Fit [a, b] (seconds) in the view, with a little margin.
 function zoomTo(a, b) {
@@ -1023,7 +1018,7 @@ function renderLoop() {
   zoomLoop.disabled = !loaded || !hasLoop();
   renderEdit();
   // without both A and B there is no loop: its switch and settings do nothing
-  for (const b of [el.loopOn, $('loopSpeedUp'), $('loopZoom'), el.loopPause]) b.disabled = !hasLoop();
+  for (const b of [el.loopOn, $('loopSpeedUp'), el.loopPause]) b.disabled = !hasLoop();
 }
 function renderTime() {
   const d = audio.duration || 0;
@@ -2423,7 +2418,7 @@ function setIntro(on) {
   state.introOn = on;
   save();
   renderIntro();
-  if (!playing) prepareLoop();   // zoom to the new intro + loop right away
+  if (!playing) prepareLoop();   // the start mark goes to A right away
   drawWave();
 }
 let introBefore = null;   // the choices when the dialog was opened, restored by a cancel
@@ -2534,14 +2529,6 @@ $('loopSpeedUp').addEventListener('click', () => {
 $('speedUpClose').addEventListener('click', () => speedUpDialog.close());
 speedUpDialog.addEventListener('close', () => { renderSpeedUp(); setSpeedUp(true); });   // Close, Esc or backdrop: on
 speedUpDialog.addEventListener('click', (e) => { if (e.target === speedUpDialog) speedUpDialog.close(); });   // backdrop click
-// Auto zoom toggle: turned on, it fits the view to the loop at once (when stopped)
-const renderLoopZoom = () => $('loopZoom').setAttribute('aria-pressed', state.loopZoom);
-$('loopZoom').addEventListener('click', () => {
-  state.loopZoom = !state.loopZoom;
-  save();
-  renderLoopZoom();
-  if (state.loopZoom) { preparedLoop = ''; if (!playing) prepareLoop(); }
-});
 el.loopPause.addEventListener('input', () => {
   state.loopPause = +el.loopPause.value;
   renderLoopPause();
@@ -2657,7 +2644,7 @@ function introDragTo(x) {
 }
 function introDragEnd() {
   save();
-  if (!playing) prepareLoop();   // zoom to the new intro + loop, like setIntro()
+  if (!playing) prepareLoop();   // the start mark goes to A, like setIntro()
 }
 // The A-B line (horizontal, 1/4 of the height from the bottom, between the bars): dragging it moves A and B together, keeping
 // the loop length (mouse and touch; previewed in dragRange and applied on release, like a limit bar).
@@ -2743,7 +2730,7 @@ function setLoopLimits(a, b) {
     if (playing) startMark = a;
     else seekTo(a, true);
   }
-  markLoop = '';   // the mark moved with A, not by hand: the next play still fits the view to the new loop
+  markLoop = '';   // the mark moved with A, not by hand: the next play still starts at the new A
   renderLoop();
 }
 // The time at clientX, on a marker if one is within SNAP_PX (the nearest): for a dragged loop limit.
@@ -2785,7 +2772,7 @@ function setLoopRegion(lo, hi) {
   state.loop = true;
   save();
   seekTo(lo, true);   // play starts at A (and jumps there if already playing)
-  markLoop = '';      // not a hand-set start: the next play fits the view to the new loop
+  markLoop = '';      // not a hand-set start: the next play starts at the new A
   renderLoop();
 }
 // Touch devices only: the Select button arms the loop drag until the drop. Not armed, a one-finger drag scrubs the
@@ -3124,7 +3111,7 @@ el.markerRemove.addEventListener('click', () => {
   el.markerDialog.close();
 });
 el.clearLoop.addEventListener('click', () => { loopA = loopB = null; renderLoop(); });
-const toggleLoop = () => { if (!hasLoop()) return; state.loop = !state.loop; prepareLoop(); save(); renderLoop(); };   // Start Loop: fit the view to A-B at once
+const toggleLoop = () => { if (!hasLoop()) return; state.loop = !state.loop; prepareLoop(); save(); renderLoop(); };   // Start Loop: the start mark goes to A at once
 el.loopOn.addEventListener('click', toggleLoop);
 
 // Keyboard: Space play/pause, arrows seek, [ ] set A/B, L loop on/off, C metronome link button (tap tempo while playing).
@@ -3372,7 +3359,6 @@ load();
 speedStep();
 renderTranspose();
 renderLoopPause();
-renderLoopZoom();
 renderIntro();
 renderMetroBpm();
 renderEnabled();

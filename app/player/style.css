@@ -147,8 +147,6 @@ output { font-variant-numeric: tabular-nums; color: var(--text); margin-left: 6p
 .steps, .loop-btns { display: flex; gap: 8px; }
 .loop-btns button { flex: 1; white-space: nowrap; }
 .loop-btns .toggle { flex: 0 0 auto; }
-/* Auto zoom: large displays only (the same query as largeScreen in app.js) */
-@media (max-width: 600px), (max-height: 499px) { #loopZoom { display: none; } }
 .steps button { min-width: 44px; }
 .hint { margin: 0; font-size: .78rem; color: var(--muted); }
 
@@ -399,10 +397,9 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .loop-btns .ico, .steps .ico { display: none; flex: 0 0 auto; width: 20px; height: 20px; }
 .loop-btns button { gap: 6px; }
 @media (min-width: 1100px) { .loop-btns .ico { display: block; } }
-/* large displays under 1100 px: Auto-zoom keeps its icon, and the row wraps if the buttons do not fit */
+/* large displays under 1100 px: the row wraps if the buttons do not fit */
 @media (min-width: 601px) and (max-width: 1099px) {
   .loop-btns { flex-wrap: wrap; }
-  #loopZoom .ico { display: block; }
 }
 @media (max-width: 600px) {
   .loop-btns .txt, .steps .txt { display: none; }
@@ -494,7 +491,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 }
 
 /* Select (arm loop drag) button, touch devices only */
-.arm[aria-pressed="true"], #loopSpeedUp[aria-pressed="true"], #loopZoom[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+.arm[aria-pressed="true"], #loopSpeedUp[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 .wave.armed { box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* portable devices: no track title label (errors, which are not .loaded, stay visible) */
