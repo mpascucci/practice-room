@@ -140,6 +140,7 @@
   const GLOBE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.500 3.500 5.500 3.500 9s-1 6.500-3.500 9c-2.500-2.500-3.500-5.500-3.500-9s1-6.500 3.500-9z"/></g></svg>';
   const CROSS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   const SCORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M11 17v-6l4 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="17" r="1.6" fill="currentColor"/></svg>';
+  const EYE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
   const URL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const LOAD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h11M11 7l5 5-5 5M20 4v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const refocus = (song, sel) => root.querySelector(`.pl-song [aria-controls="pl-${song.id}"]`)?.closest('.pl-song')?.querySelector(sel)?.focus();
@@ -382,7 +383,7 @@
     render();
   }
 
-  // The third row: the score's file name; the folder picks it, a cross after it removes it, "Part" opens it.
+  // The third row: "Part" and the folder pick the score, its name and the eye open it, the cross removes it.
   function scoreRow(song) {
     const li = el('li', 'pl-copy-row'), info = el('span', 'pl-info'), tag = el('button', 'pl-copy pl-score-tag');
     li.style.setProperty('--pl-app', '#b0507a');
@@ -390,23 +391,32 @@
     tag.innerHTML = SCORE_ICON;
     tag.prepend(Object.assign(el('span', ''), { textContent: text('scoreTag') }));
     tag.dataset.held = String(!!song.score);
-    tag.title = text(song.score ? 'scoreOpen' : 'scoreTag');
+    tag.title = text(song.score ? 'scoreChange' : 'scoreLoad');
     tag.setAttribute('aria-label', `${tag.title}: ${song.title}`);
-    if (song.score) tag.addEventListener('click', () => openScore(song));
-    const line = el('span', 'pl-line');
-    line.textContent = song.score ? song.score.name : text('notSet');
-    line.classList.toggle('pl-unset', !song.score);
-    line.title = line.textContent;
-    const edit = Object.assign(el('button', 'pl-icon pl-edit pl-score-edit'), { type: 'button', innerHTML: OPEN_ICON });
-    edit.title = text(song.score ? 'scoreChange' : 'scoreLoad');
-    edit.setAttribute('aria-label', `${edit.title}: ${song.title}`);
-    edit.addEventListener('click', async () => {   // in the click: a picker needs it
+    const pick = async (from) => {   // in the click: a picker needs it
       const file = await pickScore();
       if (!file) return;
       await setScore(song, file);
-      refocus(song, '.pl-score-edit');
-    });
-    info.append(line, edit);
+      refocus(song, from);
+    };
+    tag.addEventListener('click', () => pick('.pl-score-tag'));
+    // the file's name and, right of it, the eye: both open the score
+    const opens = (node) => {
+      node.type = 'button';
+      node.title = text('scoreOpen');
+      node.setAttribute('aria-label', `${node.title}: ${song.score.name}`);
+      node.addEventListener('click', () => openScore(song));
+      return node;
+    };
+    const line = song.score ? opens(el('button', 'pl-line pl-url pl-score-name-link')) : el('span', 'pl-line pl-unset');
+    line.textContent = song.score ? song.score.name : text('notSet');
+    info.append(line);
+    if (song.score) info.append(opens(Object.assign(el('button', 'pl-icon pl-edit'), { innerHTML: EYE_ICON })));
+    const edit = Object.assign(el('button', 'pl-icon pl-edit pl-score-edit'), { type: 'button', innerHTML: OPEN_ICON });
+    edit.title = text(song.score ? 'scoreChange' : 'scoreLoad');
+    edit.setAttribute('aria-label', `${edit.title}: ${song.title}`);
+    edit.addEventListener('click', () => pick('.pl-score-edit'));
+    info.append(edit);
     if (song.score) {
       const clear = Object.assign(el('button', 'pl-icon pl-edit'), { type: 'button', innerHTML: CROSS_ICON });
       clear.title = text('scoreRemove');
