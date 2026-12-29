@@ -303,6 +303,9 @@
   const scoreUrls = new Map();   // key -> the object URL of a PDF, kept while the page lives (its viewer reads it again)
   const PHONE = /Android|iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const inFrame = () => !PHONE && navigator.pdfViewerEnabled !== false;
+  // On phones and tablets a PDF opens fitted to the width, its side panel closed: `view` and `navpanes` for Chrome's and Edge's viewers, `zoom`
+  // for Firefox's. A viewer ignores what it does not know.
+  const FIT_WIDTH = '#view=FitH&zoom=page-width&navpanes=0';
   let view = null;   // the score shown: { key, close() }
   async function openScore(song) {
     const { key, name } = song.score, pdf = /\.pdf$/i.test(name);
@@ -315,7 +318,7 @@
       if (!rec?.blob) throw new Error('not found');
       if (!pdf) { showScore(key, name, rec.blob, false); return; }
       if (!scoreUrls.has(key)) scoreUrls.set(key, URL.createObjectURL(new Blob([await rec.blob.arrayBuffer()], { type: 'application/pdf' })));
-      if (win) win.location.replace(scoreUrls.get(key));
+      if (win) win.location.replace(scoreUrls.get(key) + (PHONE ? FIT_WIDTH : ''));
       else showScore(key, name, rec.blob, true);
     } catch {
       win?.close();
