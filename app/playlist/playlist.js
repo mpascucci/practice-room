@@ -1675,9 +1675,8 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
   // a title with a number, "title (2)", for a second song of that title
   const numbered = (title, n) => `${title.slice(0, MAX_NAME - 6)} (${n})`;
   // One dialog, mine chosen at first: for a file whose imported markers differ from this device's, mine or the imported
-  // ones; for a title with another file, mine alone, both songs, or the imported one in place of mine. Both sides' markers are listed. Sets each item's
+  // ones; for a title with another file, mine alone, both songs, or the imported one in place of mine. Each side shows how many markers it has. Sets each item's
   // `take`; resolves false on Cancel.
-  const markTime = (t) => { const s = Math.round(t * 10) / 10; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
   function askMarkers(items) {
     return new Promise((resolve) => {
       let done = false;
@@ -1702,13 +1701,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
             col.append(head);
             if (file) col.append(Object.assign(el('span', 'pl-marks-file'), { textContent: file }));
             if (n === 1 && item.newTitle) col.append(Object.assign(el('span', 'pl-marks-file'), { textContent: text('addedAs', { t: item.newTitle }) }));
-            const ul = el('ul', '');
-            for (const m of marks) {
-              const li = el('li', '');
-              li.append(Object.assign(el('span', 'pl-marks-time'), { textContent: markTime(m.t) }), m.name);
-              ul.append(li);
-            }
-            col.append(marks.length ? ul : Object.assign(el('span', 'pl-marks-file'), { textContent: text('noMarkers') }));
+            col.append(Object.assign(el('span', ''), { textContent: marks.length ? text('marksCount', { n: marks.length }) : text('noMarkers') }));
             set.append(col);
           }
           d.append(set);
