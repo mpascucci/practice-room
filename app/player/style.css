@@ -91,7 +91,7 @@ button:disabled { opacity: .4; cursor: default; }
 button:focus-visible, .open:focus-within, input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .open:has(+ input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.track-name { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.track-name { margin: 0; color: var(--muted); overflow-wrap: anywhere; text-align: left; }
 .track-name.loaded { color: var(--text); font-weight: 600; font-size: 1.05rem; }
 
 label, .lbl { font-size: .8rem; font-weight: 600; color: var(--muted); }
@@ -592,10 +592,11 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .wave.shift-select { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M12 3V21M7.5 3H16.5M7.5 21H16.5' fill='none' stroke='black' stroke-opacity='.75' stroke-width='4.5' stroke-linecap='square'/%3E%3Cpath d='M12 3V21M7.5 3H16.5M7.5 21H16.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='square'/%3E%3C/svg%3E") 12 12, text; }
 .wave.panning { cursor: grabbing; }
 
-/* Width: everything stays in a 720px centred column, except the waveform block, which spans the window with at
+/* Width: everything stays in a 720px centred column, except the waveform block (and, on large displays, the header and the track name), which spans the window with at
    least a 100px margin on each side (never narrower than the column, so phones are unaffected). */
 .app > * { width: min(100%, 720px); }
 .app > .seek { width: max(min(100%, 720px), calc(100% - 172px)); }   /* window width minus 100px margins (172 = 200 - the 2x14px page padding), but never narrower than the 720px column */
+@media (min-width: 601px) and (min-height: 500px) { .app > :is(.top, .track-name) { width: max(min(100%, 720px), calc(100% - 172px)); } }   /* large displays: the header and the track name as wide as the waveform (.seek) */
 
 /* No default help texts: the track label shows only a loaded track's name or an error, and the recording message
    only a microphone warning; both are hidden while empty. */

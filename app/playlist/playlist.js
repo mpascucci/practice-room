@@ -16,6 +16,7 @@
 // Which cards are unfolded is not kept.
 (function () {
   const KEY = 'playlist:songs:v1', OLD_KEY = 'playlist:v1', MAX_NAME = 80, APPS = ['metronome', 'player'];
+  const CAL_KEY = 'playlist:calendar:v1';   // '1': the playlists' calendars show the last week only
   const el = (tag, cls) => Object.assign(document.createElement(tag), { className: cls });
   const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -1780,17 +1781,32 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     bar.toggleAttribute('data-best', best);
     bar.dataset.zone = zone(song.level ?? 0);
     if (best) {
-      bar.title = text('bestNow');
       bar.setAttribute('aria-label', `${song.title}: ${text('life')}, ${text('bestNow')}`);
     }
+    // the hint in a bubble, on hover (its box also widens the thin bar's hover area)
+    const hover = el('span', 'pl-tip'), bubble = el('span', 'pl-bubble');
+    bubble.id = `pl-tip-${song.id}`;
+    bubble.setAttribute('role', 'tooltip');
+    bubble.textContent = text('barHint', { t: pct });
+    bar.setAttribute('aria-describedby', bubble.id);
+    hover.append(bubble);
+    bar.append(hover);
     top.insertBefore(bar, tick);   // after the title, before the tick
     li.append(top, body);
     top.prepend(gripFor(li, song));   // first in the title line: centred with the title, the card open or not
     return li;
   }
 
+  // The calendars fold together, by the button over any of them: folded, the last seven days only (in a row).
+  const calShort = () => { try { return localStorage.getItem(CAL_KEY) === '1'; } catch { return false; } };
+  function setCalShort(on) {
+    try { localStorage.setItem(CAL_KEY, on ? '1' : '0'); } catch {}
+    root.classList.toggle('pl-cal-short', on);
+    for (const b of root.querySelectorAll('.pl-cal-toggle')) b.setAttribute('aria-expanded', String(!on));
+  }
+
   // The playlist's last weeks (as many as fit), a column per week, a row per weekday (Monday first), each day with a tick
-  // as deep as the score of that day (see history()); and its songs' bars now, averaged.
+  // as deep as the score of that day (see history()).
   const CELL = 11, GAP = 2, DAY_STARTS = 4;
   function calendar(p) {
     const box = el('div', 'pl-calendar');
@@ -1798,7 +1814,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     const weeks = Math.max(1, Math.floor((width + GAP) / (CELL + GAP)) - 1);
     const today = new Date(Date.now() - DAY_STARTS * 36e5);
     const count = (weeks - 1) * 7 + ((today.getDay() + 6) % 7) + 1;
-    const history = tasks.history(null, count, p.id), lang = document.documentElement.lang || 'en';
+    const history = tasks.history(null, Math.max(count, 7), p.id), lang = document.documentElement.lang || 'en';
     const day = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }), weekday = new Intl.DateTimeFormat(lang, { weekday: 'narrow' }), month = new Intl.DateTimeFormat(lang, { month: 'short' });
     const grid = el('div', 'l2l-cal');
     grid.style.setProperty('--l2l-tone', deep(p.color));
@@ -1826,8 +1842,24 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       if (first) labelled = w;
       grid.append(Object.assign(el('span', 'l2l-month'), { textContent: first ? month.format(first.date) : '' }), ...cells.slice(w * 7, w * 7 + 7));
     }
-    const share = Math.round(100 * p.songs.reduce((sum, s) => sum + (s.level ?? 0), 0) / (p.songs.length || 1));   // the bars as they are now
-    box.append(grid, Object.assign(el('p', 'pl-share'), { textContent: text('doneShare', { t: share }) }));
+    const toggle = el('button', 'pl-toggle pl-cal-toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-expanded', String(!calShort()));
+    toggle.innerHTML = CHEVRON;
+    toggle.append(text('history'));
+    toggle.addEventListener('click', () => setCalShort(toggle.getAttribute('aria-expanded') === 'true'));
+    // the folded view: the last seven days, each under its weekday
+    const week = el('div', 'l2l-cal pl-week');
+    week.style.setProperty('--l2l-tone', deep(p.color));
+    for (const { date, share } of history.slice(-7)) {
+      const pct = Math.round((share ?? 0) * 100), cell = el('span', 'l2l-day');
+      cell.style.setProperty('--l2l-strength', `${pct}%`);
+      cell.title = `${day.format(date)}: ${pct}%`;
+      cell.setAttribute('role', 'img');
+      cell.setAttribute('aria-label', cell.title);
+      week.append(Object.assign(el('span', 'l2l-weekday'), { textContent: weekday.format(date) }), cell);
+    }
+    box.append(toggle, grid, week);
     return box;
   }
 
@@ -1839,9 +1871,10 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     body.hidden = !(unfold || playing || open.has(p.id));
     const subs = el('ul', 'pl-songs');
     subs.append(...songs.map((song) => songCard(song, p.color)));
-    const add = el('button', 'pl-add');
+    const add = el('button', 'pl-add pl-add-song');
     add.type = 'button';
     add.innerHTML = PLUS;
+    add.append(Object.assign(el('span', ''), { textContent: text('songShort') }));
     add.title = text('songAdd');
     add.setAttribute('aria-label', `${text('songAdd')}: ${p.name}`);
     add.addEventListener('click', () => askName(text('songNew'), text('songTitle'), (title) => {
@@ -1852,7 +1885,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       render();
     }));
     body.append(subs, add);
-    // the Title Game at the left of its line, the + in the middle, the export at its right end
+    // the + on its own row; below, the Title Game at the left and the export at the right
     const line = el('div', 'pl-add-row'), out = el('button', 'pl-export'), gb = el('button', 'pl-game-btn');
     gb.type = 'button';
     gb.dataset.id = p.id;
@@ -2170,6 +2203,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     mount(elm, options) {
       if (!options.tasks) return;   // no tracker: no playlists
       root = elm; root.classList.add('pl-root'); host = options; text = options.text; tasks = options.tasks;
+      root.classList.toggle('pl-cal-short', calShort());
       extras = loadExtras();
       migrate();
       build(); render();

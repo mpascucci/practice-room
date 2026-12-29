@@ -52,6 +52,11 @@
 .pl-song-top .pl-bar::before { content: ''; position: absolute; left: 35%; width: 30%; top: 0; bottom: 0; background: #a9dfb4; }   /* the best moment to practise (BEST in learn2learn.js) */
 .pl-song-top .pl-bar::after { content: ''; position: absolute; left: 35%; width: 30%; top: 0; bottom: 0; box-sizing: border-box; border: solid #1d6b33; border-width: 0 2px; }   /* its start and end, over the fill */
 .pl-song-top .pl-bar i { position: relative; }   /* over the band */
+/* the bar's hint: a small bubble under it, its right edge on the bar's */
+.pl-tip { position: absolute; z-index: 1; inset: -10px 0; }
+.pl-bubble { display: none; position: absolute; z-index: 5; top: calc(100% + 2px); right: 0; width: 190px; padding: 6px 9px; border: 1px solid var(--line, #c3c8ce); border-radius: 8px; background: var(--panel, #fff); color: var(--text, #1b1e22); box-shadow: 0 4px 14px #0003; font: 400 .72rem/1.35 system-ui, sans-serif; text-align: left; white-space: normal; pointer-events: none; }
+.pl-bubble::before { content: ''; position: absolute; bottom: 100%; right: 14px; border: 5px solid transparent; border-bottom-color: var(--line, #c3c8ce); }
+.pl-tip:hover .pl-bubble { display: block; }
 .pl-song-top:has(.pl-bar[data-best]) .pl-label::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; background: #35a853;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 2h2v1h14l-3.5 5.5L20 14H6v8H4z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 2h2v1h14l-3.5 5.5L20 14H6v8H4z'/%3E%3C/svg%3E") center / contain no-repeat; }
 /* memory bars are coloured by their level, not by the card: a song's by zone() in playlist.js, a playlist's average by its own steps */
@@ -66,9 +71,14 @@
 /* an unfolded song: delete and rename (as a task in learn2learn), the days it was done at the right */
 .pl-actions { display: flex; align-items: center; gap: 6px; margin: 2px 0 8px; }
 .pl-days { margin-left: auto; color: var(--muted, #5d646c); font-size: .75rem; }
-/* the playlist's calendar (learn2learn's .l2l-cal squares) and today's share */
+/* the playlist's calendar (learn2learn's .l2l-cal squares) */
 .pl-calendar { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line, #c3c8ce); }
-.pl-share { margin: 6px 0 0; color: var(--muted, #5d646c); font-size: .78rem; }
+.pl-cal-toggle { min-height: 28px; margin-bottom: 4px; padding: 2px 0; font-size: .78rem; color: var(--muted, #5d646c); }
+.pl-week { grid-template-rows: repeat(2, 11px); }
+.pl-root:not(.pl-cal-short) .pl-week, .pl-cal-short .pl-calendar > .l2l-cal:not(.pl-week) { display: none; }
+/* folded: the label and the week on one row */
+.pl-cal-short .pl-calendar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pl-cal-short .pl-cal-toggle { width: auto; margin: 0; }
 /* the playlists' dialog: each playlist a round colour swatch (it opens the colour choice), its name and song count, rename and delete; below, the room the stored songs take */
 .pl-rows { display: flex; flex-direction: column; max-height: 50vh; overflow: auto; margin: 0 -8px; padding: 0 8px; }
 .pl-rows[hidden] { display: none; }
@@ -111,16 +121,20 @@
 .pl-color:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 /* the + under the songs: adds one */
 /* the line of the +: in its middle, the export at its right end */
-.pl-add-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.pl-add-row { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; }
+.pl-add-row .pl-add { grid-area: 1 / 1 / 2 / -1; justify-self: center; }   /* the + on its own row, over the Title Game and the export */
+.pl-add-row :is(.pl-game-btn, .pl-export) { grid-row: 2; }
 .pl-export { justify-self: end; display: inline-flex; align-items: center; gap: 4px; min-height: 30px; margin-top: 8px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted, #5d646c); font: 600 .75rem system-ui, sans-serif; cursor: pointer; }
 .pl-export svg { flex: none; width: 16px; height: 16px; }
 .pl-export:hover { color: var(--text, #1b1e22); background: var(--hover, #0001); }
 .pl-export:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .pl-add { display: grid; place-items: center; width: 32px; height: 32px; margin: 8px auto 0; padding: 0; border: 0; border-radius: 50%; background: var(--hover, #0001); color: var(--muted, #5d646c); cursor: pointer; }
 .pl-songs:empty + .pl-add-row .pl-add { margin-top: 0; }
+.pl-add-row :is(.pl-game-btn, .pl-export) { border: 1px solid var(--line, #c3c8ce); }   /* a thin outline */
 .pl-list-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .pl-add-list svg { flex: none; }
 .pl-add-list { display: flex; width: auto; height: 34px; margin: 12px 0 0; padding: 0 14px 0 10px; gap: 6px; border-radius: 17px; font: 600 .85rem system-ui, sans-serif; }   /* under the last playlist: a pill, + and its name */
+.pl-add-song { display: flex; align-items: center; gap: 4px; width: auto; padding: 0 14px 0 10px; border-radius: 16px; font: 600 .8rem system-ui, sans-serif; }   /* a pill: + and "piece" */
 .pl-add:hover { color: var(--text, #1b1e22); background: var(--press, #0002); }
 .pl-add:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
 .pl-add svg { width: 18px; height: 18px; }
@@ -130,7 +144,6 @@
 .pl-game-btn:hover { color: var(--text, #1b1e22); background: var(--hover, #0001); }
 .pl-game-btn[aria-disabled="true"] { opacity: .5; cursor: default; background: none; color: var(--muted, #5d646c); }
 .pl-game-btn:focus-visible { outline: 2px solid var(--focus, #2462c4); outline-offset: 2px; }
-.pl-songs:empty + .pl-add-row .pl-game-btn { margin-top: 0; }
 .pl-game { display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }
 .pl-game-title { margin: 0; text-align: center; font: 600 1.05rem system-ui, sans-serif; color: var(--text, #1b1e22); }
 .pl-game-bar { display: flex; align-items: center; justify-content: center; gap: 12px; }

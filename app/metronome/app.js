@@ -1030,6 +1030,8 @@ function draw() {
 
 // The play buttons while the intro plays: "intro" and the seconds left.
 function renderLead(now) {
+  // the beat disks turn gray for the intro's own beats: its clicks are not the sounds chosen for them
+  $('measures').classList.toggle('intro-playing', now < introEnd && now >= introStart - 0.05);
   const on = now < introEnd && introStart - now < 0.5;   // turned on while playing: not before its bar line
   for (const b of [playBtn, gridPlay]) {
     b.classList.toggle('leading', on);

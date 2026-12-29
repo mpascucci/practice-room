@@ -278,6 +278,10 @@ body {
 .disk.lit[data-state="silent"] { background: var(--silent-lit); }
 .disk.lit[data-state="normal"] { background: var(--normal-lit); box-shadow: 0 0 calc(var(--d) * .5) #6aa8ff66; }
 .disk.lit[data-state="accent"] { background: var(--accent-lit); box-shadow: 0 0 calc(var(--d) * .5) #ffb02077; }
+/* The intro is playing: grays instead of the colours (renderLead() in app.js), light for accents, dark for the rest */
+.measures.intro-playing { --silent: #666; --normal: #666; --accent: #a8a8a8; --silent-lit: #b4b4b4; --normal-lit: #b4b4b4; --accent-lit: #eee; }
+.measures.intro-playing .disk:is([data-state="silent"], [data-state="parts"]) { color: #0009; text-shadow: none; }   /* one label colour, as on the other disks */
+.measures.intro-playing .disk.lit:is([data-state="normal"], [data-state="accent"]) { box-shadow: 0 0 calc(var(--d) * .5) #ffffff55; }
 
 .legend {
   margin: 0;
@@ -972,11 +976,12 @@ input[type="range"] {
 .grid-help dt { color: var(--text); font-weight: 600; }
 .grid-help kbd { padding: 0 .4em; border: 1px solid var(--field-border); border-radius: 4px; background: var(--field); font: 600 .75rem system-ui, sans-serif; }
 
-/* Structure dialog: Save / Load / Preview / Copy, a full-width bar above the text, each an icon and its label; two per row (labels are long in some languages) */
-.file-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Structure dialog: Save / Load / Preview / Copy, one full-width row above the text, each an icon and its label; small displays: icons only (the label stays in title / aria-label) */
+.file-btns { display: flex; gap: 6px; }
 .file-btns[hidden] { display: none; }
-.ico-btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; font-size: .85rem; white-space: nowrap; }
-.ico-btn svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ico-btn { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 4px; font-size: .8rem; white-space: nowrap; }
+.ico-btn svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 600px) { .ico-btn span { display: none; } .ico-btn svg { width: 20px; height: 20px; } }
 /* Copy: a ✓ for a moment once the text is in the clipboard */
 .ico-btn .ico-done, .ico-btn.copied .ico-copy { display: none; }
 .ico-btn.copied .ico-done { display: block; color: var(--play); }
