@@ -11,7 +11,9 @@
 //   Playlist.render()                           again, after a language change
 //   Playlist.askNew()                           asks a name and a colour and adds that playlist (after mount)
 //   Playlist.manage()                           the playlists' dialog: colour, rename, delete, add (as learn2learn's Areas)
-// KEY: { [task id]: { metronome?, player? } }, each copy { data, info, at } (the player's also prf, the name of
+// A third row, Part, holds the song's score (a PDF or an image), picked and removed as the player's file; the file
+// itself is kept on the device (IndexedDB), and always goes into a ZIP export.
+// KEY: { [task id]: { metronome?, player?, score?: { name, key } } }, each copy { data, info, at } (the player's also prf, the name of
 // the .1pr saved for it). Playlists saved before (OLD_KEY, with their songs) become areas and tasks once.
 // Which cards are unfolded is not kept.
 (function () {
@@ -36,6 +38,7 @@
       out[app] = { data: c.data, info: typeof c.info === 'string' ? c.info.slice(0, 120) : '', at: Number(c.at) || 0 };
       if (typeof c.prf === 'string') out[app].prf = c.prf.slice(0, 200);   // the player's: the .1pr saved for it
     }
+    if (typeof s?.score?.key === 'string' && s.score.key) out.score = { name: String(s.score.name || '').slice(0, 200), key: s.score.key.slice(0, 100) };
     // the song's link, on its own (kept even if it cannot be downloaded); v6.57.45 kept it in the player's copy
     const file = out.player?.data.file, link = s?.link || file?.url;
     if (file?.url) { const { url, ...rest } = file; out.player.data = { ...out.player.data, file: rest }; }
@@ -136,6 +139,7 @@
   const OPEN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   const GLOBE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.500 3.500 5.500 3.500 9s-1 6.500-3.500 9c-2.500-2.500-3.500-5.500-3.500-9s1-6.500 3.500-9z"/></g></svg>';
   const CROSS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  const SCORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M11 17v-6l4 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="17" r="1.6" fill="currentColor"/></svg>';
   const URL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const LOAD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h11M11 7l5 5-5 5M20 4v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const refocus = (song, sel) => root.querySelector(`.pl-song [aria-controls="pl-${song.id}"]`)?.closest('.pl-song')?.querySelector(sel)?.focus();
@@ -263,6 +267,152 @@
     dropAudio(key);
     save();
     render();
+  }
+
+  // The song's score: a PDF or an image, kept whole on the device by its fingerprint. Unlike the audio it is never
+  // evicted: nothing else may hold a copy of it.
+  const SCORE_ACCEPT = 'application/pdf,image/*,.pdf';
+  const isScore = (file) => file.type === 'application/pdf' || file.type.startsWith('image/') || /\.(pdf|png|jpe?g|gif|webp|svg|heic|heif|bmp|tiff?)$/i.test(file.name || '');
+  function pickScore() {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: SCORE_ACCEPT });
+    return new Promise((resolve) => {
+      input.addEventListener('change', () => resolve(input.files[0] || null), { once: true });
+      input.addEventListener('cancel', () => resolve(null), { once: true });
+      input.click();
+    });
+  }
+  async function storeScore(key, file) {
+    if (file.size > SONG_MAX) throw new Error('too big');
+    // a copy of the bytes, as for the audio (see storeSong)
+    const blob = new Blob([await file.arrayBuffer()], { type: file.type });
+    await idb('readwrite', (st) => st.put({ blob, name: file.name || '', type: file.type || '', size: file.size }, key), 'scores');
+    navigator.storage?.persist?.().catch?.(() => {});
+  }
+  const hasScore = (key) => idb('readonly', (st) => st.count(key), 'scores').then((n) => n > 0, () => false);
+  // the stored score goes, unless a song still has it
+  function dropScore(key) {
+    if (!key || lists().some((p) => p.songs.some((x) => x.score?.key === key))) return;
+    idb('readwrite', (st) => st.delete(key), 'scores').catch(() => {});
+    if (view?.key === key) view.close();
+    if (scoreUrls.has(key)) { URL.revokeObjectURL(scoreUrls.get(key)); scoreUrls.delete(key); }
+  }
+  // Opening a score: over the app's main area (`host.viewerBox()`), with the top bar and its play buttons still at hand.
+  // Phones and tablets cannot show a whole PDF inside a page (iOS shows its first page only, Android may show none):
+  // there it opens in the browser's own viewer, in a window of its own. The blob's type is set here, never taken from the
+  // file (an imported one could call itself a web page, which would run as the app).
+  const scoreUrls = new Map();   // key -> the object URL of a PDF, kept while the page lives (its viewer reads it again)
+  const PHONE = /Android|iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const inFrame = () => !PHONE && navigator.pdfViewerEnabled !== false;
+  let view = null;   // the score shown: { key, close() }
+  async function openScore(song) {
+    const { key, name } = song.score, pdf = /\.pdf$/i.test(name);
+    // the window in the click, before the file is read: later it would be blocked as a popup
+    const own = pdf && !inFrame(), win = own ? window.open('', '_blank') : null;
+    if (win) win.opener = null;
+    try {
+      if (own && !win) throw new Error('blocked');
+      const rec = await idb('readonly', (st) => st.get(key), 'scores');
+      if (!rec?.blob) throw new Error('not found');
+      if (!pdf) { showScore(key, name, rec.blob, false); return; }
+      if (!scoreUrls.has(key)) scoreUrls.set(key, URL.createObjectURL(new Blob([await rec.blob.arrayBuffer()], { type: 'application/pdf' })));
+      if (win) win.location.replace(scoreUrls.get(key));
+      else showScore(key, name, rec.blob, true);
+    } catch {
+      win?.close();
+      notice(text('scoreOpenFailed'));
+    }
+  }
+  // A PDF in a frame, or an image fitted to the area (a click shows it wider, to scroll through, and fits it again).
+  // Closed by its button, Escape, or a tab of the top bar.
+  function showScore(key, name, blob, pdf) {
+    view?.close();
+    const url = pdf ? scoreUrls.get(key) : URL.createObjectURL(blob);   // an image: in an <img>, where not even an SVG runs scripts
+    const box = el('section', 'pl-score-view'), top = el('div', 'pl-score-top'), page = el('div', 'pl-score-page');
+    const close = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('close') });
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) shut(); };
+    const onTab = (e) => { if (e.target.closest?.('.bar .tab, .bar .twin')) shut(); };
+    function shut() {
+      removeEventListener('keydown', onKey);
+      removeEventListener('click', onTab, true);
+      box.remove();
+      if (!pdf) URL.revokeObjectURL(url);
+      view = null;
+    }
+    box.setAttribute('aria-label', name);
+    top.append(Object.assign(el('span', 'pl-score-name'), { textContent: name, title: name }), close);
+    if (pdf) page.append(Object.assign(el('iframe', ''), { src: url, title: name }));
+    else {
+      const img = Object.assign(el('img', ''), { src: url, alt: name });
+      img.addEventListener('click', () => page.classList.toggle('pl-score-zoom'));
+      img.addEventListener('error', () => { shut(); notice(text('scoreOpenFailed')); });   // a format this browser cannot show
+      page.append(img);
+    }
+    box.append(top, page);
+    close.addEventListener('click', shut);
+    addEventListener('keydown', onKey);
+    addEventListener('click', onTab, true);
+    view = { key, close: shut };
+    host.viewerBox().append(box);
+    close.focus();
+  }
+  async function setScore(song, file) {
+    let key = '';
+    try {
+      if (!isScore(file)) throw new Error('not a score');
+      key = await host.fileKey(file);
+      if (!key) throw new Error('unreadable');
+      await storeScore(key, file);
+    } catch { notice(text('scoreFailed')); return; }
+    const old = song.score?.key, s = extras[song.id] ??= {};
+    s.score = song.score = { name: file.name, key };
+    if (old !== key) dropScore(old);
+    save();
+    say(file.name);
+    render();
+  }
+  function removeScore(song) {
+    const key = song.score?.key;
+    delete extras[song.id]?.score;
+    delete song.score;
+    dropScore(key);
+    save();
+    render();
+  }
+
+  // The third row: the score's file name; the folder picks it, a cross after it removes it, "Part" opens it.
+  function scoreRow(song) {
+    const li = el('li', 'pl-copy-row'), info = el('span', 'pl-info'), tag = el('button', 'pl-copy pl-score-tag');
+    li.style.setProperty('--pl-app', '#b0507a');
+    tag.type = 'button';
+    tag.innerHTML = SCORE_ICON;
+    tag.prepend(Object.assign(el('span', ''), { textContent: text('scoreTag') }));
+    tag.dataset.held = String(!!song.score);
+    tag.title = text(song.score ? 'scoreOpen' : 'scoreTag');
+    tag.setAttribute('aria-label', `${tag.title}: ${song.title}`);
+    if (song.score) tag.addEventListener('click', () => openScore(song));
+    const line = el('span', 'pl-line');
+    line.textContent = song.score ? song.score.name : text('notSet');
+    line.classList.toggle('pl-unset', !song.score);
+    line.title = line.textContent;
+    const edit = Object.assign(el('button', 'pl-icon pl-edit pl-score-edit'), { type: 'button', innerHTML: OPEN_ICON });
+    edit.title = text(song.score ? 'scoreChange' : 'scoreLoad');
+    edit.setAttribute('aria-label', `${edit.title}: ${song.title}`);
+    edit.addEventListener('click', async () => {   // in the click: a picker needs it
+      const file = await pickScore();
+      if (!file) return;
+      await setScore(song, file);
+      refocus(song, '.pl-score-edit');
+    });
+    info.append(line, edit);
+    if (song.score) {
+      const clear = Object.assign(el('button', 'pl-icon pl-edit'), { type: 'button', innerHTML: CROSS_ICON });
+      clear.title = text('scoreRemove');
+      clear.setAttribute('aria-label', `${clear.title}: ${song.title}`);
+      clear.addEventListener('click', () => { removeScore(song); refocus(song, '.pl-score-edit'); });
+      info.append(clear);
+    }
+    li.append(tag, info);
+    return li;
   }
 
   // The link row's pencil: the song's link, typed or pasted, and kept. Left empty, it is removed.
@@ -423,7 +573,7 @@
     return parts.slice(two ? -3 : -2).join('.');
   }
 
-  // The third row: the song's link (opens in a new tab), or "not set"; the pencil adds or changes it, a cross after it removes it.
+  // The last row: the song's link (opens in a new tab), or "not set"; the pencil adds or changes it, a cross after it removes it.
   function linkRow(song) {
     const li = el('li', 'pl-copy-row'), info = el('span', 'pl-info'), link = song.link;
     const opens = (node) => Object.assign(node, { href: link, target: '_blank', rel: 'noopener noreferrer', title: link });
@@ -463,10 +613,11 @@
       cancel.addEventListener('click', () => d.close());
       ok.addEventListener('click', () => {
         if (playingId === song.id) stopPreview();
-        const fileKey = keyOf(song);
+        const fileKey = keyOf(song), scoreKey = song.score?.key;
         tasks.remove(song.id);
         delete extras[song.id];   // its copies go with it
         dropAudio(fileKey);
+        dropScore(scoreKey);
         save();
         d.close();
         render();
@@ -548,7 +699,7 @@
       li.append(b, info);
       rows.append(li);
     }
-    rows.append(linkRow(song));   // the third row
+    rows.append(scoreRow(song), linkRow(song));
     body.append(Object.assign(el('p', 'pl-muted pl-hint'), { textContent: text('songEmpty') }), rows);   // how the buttons work
     // Load, and what happened. Its label says what it loads: the metronome's copy, the player's (only once its audio is at hand:
     // until then, the file is asked by "Load audio file"), or both; with neither, "Load", disabled.
@@ -630,7 +781,7 @@
   }
 
   // ---------- Clips and songs, kept on the device (IndexedDB `playlist-clips`) ----------
-  // Two stores, both by the file's fingerprint. `songs`: the whole audio (a Blob, up to SONG_MAX; the least recently used go
+  // Three stores, all by the file's fingerprint. `scores`: the songs' scores (see setScore). `songs`: the whole audio (a Blob, up to SONG_MAX; the least recently used go
   // when the total passes the budget). `clips`: its first CLIP_S seconds, as a small mono WAV (22.05 kHz, 16 bit: about 390 KB),
   // always made, so a song whose audio was dropped (too big, evicted, no room) still previews (its button is then only
   // outlined). Both are made when the audio comes to the playlist (`hold`); the ones no song uses any more go at mount.
@@ -642,9 +793,9 @@
   const stored = new Map(), storing = new Set(); // fingerprint -> { size, used } of the stored songs; the ones being stored
   let dbp = null;
   const db = () => dbp ||= new Promise((resolve, reject) => {
-    const r = indexedDB.open('playlist-clips', 2);
-    r.onupgradeneeded = () => { for (const n of ['clips', 'songs']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
-    r.onsuccess = () => resolve(r.result);
+    const r = indexedDB.open('playlist-clips', 3);
+    r.onupgradeneeded = () => { for (const n of ['clips', 'songs', 'scores']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
+    r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); dbp = null; }; resolve(r.result); };
     r.onerror = () => reject(r.error);
   });
   const idb = async (mode, fn, name = 'clips') => {
@@ -723,6 +874,8 @@
       const recs = await idb('readonly', (st) => st.getAll(), 'songs'), skeys = await idb('readonly', (st) => st.getAllKeys(), 'songs');
       // (a blob that is not of the size noted was stored whole with the file it was cut from, see storeSong: unplayable)
       skeys.forEach((k, i) => { if (used.has(k) && recs[i].blob?.size === recs[i].size) stored.set(k, { size: recs[i].size || 0, used: recs[i].used || 0 }); else idb('readwrite', (st) => st.delete(k), 'songs').catch(() => {}); });
+      const scoresUsed = new Set(lists().flatMap((p) => p.songs.map((x) => x.score?.key)));
+      for (const k of await idb('readonly', (st) => st.getAllKeys(), 'scores')) if (!scoresUsed.has(k)) idb('readwrite', (st) => st.delete(k), 'scores').catch(() => {});
       render();
     } catch {}
   }
@@ -1235,7 +1388,15 @@
   // data says which file is which: [{ key (fingerprint), path, name, type }]. The audio stored on the device (IndexedDB),
   // else the original file (picked this session, or open in the player); neither: an error names the song (never its clip). The output is gathered in Blobs, so that the archive is never whole in JS memory.
   async function buildZip(p, choice) {
-    const files = [], used = new Set();
+    const files = [], used = new Set(), scores = [];
+    for (const [i, song] of p.songs.entries()) {   // the scores, always
+      const key = song.score?.key;
+      if (!key || scores.some((f) => f.key === key)) continue;
+      const rec = await idb('readonly', (st) => st.get(key), 'scores').catch(() => null);
+      if (!rec?.blob) throw Object.assign(new Error('score not found'), { song: song.title });
+      const name = rec.name || song.score.name, ext = /\.[a-z0-9]{1,5}$/i.exec(name)?.[0] || '';
+      scores.push({ key, blob: rec.blob, name, song: song.title, type: rec.type || '', path: `scores/${String(i + 1).padStart(2, '0')} ${fileBase(song.title)}${ext}` });
+    }
     for (const [i, song] of (choice.audio ? p.songs : []).entries()) {
       const key = keyOf(song);
       if (!key || used.has(key)) continue;
@@ -1249,7 +1410,8 @@
       const name = blob.name || song.player.data.file.name || song.title, ext = /\.[a-z0-9]{1,5}$/i.exec(name)?.[0] || '';
       files.push({ key, blob, name, song: song.title, type: blob.type || '', path: `audio/${String(i + 1).padStart(2, '0')} ${fileBase(song.title)}${ext}` });
     }
-    const page = await buildPage(p, choice, files.map(({ key, path, name, type }) => ({ key, path, name, type })));
+    const refs = (list) => list.map(({ key, path, name, type }) => ({ key, path, name, type }));
+    const page = await buildPage(p, choice, refs(files), refs(scores));
     const parts = [];
     let chunks = [], size = 0, failed = null;
     const flush = () => { if (chunks.length) parts.push(new Blob(chunks)); chunks = []; size = 0; };
@@ -1266,7 +1428,7 @@
       entry.push(new Uint8Array(0), true);
     };
     await add(`${fileBase(p.name)}.html`, new Blob([page]));
-    for (const f of files) await add(f.path, f.blob).catch((err) => { throw Object.assign(new Error(err?.message), { name: err?.name, song: f.song }); });   // the toast names the song
+    for (const f of [...files, ...scores]) await add(f.path, f.blob).catch((err) => { throw Object.assign(new Error(err?.message), { name: err?.name, song: f.song }); });   // the toast names the song
     zip.end();
     if (failed) throw failed;
     flush();
@@ -1314,10 +1476,12 @@
   });
 })();
 `;
-  async function buildPage(p, { tempo = true, markers = true, links = true } = {}, audio = null) {
+  // audio, scores: the files beside the page in a ZIP (none in the .html export, whose songs then name no score)
+  async function buildPage(p, { tempo = true, markers = true, links = true } = {}, audio = null, scores = []) {
     const data = { app: 'One Practice Room', kind: 'playlist', version: 1, exported: new Date().toISOString(), name: p.name, color: p.color,
       songs: p.songs.map((s) => {
         const { n, ...c } = copies(s);
+        if (c.score && !scores.some((f) => f.key === c.score.key)) delete c.score;
         if (c.player) {   // with this device's markers, loop and grid for the file, as they are now
           const track = myTrack(keyOf(s), s);
           c.player = bare(c.player);
@@ -1375,7 +1539,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
   <p>Already have the app <b>installed</b>? Open it, go to Playlists, click Import and select the file you received.</p>${audio?.length ? `
   <p>This playlist was exported with audio files: directly import the playlist <b>ZIP</b> file to import the audios.</p>` : ''}
 </div>
-<script type="application/json" id="one-practice-room-playlist">${JSON.stringify(audio ? { ...data, audio } : data).replace(/</g, '\\u003c')}</script>${playable ? `\n<script>${PAGE_PLAYER}</script>` : ''}
+<script type="application/json" id="one-practice-room-playlist">${JSON.stringify({ ...data, ...(audio && { audio }), ...(scores.length && { scores }) }).replace(/</g, '\\u003c')}</script>${playable ? `\n<script>${PAGE_PLAYER}</script>` : ''}
 </body>
 </html>
 `;
@@ -1403,7 +1567,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
   // there are none here, and where they differ the user chooses (askMarkers). For a song of the same title with another
   // file, the user can keep both (the imported one is added as "title (2)") or use the imported one in place of mine.
   // Everything is decided before anything is written. Resolves false if cancelled.
-  async function addPlaylist(d) {
+  async function addPlaylist(d, incoming = new Set()) {   // incoming: the keys of the scores that come with it
     if (d?.kind !== 'playlist' || !clean(d.name) || !Array.isArray(d.songs)) throw new Error('not a playlist');
     const mine = () => lists().find((p) => p.name.toLowerCase() === clean(d.name).toLowerCase())?.songs || [];
     const before = new Map();
@@ -1414,6 +1578,8 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       if (!title || seen.has(title)) continue;
       seen.add(title);
       const c = copies(raw), key = c.player && keyOf(c), theirs = cleanTrack(c.player?.data.track);
+      // a score without its file is left out, unless it is already on this device
+      if (c.score && !incoming.has(c.score.key) && !(await hasScore(c.score.key))) delete c.score;
       const item = { title, c };
       songs.push(item);
       let old = before.get(title);
@@ -1471,11 +1637,13 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       if (other?.replace) {   // the imported file in place of mine
         if (c.metronome) old.metronome = c.metronome;
         if (c.link) old.link = c.link;
+        if (c.score) old.score = c.score;
         old.player = c.player;
         continue;
       }
       if (c.metronome && !old.metronome) old.metronome = c.metronome;
       if (c.link && !old.link) old.link = c.link;
+      if (c.score && !old.score) old.score = c.score;
       if (!c.player) continue;
       if (!old.player) old.player = c.player;
       else if (!other) {   // the same file: only the settings it lacks
@@ -1597,7 +1765,9 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     const entries = await zipEntries(file);
     const pagePath = [...entries.keys()].find((n) => /\.html$/i.test(n) && !/(^|\/)(__MACOSX\/|\._)/.test(n));
     const d = pageData(await (await entries.get(pagePath)()).text()), root_ = pagePath.slice(0, pagePath.lastIndexOf('/') + 1);
-    if (!(await addPlaylist(d))) return;
+    const entry = (path) => entries.get(root_ + path) || entries.get(String(path).normalize('NFD'));
+    const scores = (Array.isArray(d.scores) ? d.scores : []).filter((a) => typeof a?.key === 'string' && entry(a.path));
+    if (!(await addPlaylist(d, new Set(scores.map((a) => a.key))))) return;
     if (d.audio?.length) notice(text('importing'));
     let left = 0;
     const max = await budget();
@@ -1605,7 +1775,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       const key = a?.key;
       if (!lists().some((p) => p.songs.some((x) => keyOf(x) === key))) continue;
       try {
-        const read = entries.get(root_ + a.path) || entries.get(String(a.path).normalize('NFD'));
+        const read = entry(a.path);
         const audio = new File([await read()], String(a.name), { type: String(a.type) });
         if (await host.fileKey(audio) !== key) throw new Error('other audio');
         if (!stored.has(key)) {
@@ -1616,8 +1786,23 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
         await makeClip(key, audio);
       } catch { left++; }
     }
+    let lost = false;
+    for (const a of scores) {
+      if (!lists().some((p) => p.songs.some((x) => x.score?.key === a.key))) continue;
+      try {
+        if (await hasScore(a.key)) continue;
+        const score = new File([await entry(a.path)()], String(a.name), { type: String(a.type) });
+        if (!isScore(score) || await host.fileKey(score) !== a.key) throw new Error('other score');
+        await storeScore(a.key, score);
+      } catch {   // not stored: the songs do not name it
+        lost = true;
+        for (const p of lists()) for (const x of p.songs) if (x.score?.key === a.key) { delete extras[x.id].score; delete x.score; }
+        save();
+      }
+    }
     render();
     if (left) notice(text('importLeft', { n: left }));
+    if (lost) notice(text('scoreFailed'));
   }
 
   // The link of an exported file (#import=…): asks first, since anyone can send a link. Resolves false if it holds no playlist.
@@ -2077,10 +2262,11 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
           cancel.addEventListener('click', () => d.close());
           ok.addEventListener('click', () => {
             if (p.songs.some((song) => song.id === playingId)) stopPreview();
-            const fileKeys = p.songs.map(keyOf);
+            const fileKeys = p.songs.map(keyOf), scoreKeys = p.songs.map((song) => song.score?.key);
             for (const song of p.songs) delete extras[song.id];   // their copies go with them
             tasks.removeArea(p.id);
-            fileKeys.forEach(dropAudio);   // their stored audio too, unless another playlist has it
+            fileKeys.forEach(dropAudio);   // their stored audio and scores too, unless another playlist has them
+            scoreKeys.forEach(dropScore);
             save();
             d.close();
             changed('.pl-manage .pl-btn');

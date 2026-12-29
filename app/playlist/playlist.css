@@ -220,6 +220,15 @@
 
 /* the dialog asking the name of a new playlist */
 .pl-dialog { width: min(92vw, 400px); padding: 18px 20px 16px; border: 1px solid var(--line, #c3c8ce); border-radius: 14px; background: var(--tab-active, #fff); color: var(--text, #1b1e22); }
+/* a score, over the app's main area (in .panes, above its iframes): its name and Close, then the page; an image is
+   fitted, zoomed three times as wide and scrolled */
+.pl-score-view { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--tab-active, #fff); color: var(--text, #1b1e22); }
+.pl-score-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; border-bottom: 1px solid var(--line, #c3c8ce); }
+.pl-score-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 .95rem system-ui, sans-serif; }
+.pl-score-page { flex: 1; min-height: 0; overflow: auto; }
+.pl-score-view .pl-score-page iframe { position: static; display: block; width: 100%; height: 100%; border: 0; visibility: visible; pointer-events: auto; }   /* over the .panes iframe rules */
+.pl-score-page img { display: block; width: 100%; height: 100%; object-fit: contain; cursor: zoom-in; }
+.pl-score-page.pl-score-zoom img { width: 300%; height: auto; cursor: zoom-out; }
 .pl-dialog::backdrop { background: rgba(0, 0, 0, .65); }
 .pl-title { display: block; margin-bottom: 12px; font-weight: 600; font-size: 1.1rem; }
 .pl-dialog input { box-sizing: border-box; width: 100%; padding: 9px 11px; border: 1px solid var(--line, #c3c8ce); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
