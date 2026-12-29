@@ -1837,21 +1837,51 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
   const shade = (n) => `var(--l2l-c${n})`;
   const deep = (n) => (n === tasks.white ? 'var(--focus, #2462c4)' : `var(--l2l-d${n}, var(--focus, #2462c4))`);
 
-  // Reordering the songs of a playlist: a grip at the left of the title line, centred with the title (also when the card is open), dragged
-  // with the pointer (mouse or finger: pointer events, so touch screens too); the arrow keys move it too. The order is
-  // the songs' `n`: the dropped song takes the place of the target and the existing `n` values are handed out again in
-  // the new order (a fraction between two does not fit: they are around 1.7e18). It is the user's, never the memory bars'.
+  // Moving the songs: a grip at the left of the title line, centred with the title (also when the card is open), dragged
+  // with the pointer (mouse or finger: pointer events, so touch screens too), within its playlist or to another; the arrow
+  // keys move it too. On another playlist a mouse drop moves it, copies it with Ctrl (Cmd on Apple devices); a finger or
+  // pen drop asks. The order is the songs' `n`: the existing values of the playlist (and a new one for a song that comes
+  // in) are handed out again in the new order (a fraction between two does not fit: they are around 1.7e18). It is the
+  // user's, never the memory bars'.
   const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></g></svg>';
-  function moveSong(id, targetId, after) {
-    const p = lists().find((x) => x.songs.some((y) => y.id === id));
-    if (!p || !p.songs.some((y) => y.id === targetId)) return false;
-    const ns = p.songs.map((y) => y.n), ids = p.songs.map((y) => y.id).filter((i) => i !== id);
-    ids.splice(ids.indexOf(targetId) + (after ? 1 : 0), 0, id);
+  // Puts the song in the playlist `listId`, before or after the song `targetId` (null: at the end). In another playlist it
+  // is moved (its id, so its settings and history go with it) or, with `copy`, a new song gets its settings, file, score and
+  // link, with no history. -> the id of the song put there, or null.
+  function moveSong(id, listId, targetId, after, copy = false) {
+    const all = lists(), from = all.find((x) => x.songs.some((y) => y.id === id)), to = all.find((x) => x.id === listId);
+    if (!from || !to || (targetId && !to.songs.some((y) => y.id === targetId))) return null;
+    const same = from === to, song = from.songs.find((y) => y.id === id);
+    let put = id;
+    if (!same && copy) {
+      put = tasks.addTask(song.title, listId);
+      if (!put) return null;
+      extras[put] = structuredClone(copies(extras[id]));
+    } else if (!same) tasks.setArea(id, listId);
+    const ns = to.songs.map((y) => y.n), ids = to.songs.map((y) => y.id).filter((i) => i !== id);
+    if (!same) ns.push(nextN());
+    ids.splice(targetId ? ids.indexOf(targetId) + (after ? 1 : 0) : ids.length, 0, put);
     ids.forEach((i, k) => { extras[i].n = ns[k]; });
     save();
     render();
-    root.querySelector(`.pl-song[data-song="${id}"] .pl-grip`)?.focus({ preventScroll: true });
-    return true;
+    if (!same) notice(text(copy ? 'copiedTo' : 'movedTo', { t: to.name }));
+    // the grip of the song put there; in a folded playlist, that playlist's title
+    const grip = root.querySelector(`.pl-song[data-song="${put}"] .pl-grip`);
+    (grip?.offsetParent ? grip : root.querySelector(`.pl-card[data-list="${listId}"] .pl-card-head`))?.focus({ preventScroll: true });
+    return put;
+  }
+  // A finger or pen drop on another playlist: there is no key to hold, so it asks.
+  function askDrop(song, to) {
+    small('pl-confirm', (d, f) => {
+      const button = (cls, key, copy) => {
+        const b = Object.assign(el('button', cls), { type: 'button', textContent: text(key) });
+        b.addEventListener('click', () => { d.close(); if (copy !== undefined) moveSong(song.id, to.list, to.song, to.after, copy); });
+        return b;
+      };
+      const first = button('pl-btn', 'moveSong', false);
+      f.append(button('pl-btn', 'cancel'), button('pl-btn', 'copySong', true), first);
+      d.append(Object.assign(el('p', 'pl-text pl-question'), { textContent: `${song.title} → ${lists().find((p) => p.id === to.list)?.name ?? ''}` }));
+      setTimeout(() => first.focus());
+    });
   }
   function gripFor(li, song) {
     const grip = el('button', 'pl-grip');
@@ -1860,16 +1890,26 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
     grip.title = text('reorder');
     grip.setAttribute('aria-label', `${text('reorder')}: ${song.title}`);
     li.dataset.song = song.id;
-    const clear = () => { for (const e of li.parentElement?.querySelectorAll('.pl-drop-before, .pl-drop-after') || []) e.classList.remove('pl-drop-before', 'pl-drop-after'); };
+    const clear = () => { for (const e of root.querySelectorAll('.pl-drop-before, .pl-drop-after, .pl-drop-into')) e.classList.remove('pl-drop-before', 'pl-drop-after', 'pl-drop-into'); };
     let drag = null;
-    const others = () => [...li.parentElement.children].filter((x) => x !== li);
-    // where it would land: the card under the pointer, above or below its middle
+    const within = (node, y) => { const r = node.getBoundingClientRect(); return y >= r.top && y <= r.bottom; };
+    // where it would land: in the playlist under the pointer, above or below the middle of a song; a playlist that shows no
+    // song (folded, empty, in the game) takes it at the end
     const target = (y) => {
-      for (const x of others()) { const r = x.getBoundingClientRect(); if (y >= r.top && y <= r.bottom) return { x, after: y > r.top + r.height / 2 }; }
-      const all = others();
-      if (!all.length) return null;
-      const first = all[0], last = all[all.length - 1];
-      return y < first.getBoundingClientRect().top ? { x: first, after: false } : y > last.getBoundingClientRect().bottom ? { x: last, after: true } : null;
+      const card = [...root.querySelectorAll('.pl-card')].find((c) => within(c, y));
+      if (!card) return null;
+      const list = card.dataset.list, shown = [...card.querySelectorAll('.pl-song')].filter((x) => x !== li && x.offsetParent);
+      if (!shown.length) return card === li.closest('.pl-card') ? null : { list, song: null, mark: card, cls: 'pl-drop-into' };
+      const at = (x, after) => ({ list, song: x.dataset.song, after, mark: x, cls: after ? 'pl-drop-after' : 'pl-drop-before' });
+      for (const x of shown) { const r = x.getBoundingClientRect(); if (y >= r.top && y <= r.bottom) return at(x, y > r.top + r.height / 2); }
+      const next = shown.find((x) => x.getBoundingClientRect().top > y);   // between two, or above the first
+      return next ? at(next, false) : at(shown[shown.length - 1], true);
+    };
+    const APPLE = /Mac|iP(hone|ad|od)/.test(navigator.platform);
+    const copying = (e) => {   // the key held shows on the card being dragged
+      if (!drag || drag.touch) return;
+      drag.copy = APPLE ? e.metaKey : e.ctrlKey;
+      li.classList.toggle('pl-copying', drag.copy && !!drag.to && drag.to.list !== li.closest('.pl-card').dataset.list);
     };
     let scroller = null;   // found at the press: the card is not in the page yet when it is made
     const frame = () => {   // near the edge of the list: it scrolls under the finger
@@ -1883,36 +1923,49 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
       li.style.translate = `0 ${drag.y - drag.startY + scroller.scrollTop - drag.startScroll}px`;
       clear();
       drag.to = target(drag.y);
-      if (drag.to) drag.to.x.classList.add(drag.to.after ? 'pl-drop-after' : 'pl-drop-before');
+      drag.to?.mark.classList.add(drag.to.cls);
     };
     const end = (drop) => {
       if (!drag) return;
       cancelAnimationFrame(drag.raf);
-      const to = drag.to;
+      const { to, touch, copy } = drag;
       drag = null;
-      li.classList.remove('pl-dragging');
+      removeEventListener('keydown', copying);
+      removeEventListener('keyup', copying);
+      li.classList.remove('pl-dragging', 'pl-copying');
       li.style.translate = '';
       clear();
-      if (drop && to) moveSong(song.id, to.x.dataset.song, to.after);
+      if (!drop || !to) return;
+      if (touch && to.list !== li.closest('.pl-card').dataset.list) askDrop(song, to);
+      else moveSong(song.id, to.list, to.song, to.after, copy);
     };
     grip.addEventListener('pointerdown', (e) => {
       if (e.button) return;
       e.preventDefault();
       grip.setPointerCapture(e.pointerId);
       scroller = li.closest('.pl-scroll') || document.scrollingElement;
-      drag = { y: e.clientY, startY: e.clientY, startScroll: scroller.scrollTop, to: null, raf: 0 };
+      drag = { y: e.clientY, startY: e.clientY, startScroll: scroller.scrollTop, to: null, raf: 0, touch: e.pointerType !== 'mouse', copy: false };
+      addEventListener('keydown', copying);
+      addEventListener('keyup', copying);
       li.classList.add('pl-dragging');
       drag.raf = requestAnimationFrame(frame);
     });
-    grip.addEventListener('pointermove', (e) => { if (drag) { drag.y = e.clientY; place(); } });
-    grip.addEventListener('pointerup', () => end(true));
+    grip.addEventListener('pointermove', (e) => { if (drag) { drag.y = e.clientY; place(); copying(e); } });
+    grip.addEventListener('pointerup', (e) => { copying(e); end(true); });
     grip.addEventListener('pointercancel', () => end(false));
     grip.addEventListener('lostpointercapture', () => end(false));
-    grip.addEventListener('keydown', (e) => {   // the keyboard: one place up or down
+    grip.addEventListener('keydown', (e) => {   // the keyboard: one place up or down, past an end into the next playlist
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       e.preventDefault();
       const next = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
-      if (next?.dataset.song) moveSong(song.id, next.dataset.song, e.key === 'ArrowDown');
+      const card = li.closest('.pl-card');
+      if (next?.dataset.song) { moveSong(song.id, card.dataset.list, next.dataset.song, e.key === 'ArrowDown'); return; }
+      const near = e.key === 'ArrowUp' ? card.previousElementSibling : card.nextElementSibling;
+      const list = near?.dataset.list, p = lists().find((x) => x.id === list);
+      if (!p) return;
+      open.add(list);   // unfolded, so that the grip keeps the focus
+      const first = e.key === 'ArrowDown' ? p.songs[0]?.id : null;
+      moveSong(song.id, list, first ?? null, false);
     });
     return grip;
   }
@@ -2057,6 +2110,7 @@ ${rows.map((r) => `  <li>${esc(r.title)}${r.bpm ? `<span class="bpm">(${r.bpm} B
   // songs: the ones to show (all, or those matching the search, which then unfolds the card)
   function playlistCard(p, songs, unfold) {
     const li = el('li', 'pl-card'), body = el('div', 'pl-body');
+    li.dataset.list = p.id;
     if (p.color !== tasks.white) { li.dataset.tinted = ''; li.style.setProperty('--pl-bg', shade(p.color)); }
     const playing = game?.id === p.id;   // the Title Game is on in this card: only the game is shown
     body.hidden = !(unfold || playing || open.has(p.id));

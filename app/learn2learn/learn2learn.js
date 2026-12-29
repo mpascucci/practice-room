@@ -996,7 +996,7 @@
   const tasksApi = {
     areas: core.areas, list: core.list, history: core.history, isTasks: core.isTasks, tick: core.tick, untick: core.untick,
     addArea: (name, color) => core.addArea(name, color, 'tasks'), renameArea: core.renameArea, setAreaColor: core.setAreaColor, removeArea: core.removeArea,
-    addTask: (title, area) => core.addManual(title, area, true), best: BEST, rename: core.rename, remove: core.remove, swatches: SWATCHES, white: WHITE,
+    addTask: (title, area) => core.addManual(title, area, true), best: BEST, rename: core.rename, remove: core.remove, setArea: core.setArea, swatches: SWATCHES, white: WHITE,
   };
   root.Learn2learn = { tasks: tasksApi, setActive: core.setActive, timing: core.timing, mount, askNew: () => ask(), askSettings: () => settings(), manageAreas: () => manage(), showArea: (id) => show(id), askNewArea: () => askArea(), initArea: (set, dry) => init(set, dry), exportData: () => core.exportData(), importData: (data, mode, dry) => load(data, mode, dry) };
 })(typeof window !== 'undefined' ? window : globalThis);

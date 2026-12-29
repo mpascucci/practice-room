@@ -265,6 +265,9 @@
 .pl-song.pl-dragging .pl-grip { cursor: grabbing; pointer-events: auto; }
 .pl-song.pl-drop-before { box-shadow: 0 -3px 0 0 var(--focus, #2462c4); }
 .pl-song.pl-drop-after { box-shadow: 0 3px 0 0 var(--focus, #2462c4); }
+.pl-card.pl-drop-into { box-shadow: 0 0 0 3px var(--focus, #2462c4); }
+.pl-song.pl-dragging.pl-copying .pl-grip { cursor: copy; }
+.pl-song.pl-dragging.pl-copying::after { content: '+'; position: absolute; top: -8px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--focus, #2462c4); color: var(--native-fg, #fff); font: 700 1rem/20px system-ui, sans-serif; text-align: center; }
 
 .pl-line.pl-unset { font-style: italic; opacity: .75; }
 
