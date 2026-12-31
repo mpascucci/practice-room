@@ -766,6 +766,16 @@ input[type="range"] {
 .seg-opts.stack { grid-template-columns: 1fr; }
 .seg-opts.stack label { justify-content: flex-start; padding: 0 14px; }
 .seg-opts.stack label + label { border-left: 0; border-top: 1px solid var(--field-border); }
+/* Percussion dialog. Linked: one instrument list; else a selector per beat, the dot in the beat's colour */
+#percForm:has(#percLink:checked) .perc-picks, #percForm:not(:has(#percLink:checked)) .perc-list { display: none; }
+.perc-picks { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.perc-picks .dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; }
+.perc-picks .dot.accent { background: var(--accent-lit); box-shadow: 0 0 6px #ffb02077; }
+.perc-picks .dot.normal { background: var(--normal-lit); box-shadow: 0 0 6px #6aa8ff66; }
+.seq-dialog .perc-link { margin-right: auto; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.seq-dialog .perc-link input { flex: none; width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--ink-blue); }
+.perc-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.perc-link input:not(:checked) ~ svg .linked, .perc-link input:checked ~ svg .unlinked { display: none; }
 .seq-dialog .oct-label { color: var(--muted); font-size: .85rem; }
 
 

@@ -103,7 +103,8 @@ const state = {
   mode: 'click',      // 'click' (plain sine tick) | 'instrument' (see settings dialog) | 'percussion' (WAV samples, see `perc`)
   timbre: 'brass',  // 'brass' = labelled "sustain" in the UI (sustained) | 'string' = labelled "pluck" (plucked); the stored values keep their old names
   noteLen: 1 / 3,   // note length, in beats (one of LENGTHS)
-  perc: 'bass-snare', // percussion set: a folder in sounds/ (see PERC_SETS)
+  perc: { accent: 'bass-snare:low', normal: 'bass-snare:high' },   // percussion hit of each beat, 'set:low|high': a folder in sounds/ (see PERC_SETS) and one of its two files
+  percLink: true,   // Percussion dialog: picking an instrument for one beat picks it for the other too
   tune: DEFAULT_TUNE,   // tune structure, music grid markdown (Structure dialog): shown above the beats; with Instrument its chords replace the notes
   structOn: false,   // the |A7| toggle: the structure is used (grid shown, even empty; chords; loop); off, it is ignored
   structPlay: { normal: 'chord', accent: 'bass' },   // Instrument with a structure: what each beat plays ('none' | 'bass' | 'chord' | 'click' | 'perc')
@@ -120,6 +121,21 @@ const state = {
 const MODES = ['click', 'instrument', 'percussion', 'mute'];   // 'mute': no sound, light only
 const PERC_SETS = ['machine', 'bass-snare', 'darabuka', 'tapan', 'pier', 'cowbell', 'claves'];
 const PERC_FILES = { pier: { low: 'pier_PAN.flac', high: 'pier_TA.flac' } };   // sets not using low.flac / high.flac
+// A saved `perc`, checked: {accent, normal}, each 'set:hit'. A set name alone (older saves and presets: one name for
+// both beats) is its low hit on the accent beat, its high one on the normal beat. null: invalid.
+const PERC_HITS = { accent: 'low', normal: 'high' };   // the hit of each beat when one set plays both (Linked)
+function readPerc(v) {
+  const perc = {};
+  for (const [beat, def] of Object.entries(PERC_HITS)) {
+    const [set, hit = def] = String((typeof v === 'string' ? v : v?.[beat]) ?? '').split(':');
+    if (!PERC_SETS.includes(set) || !['low', 'high'].includes(hit)) return null;
+    perc[beat] = `${set}:${hit}`;
+  }
+  return perc;
+}
+const percSet = (v) => v.split(':')[0];
+const linkedPerc = (set) => ({ accent: `${set}:low`, normal: `${set}:high` });
+const isLinkedPerc = ({ accent, normal }) => accent === `${percSet(accent)}:low` && normal === `${percSet(accent)}:high`;
 const beatCount = () => state.measures[0].length;   // grid width N (longest possible measure)
 const lenOf = (m) => state.lens[m] ?? beatCount();   // active beats of measure m
 // ---------- Beat parts ----------
@@ -199,7 +215,8 @@ function load() {
     if (MODES.includes(s.mode)) state.mode = s.mode;
     if (s.mode === 'drum') state.mode = 'percussion';   // legacy name
     if (s.perc === 'darabouka') s.perc = 'darabuka';   // old spelling in saved settings
-    if (PERC_SETS.includes(s.perc)) state.perc = s.perc;
+    state.perc = readPerc(s.perc) ?? state.perc;
+    state.percLink = s.percLink !== false;
     if (TIMBRES.includes(s.timbre)) state.timbre = s.timbre;
     state.noteLen = readLen(s) ?? state.noteLen;
     if (typeof s.tune === 'string') state.tune = s.tune;
@@ -226,7 +243,7 @@ function load() {
   } catch { /* storage unavailable — use defaults */ }
 }
 function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, groups: state.groups, subs: state.subs, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, addPerc: state.addPerc, noNote: state.noNote, silentPerc: state.silentPerc, transpose: state.transpose, intro: state.intro, seq: state.seq })); } catch {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ bpm: state.bpm, mult: state.mult, measures: state.measures, lens: state.lens, groups: state.groups, subs: state.subs, normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, timbre: state.timbre, mode: state.mode, perc: state.perc, percLink: state.percLink, tune: state.tune, structOn: state.structOn, structPlay: state.structPlay, addPerc: state.addPerc, noNote: state.noNote, silentPerc: state.silentPerc, transpose: state.transpose, intro: state.intro, seq: state.seq })); } catch {}
   report();
 }
 
@@ -512,7 +529,7 @@ function ensureAudio() {
     out.connect(ctx.destination);
   }
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
-  if (state.mode === 'percussion' || instPerc()) loadPerc();
+  if (state.mode === 'percussion' || instPerc()) loadPercs();
   if (!worker) {
     const src = `let id=null;onmessage=e=>{if(e.data==='start'){clearInterval(id);id=setInterval(()=>postMessage(0),${TICK_MS});}else{clearInterval(id);id=null;}};`;
     worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
@@ -535,13 +552,13 @@ function sineClick(time, accent) {
   osc.stop(time + 0.1);
 }
 
-// Percussion mode: each set is a folder sounds/<set>/ with low.flac (accent beats) and high.flac
-// (normal beats). To change a set's sounds, replace its two files (and bump VERSION in sw.js).
+// Percussion mode: each set is a folder sounds/<set>/ with low.flac and high.flac;
+// each of the two beats plays one of these hits (`state.perc`). To change a set's sounds, replace its two files (and bump VERSION in sw.js).
 const percBuffers = {};   // set -> {low, high}
 const percLoading = {};   // set -> Promise
 // Instrument, a beat also (or, with a structure, only) playing the percussion: its samples are needed too.
 const instPerc = () => state.mode === 'instrument' && (!!state.silentPerc || Object.values(state.addPerc).includes(true) || (state.structOn && Object.values(state.structPlay).includes('perc')));
-function loadPerc(set = state.perc) {
+function loadPerc(set) {
   percLoading[set] ??= Promise.all(['low', 'high'].map(async (kind) => {
     try {
       const res = await fetch(`sounds/${set}/${PERC_FILES[set]?.[kind] ?? kind + '.flac'}`);
@@ -550,8 +567,10 @@ function loadPerc(set = state.perc) {
   }));
   return percLoading[set];
 }
+const loadPercs = () => Promise.all(Object.values(state.perc).map((v) => loadPerc(percSet(v))));   // the sets in use
 function percHit(time, accent) {
-  const buf = percBuffers[state.perc]?.[accent ? 'low' : 'high'];
+  const [set, hit] = state.perc[accent ? 'accent' : 'normal'].split(':');
+  const buf = percBuffers[set]?.[hit];
   if (!buf) return;
   const src = ctx.createBufferSource();
   const gain = ctx.createGain();
@@ -2049,7 +2068,7 @@ function applySong(d) {
     showTune(null, false);
   }
   syncMode();
-  if (ctx && (state.mode === 'percussion' || instPerc())) loadPerc();   // samples of a set not used yet
+  if (ctx && (state.mode === 'percussion' || instPerc())) loadPercs();   // samples of a set not used yet
   return true;
 }
 function syncNoteSelects() {
@@ -2090,7 +2109,7 @@ modeMute.addEventListener('click', () => {
   state.mode = state.mode === 'mute' ? lastSound : 'mute';
   syncMode();
   save();
-  if (ctx && state.mode === 'percussion') loadPerc();   // no-op if the set is already loaded
+  if (ctx && state.mode === 'percussion') loadPercs();   // no-op if the set is already loaded
 });
 modeClick.addEventListener('click', () => { state.mode = 'click'; syncMode(); save(); });
 // Once ever, on the click that first selects Instrument or Percussion: a bubble above the button says that a second
@@ -2129,22 +2148,55 @@ modePerc.addEventListener('click', () => {
   ensureAudio();   // user gesture: creates the context and loads the samples
   soundHint(modePerc, again);
   if (!again) return;
-  percForm.elements.perc.value = state.perc;
+  fillPercSelects();
+  $('percLink').checked = state.percLink && isLinkedPerc(state.perc);   // two sounds (a preset): show both
+  syncPercForm(state.perc);
   percDialog.showModal();
 });
-percForm.addEventListener('change', (e) => {
-  if (e.target.name !== 'perc') return;
-  const set = e.target.value;
+// The selectors of the two beats: every hit of every set, translated at each opening (the language may have changed).
+// The two files of darabuka, cowbell and claves are named the other way round from how they sound: their labels are swapped.
+function fillPercSelects() {
+  const hits = PERC_SETS.flatMap((set) => ['low', 'high'].map((hit) => {
+    const name = set === 'bass-snare' ? t(hit === 'low' ? 'percBass' : 'percSnare')
+      : t((hit === 'low') !== ['darabuka', 'cowbell', 'claves'].includes(set) ? 'hitLow' : 'hitHigh', { name: set === 'tapan' ? 'Tapan / Davul' : set === 'machine' ? t('percMachine') : percName(set) });
+    return [name, `${set}:${hit}`];
+  }));
+  for (const id of ['percAccent', 'percNormal']) $(id).replaceChildren(...hits.map(([name, v]) => new Option(name, v)));
+}
+function syncPercForm(perc) {
+  percForm.elements.perc.value = percSet(perc.accent);
+  $('percAccent').value = perc.accent;
+  $('percNormal').value = perc.normal;
+}
+let percPick = null;   // the choice whose samples are loading
+// Switch only once the samples are decoded, so a running metronome keeps its old sound instead of going silent.
+// `beats`: the ones to audition.
+function pickPerc(changes, beats) {
+  const pick = percPick = { ...(percPick ?? state.perc), ...changes };
+  syncPercForm(pick);
   ensureAudio();
-  // Switch only once the samples are decoded, so a running metronome keeps its old sound instead of going silent.
-  loadPerc(set).then(() => {
-    if (percForm.elements.perc.value !== set) return;   // another set was picked meanwhile
-    state.perc = set;
+  Promise.all(Object.values(pick).map((v) => loadPerc(percSet(v)))).then(() => {
+    if (percPick !== pick) return;   // another sound was picked meanwhile
+    percPick = null;
+    state.perc = pick;
     save();
     if (state.playing) return;
-    // Audition: accent sound, then normal sound.
-    const t = ctx.currentTime + 0.02; click(t, true); click(t + 0.5, false);
+    const at = ctx.currentTime + 0.02;
+    beats.forEach((k, i) => click(at + i * 0.5, k === 'accent'));
   });
+}
+percForm.addEventListener('change', (e) => {
+  const { name, value } = e.target;
+  if (name === 'perc') pickPerc(linkedPerc(value), ['accent', 'normal']);
+  else if (name === 'accent' || name === 'normal') pickPerc({ [name]: value }, [name]);
+});
+$('percLink').addEventListener('change', (e) => {
+  state.percLink = e.target.checked;
+  save();
+  const perc = percPick ?? state.perc;
+  // one list from now on: the accent beat's set plays both beats
+  if (state.percLink && !isLinkedPerc(perc)) pickPerc(linkedPerc(percSet(perc.accent)), ['accent', 'normal']);
+  else syncPercForm(perc);
 });
 percDialog.addEventListener('click', (e) => { if (e.target === percDialog) percDialog.close(); });
 modeInst.addEventListener('click', () => {   // the first click selects it, a second one opens Sound settings (see Percussion)
@@ -2174,19 +2226,19 @@ function syncAddPerc() {
 for (const k of ['normal', 'accent']) $(k + 'AddPerc').addEventListener('change', (e) => {
   state.addPerc[k] = e.target.checked;
   save();
-  if (e.target.checked) { ensureAudio(); loadPerc(); }
+  if (e.target.checked) { ensureAudio(); loadPercs(); }
 });
 $('silentPerc').addEventListener('change', (e) => {
   state.silentPerc = e.target.value;
   save();
-  if (state.silentPerc) { ensureAudio(); loadPerc(); }
+  if (state.silentPerc) { ensureAudio(); loadPercs(); }
 });
 settingsDialog.addEventListener('click', (e) => { if (e.target === settingsDialog) settingsDialog.close(); });
 for (const k of ['normal', 'accent']) $(k + 'Play').addEventListener('change', (e) => {
   state.structPlay[k] = e.target.value;
   save();
   syncAddPerc();
-  if (e.target.value === 'perc') { ensureAudio(); loadPerc(); }   // the samples, before the first beat needs them
+  if (e.target.value === 'perc') { ensureAudio(); loadPercs(); }   // the samples, before the first beat needs them
 });
 
 syncMode();
@@ -2219,10 +2271,10 @@ function normPreset(p) {
   q.lens = normLens(p.lens, q.measures.length, n);
   if (p.groups !== undefined) q.groups = readGroups(p.groups, q.measures);   // older presets have none
   q.subs = readSubs(p.subs, q.measures);   // older presets have none
-  if (MODES.includes(p.mode) && PERC_SETS.includes(p.perc) && TIMBRES.includes(p.timbre)
+  if (MODES.includes(p.mode) && readPerc(p.perc) && TIMBRES.includes(p.timbre)
       && [p.normalMidi, p.accentMidi].every(Number.isInteger) && readLen(p)) {
     Object.assign(q, {
-      mode: p.mode, perc: p.perc, timbre: p.timbre,
+      mode: p.mode, perc: readPerc(p.perc), timbre: p.timbre,
       normalMidi: clamp(p.normalMidi, MIN_MIDI, MAX_MIDI),
       accentMidi: clamp(p.accentMidi, MIN_MIDI, MAX_MIDI),
       noteLen: readLen(p),
@@ -2251,7 +2303,8 @@ function storePresets() {
 
 // Name of the current sound, used as the default label prefix and in the list.
 const PERC_NAMES = { 'bass-snare': 'Bass-Snare', darabuka: 'Darabuka', tapan: 'Tapan', pier: 'Pier', cowbell: 'Cowbell', claves: 'Claves' };   // machine: translated
-const soundName = (p) => (p.mode === 'percussion' ? PERC_NAMES[p.perc] ?? t('sndMachine')
+const percName = (set) => PERC_NAMES[set] ?? t('sndMachine');
+const soundName = (p) => (p.mode === 'percussion' ? [...new Set([p.perc.accent, p.perc.normal].map(percSet))].map(percName).join(' + ')
   : t(p.mode === 'instrument' ? (p.timbre === 'string' ? 'sndPluck' : 'sndSustain') : p.mode === 'mute' ? 'sndMute' : 'sndClick'));
 
 // Default label: <Sound> 01, <Sound> 02, … the smallest number not used yet (e.g. Darabuka 01).
@@ -2339,7 +2392,7 @@ presetName.addEventListener('input', applyPresetFilter);
 function currentPreset(name, withTune = presetTune()) {
   const p = {
     name, bpm: state.bpm, mult: state.mult, measures: state.measures.map((m) => [...m]), lens: [...state.lens],
-    mode: state.mode, perc: state.perc, timbre: state.timbre,
+    mode: state.mode, perc: { ...state.perc }, timbre: state.timbre,
     normalMidi: state.normalMidi, accentMidi: state.accentMidi, noteLen: state.noteLen, addPerc: { ...state.addPerc }, noNote: { ...state.noNote }, silentPerc: state.silentPerc,
     groups: readGroups(state.groups, state.measures),   // a copy; null: not grouped
     subs: copySubs(),   // the divided beats
@@ -2369,9 +2422,9 @@ function applyPreset(p) {
   state.subs = readSubs(p.subs, state.measures);
   if (hasSubs()) state.groups = null;   // parts and groups exclude each other
   if (p.mode) {
-    Object.assign(state, { mode: p.mode, perc: p.perc, timbre: p.timbre, normalMidi: p.normalMidi, accentMidi: p.accentMidi, noteLen: p.noteLen, addPerc: { ...p.addPerc }, noNote: { ...p.noNote }, silentPerc: p.silentPerc });
+    Object.assign(state, { mode: p.mode, perc: { ...p.perc }, timbre: p.timbre, normalMidi: p.normalMidi, accentMidi: p.accentMidi, noteLen: p.noteLen, addPerc: { ...p.addPerc }, noNote: { ...p.noNote }, silentPerc: p.silentPerc });
     syncMode();
-    if (ctx && state.mode === 'percussion') loadPerc();   // samples of a set not used yet load now (silent until decoded)
+    if (ctx && state.mode === 'percussion') loadPercs();   // samples of a set not used yet load now (silent until decoded)
   }
   if (p.tune != null) {   // its structure: |A7| on, from the first bar (at the next bar line if playing), no loop
     Object.assign(state, { tune: p.tune, structOn: true, structPlay: { ...p.structPlay } });
@@ -2384,7 +2437,7 @@ function applyPreset(p) {
     syncStructBtn();
     idleTune();
     renderGridView();
-    if (ctx && instPerc()) loadPerc();
+    if (ctx && instPerc()) loadPercs();
   }
   renderBeats();
   syncInputs();

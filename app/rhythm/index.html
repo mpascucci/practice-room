@@ -218,19 +218,19 @@
     <div class="tab-panel" id="panel-poly" role="tabpanel" aria-labelledby="tab-poly" hidden>
       <div class="controls">
         <div class="field">
-          <label for="polyN1"><i class="dot normal"></i> n1</label>
+          <label for="polyN1" data-i18n="polyInner"><i class="dot accent"></i> inner</label>
           <div class="stepper">
-            <button type="button" data-step="polyN1" data-dir="-1" aria-label="n1 −1">−</button>
+            <button type="button" data-step="polyN1" data-dir="-1" aria-label="Fewer inner beats" data-i18n-attr="aria-label:polyInnerLess">−</button>
             <input id="polyN1" type="number" inputmode="numeric" min="1" max="9" step="1" value="3">
-            <button type="button" data-step="polyN1" data-dir="1" aria-label="n1 +1">+</button>
+            <button type="button" data-step="polyN1" data-dir="1" aria-label="More inner beats" data-i18n-attr="aria-label:polyInnerMore">+</button>
           </div>
         </div>
         <div class="field">
-          <label for="polyN2"><i class="dot accent"></i> n2</label>
+          <label for="polyN2" data-i18n="polyOuter"><i class="dot normal"></i> outer</label>
           <div class="stepper">
-            <button type="button" data-step="polyN2" data-dir="-1" aria-label="n2 −1">−</button>
+            <button type="button" data-step="polyN2" data-dir="-1" aria-label="Fewer outer beats" data-i18n-attr="aria-label:polyOuterLess">−</button>
             <input id="polyN2" type="number" inputmode="numeric" min="1" max="9" step="1" value="2">
-            <button type="button" data-step="polyN2" data-dir="1" aria-label="n2 +1">+</button>
+            <button type="button" data-step="polyN2" data-dir="1" aria-label="More outer beats" data-i18n-attr="aria-label:polyOuterMore">+</button>
           </div>
         </div>
       </div>
@@ -251,7 +251,7 @@
       <div class="poly-bar">
         <div class="controls">
           <div class="field tempo">
-            <label for="polyTempo" data-i18n="tempo">Tempo <span class="unit">BPM</span></label>
+            <label for="polyTempo" data-i18n="tempo"><i class="dot accent"></i> Tempo <span class="unit">BPM</span></label>
             <div class="tempo-row">
               <div class="stepper">
                 <button type="button" data-step="polyTempo" data-dir="-1" aria-label="Slower" data-i18n-attr="aria-label:slower">−</button>

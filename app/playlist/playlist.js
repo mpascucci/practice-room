@@ -399,7 +399,9 @@
       await setScore(song, file);
       refocus(song, from);
     };
-    tag.addEventListener('click', () => pick('.pl-score-tag'));
+    // the Part chip, with a score already held: the warning first, then the picker (the folder button does not ask)
+    const change = (from) => (song.score ? askReplace(song, text('scoreTag'), song.score.name, () => pick(from)) : pick(from));
+    tag.addEventListener('click', () => change('.pl-score-tag'));
     // the file's name and, right of it, the eye: both open the score
     const opens = (node) => {
       node.type = 'button';
@@ -599,9 +601,10 @@
     const edit = Object.assign(el('button', 'pl-icon pl-edit pl-link-edit'), { type: 'button', innerHTML: RENAME_ICON });
     edit.title = text(link ? 'linkChange' : 'linkAdd');
     edit.setAttribute('aria-label', `${edit.title}: ${song.title}`);
-    edit.addEventListener('click', () => askLink(song));
+    const change = () => (link ? askReplace(song, text('linkTag'), link, () => askLink(song)) : askLink(song));
+    edit.addEventListener('click', () => askLink(song));   // the pencil does not ask, the URL chip does
     Object.assign(tag, { type: 'button', title: edit.title }).setAttribute('aria-label', `${edit.title}: ${song.title}`);
-    tag.addEventListener('click', () => askLink(song));
+    tag.addEventListener('click', change);
     if (link) {
       const a = Object.assign(opens(el('a', 'pl-line pl-url')), { textContent: rootDomain(link) });
       const remove = Object.assign(el('button', 'pl-icon pl-edit'), { type: 'button', innerHTML: CROSS_ICON });
@@ -612,6 +615,24 @@
     } else info.append(Object.assign(el('span', 'pl-line pl-unset'), { textContent: text('linkNotSet') }), edit);
     li.append(tag, info);
     return li;
+  }
+
+  // Before saved info of a song (`what`: its app or its score; `held`: what it holds now) is replaced: resolves true to go on.
+  // `go`: run in the Replace click itself, for what a browser only allows from a click (a file picker).
+  function askReplace(song, what, held, go) {
+    return new Promise((resolve) => {
+      let yes = false;
+      const dialog = small('pl-confirm', (d, f) => {
+        const cancel = Object.assign(el('button', 'pl-btn'), { type: 'button', textContent: text('cancel') });
+        const ok = Object.assign(el('button', 'pl-btn pl-danger'), { type: 'button', textContent: text('replace') });
+        cancel.addEventListener('click', () => d.close());
+        ok.addEventListener('click', () => { yes = true; d.close(); go?.(); });
+        f.append(cancel, ok);
+        d.append(Object.assign(el('p', 'pl-text pl-question'), { textContent: `${text('replaceAsk', { t: song.title, what })}\n${held}` }));
+        setTimeout(() => cancel.focus());
+      });
+      dialog.addEventListener('close', () => resolve(yes));
+    });
   }
 
   // One line per app: its copy button, then the summary of what the song holds from it; then Load and its outcome.
@@ -662,6 +683,7 @@
       b.append(Object.assign(el('span', ''), { textContent: text('copy') }));   // "Save", then the app's icon (its name is in the tooltip)
       if (icon) b.append(icon);
       b.addEventListener('click', async () => {
+        if (song[app] && !await askReplace(song, text(app), summary(song, app))) { refocus(song, `.pl-copy[data-app="${app}"]`); return; }
         b.disabled = true;
         const prev = song[app];
         try {

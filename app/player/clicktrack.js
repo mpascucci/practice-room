@@ -92,8 +92,9 @@ const ClickTrack = (() => {
     const off = new OfflineAudioContext(1, total, sr);
     const bufs = {};
     if (cfg.mode === 'percussion') {
-      for (const kind of ['low', 'high']) {
-        const ab = await fetchRaw(cfg.perc, kind);
+      // 'low' / 'high' are percHit's names for the accent / normal beat; each plays its own 'set:hit'
+      for (const [kind, sound] of [['low', cfg.perc.accent], ['high', cfg.perc.normal]]) {
+        const ab = await fetchRaw(...sound.split(':'));
         if (ab) { try { bufs[kind] = await off.decodeAudioData(ab.slice(0)); } catch { /* that drum stays silent */ } }
       }
     }

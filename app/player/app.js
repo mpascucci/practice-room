@@ -1383,7 +1383,7 @@ function metroSettings() {
 let metroSnd = null;
 function metroSound() {
   if (metroSnd) return metroSnd;
-  const snd = { mode: 'click', normalMidi: 50, accentMidi: 38, noteLen: 1 / 3, timbre: 'brass', perc: 'bass-snare' };
+  const snd = { mode: 'click', normalMidi: 50, accentMidi: 38, noteLen: 1 / 3, timbre: 'brass', perc: { accent: 'bass-snare:low', normal: 'bass-snare:high' } };
   try {
     const s = JSON.parse(localStorage.getItem('metronome:v2'));
     const mode = s?.mode === 'drum' ? 'percussion' : s?.mode;
@@ -1391,8 +1391,12 @@ function metroSound() {
     for (const k of ['normalMidi', 'accentMidi']) if (Number.isFinite(s?.[k])) snd[k] = s[k];
     if (Number.isFinite(s?.noteLen) && s.noteLen > 0) snd.noteLen = s.noteLen;
     if (['string', 'brass'].includes(s?.timbre)) snd.timbre = s.timbre;
-    const perc = s?.perc === 'darabouka' ? 'darabuka' : s?.perc;
-    if (['machine', 'bass-snare', 'darabuka', 'tapan', 'pier'].includes(perc)) snd.perc = perc;
+    for (const [k, def] of [['accent', 'low'], ['normal', 'high']]) {
+      // 'set:hit'; a set name alone: saves of older versions
+      let [set, hit = def] = String((typeof s?.perc === 'string' ? s.perc : s?.perc?.[k]) ?? '').split(':');
+      if (set === 'darabouka') set = 'darabuka';
+      if (['machine', 'bass-snare', 'darabuka', 'tapan', 'pier', 'cowbell', 'claves'].includes(set)) snd.perc[k] = `${set}:${hit}`;
+    }
   } catch {}
   return (metroSnd = snd);
 }

@@ -398,19 +398,26 @@
   <dialog class="seq-dialog" id="percDialog" aria-labelledby="percLabel">
     <form method="dialog" id="percForm">
       <p id="percLabel" class="dlg-title" data-i18n="percussion">Percussion</p>
-      <fieldset class="seg">
-        <legend data-i18n="instrument">Instrument <small data-i18n="percHint">bass on accent beats, high on normal beats</small></legend>
+      <fieldset class="seg perc-list">
+        <legend data-i18n="instrument">Instrument</legend>
         <div class="seg-opts stack">
-          <label data-i18n="percMachine"><input type="radio" name="perc" value="machine">Drum machine (synthetic)</label>
+          <label data-i18n="percMachine"><input type="radio" name="perc" value="machine">Drum machine</label>
           <label data-i18n="percBassSnare"><input type="radio" name="perc" value="bass-snare">Bass / Snare</label>
           <label><input type="radio" name="perc" value="darabuka">Darabuka</label>
           <label><input type="radio" name="perc" value="tapan">Tapan / Davul</label>
-          <label><input type="radio" name="perc" value="pier">Pier</label>
           <label><input type="radio" name="perc" value="cowbell">Cowbell</label>
           <label><input type="radio" name="perc" value="claves">Claves</label>
+          <label><input type="radio" name="perc" value="pier">Pier</label>
         </div>
       </fieldset>
+      <div class="perc-picks">
+        <label for="percAccent"><span class="dot accent" aria-hidden="true"></span><span data-i18n="accentBeat">Accent beat</span></label>
+        <select id="percAccent" name="accent"></select>
+        <label for="percNormal"><span class="dot normal" aria-hidden="true"></span><span data-i18n="normalBeat">Normal beat</span></label>
+        <select id="percNormal" name="normal"></select>
+      </div>
       <div class="seq-actions">
+        <label class="perc-link" title="Pick the same instrument for both beats" data-i18n-attr="title:percLinkTitle"><input type="checkbox" id="percLink"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="linked" transform="rotate(-45 12 12)"><rect x="1.500" y="8.500" width="12.500" height="7" rx="3.500"/><rect x="10" y="8.500" width="12.500" height="7" rx="3.500"/></g><g class="unlinked" transform="rotate(-45 12 12)"><path d="M8.500 8.500H5a3.500 3.500 0 0 0 0 7h3.500M15.500 8.500H19a3.500 3.500 0 0 1 0 7h-3.500M10.500 6.500L9.500 3.500M13.500 6.500l1-3M10.500 17.500l-1 3M13.500 17.500l1 3"/></g></svg><span data-i18n="percLink">Linked</span></label>
         <button type="submit" class="btn primary" data-i18n="done">Done</button>
       </div>
     </form>
