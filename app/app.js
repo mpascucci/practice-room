@@ -552,6 +552,25 @@ installBtn.addEventListener('click', async () => {
     : 'installOther'));
 });
 
+// ---------- "App updated" toast ----------
+// Shown once after an update: the flag is set when a new service worker takes control (below) and read at the next load,
+// which is often the automatic reload of a hidden page: the toast then waits for the app to be on screen.
+const UPDATED_KEY = 'home:updated';
+function updatedToast() {
+  if (document.visibilityState !== 'visible') return;
+  document.removeEventListener('visibilitychange', updatedToast);
+  try {
+    if (!localStorage.getItem(UPDATED_KEY)) return;
+    localStorage.removeItem(UPDATED_KEY);
+  } catch { return; }
+  const toast = document.getElementById('updateToast');
+  toast.textContent = t('appUpdated');   // filled only now, so screen readers announce it
+  toast.classList.add('show');
+  toast.addEventListener('animationend', () => { toast.classList.remove('show'); toast.textContent = ''; }, { once: true });
+}
+document.addEventListener('visibilitychange', updatedToast);
+updatedToast();
+
 // ---------- PWA: offline support ----------
 // Service workers need http(s); skip when opened as a local file.
 // Auto update: a new sw.js installs and takes over by itself (skipWaiting + clients.claim), but the
@@ -577,6 +596,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || updateReady) return;
     updateReady = true;
+    try { localStorage.setItem(UPDATED_KEY, '1'); } catch {}
     if (document.visibilityState === 'hidden') reloadIfReady();
   });
   document.addEventListener('visibilitychange', () => {

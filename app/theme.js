@@ -21,6 +21,7 @@
       if (USED_KEYS.every((k) => localStorage.getItem(k) === null)) {
         localStorage.setItem(KEY, 'light');
         pinned = 'light';
+        window.newUser = true;   // tour.js
       }
     } catch {}
   }

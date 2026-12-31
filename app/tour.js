@@ -3,10 +3,10 @@
 // box-shadow dims the rest of the page) and a bubble with the text, a counter and the buttons. Being modal, the page
 // behind takes no clicks or focus; Esc skips the current tour. Targets inside an app are looked up in its iframe
 // (same origin) and offset by the iframe's position.
-// Nothing is forced: the tours run only from the footer's Help link, which asks which one: the whole app (`shell`,
-// the top bar) or the open tab (named like the app). The first
+// Nothing is forced: the tours run only from the footer's Help link, which asks which one: the app overview (`shell`),
+// the practice modes (`practice`) or the open tab (named like the app). The first
 // launch (old users too, once) shows only the `intro` mini-tour, which points at Help; a later one, once, `trackerNews`
-// (the practice tracker). Seen tours: localStorage
+// (the practice tracker), not to new users. Seen tours: localStorage
 // 'home:tourSeen' (JSON array of tour ids), written when a tour ends in any way.
 // Dev: ?tour forgets the seen tours at load.
 (() => {
@@ -23,7 +23,7 @@
   const skipBtn = dlg.querySelector('.tour-skip');
   const nextBtn = dlg.querySelector('.tour-next');
   const choices = dlg.querySelector('.tour-choices');
-  const [appBtn, tabBtn] = choices.querySelectorAll('button');
+  const [appBtn, practiceBtn, tabBtn] = choices.querySelectorAll('button');
 
   let seen = new Set();
   try { seen = new Set(JSON.parse(localStorage.getItem(TOUR_KEY)) || []); } catch {}
@@ -68,6 +68,11 @@
   // The target's box in the shell's coordinates, clipped to its iframe and to the window.
   function rectOf(step, el) {
     let { left, top, right, bottom } = el.getBoundingClientRect();
+    const end = step.to && docOf(step).querySelector(step.to);
+    if (end && visible(end)) {
+      const r = end.getBoundingClientRect();
+      left = Math.min(left, r.left); top = Math.min(top, r.top); right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom);
+    }
     if (step.app) {
       const f = pane(step.app).getBoundingClientRect();
       left += f.left; right += f.left; top += f.top; bottom += f.top;
@@ -106,7 +111,7 @@
   const wait = () => new Promise((res) => { answer = res; });
   skipBtn.addEventListener('click', () => answer?.('skip'));
   nextBtn.addEventListener('click', () => answer?.('next'));
-  for (const b of [appBtn, tabBtn]) b.addEventListener('click', () => answer?.(b.dataset.choice));
+  for (const b of [appBtn, practiceBtn, tabBtn]) b.addEventListener('click', () => answer?.(b.dataset.choice));
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); answer?.('skip'); });   // Esc
 
   let render = () => {};   // re-renders the bubble's texts (language switch)
@@ -120,7 +125,7 @@
     focus.focus();
   }
 
-  // Help: a bubble on the Help link asks which tour, the whole app (the top bar) or the open tab. null = cancelled.
+  // Help: a bubble on the Help link asks which tour: app overview, practice modes or the open tab. null = cancelled.
   async function ask() {
     const app = activeApp(), step = { sel: '#helpBtn', place: 'above' }, el = target(step);
     if (!el) return null;
@@ -128,7 +133,8 @@
     showBubble(() => {
       text.textContent = t('tourWhich');
       choices.hidden = false;
-      appBtn.textContent = t('tourWholeApp');
+      appBtn.textContent = t('tourOverview');
+      practiceBtn.textContent = t('tourPractice');
       tabBtn.textContent = t('tourThisTab', { app: t(app) });
       tabBtn.hidden = !TOURS[app];   // an app without a tour yet
       count.textContent = '';
@@ -137,7 +143,7 @@
       nextBtn.hidden = true;
     }, appBtn);
     const choice = await wait();
-    return choice === 'app' ? 'shell' : choice === 'tab' ? app : null;
+    return { app: 'shell', practice: 'practice', tab: app }[choice] ?? null;
   }
 
   async function play(id) {
@@ -147,16 +153,19 @@
       pane(app).contentDocument.addEventListener('scroll', layout, true);   // a scrolled app page moves the target
     }
     // steps in the practice tracker count although it is closed: it is opened when their turn comes
-    const steps = list.filter((s) => (s.tracker ? window.Learn2learn : target(s)));
-    const wasOpen = window.Tracker?.open;
-    const panel = async (open) => {
-      if (!window.Tracker || Tracker.open === open) return;
-      Tracker.show(open);
-      await new Promise((res) => setTimeout(res, 300));   // it slides in
+    const inPanel = (s) => (s.tracker === 'playlists' ? window.Playlist : window.Learn2learn);
+    const steps = list.filter((s) => (s.tracker ? inPanel(s) : target(s)));
+    const wasOpen = window.Tracker?.open, wasView = window.Tracker?.view;
+    const panel = async (open, view) => {
+      if (!window.Tracker || (Tracker.open === open && Tracker.view === view)) return;
+      const slides = Tracker.open !== open;
+      Tracker.show(open, view);
+      if (slides) await new Promise((res) => setTimeout(res, 300));
     };
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i];
-      await panel(step.tracker ? true : wasOpen);
+      if (step.tracker) await panel(true, step.tracker === 'playlists' ? 'playlists' : 'tracker');
+      else await panel(wasOpen, wasView);
       const el = target(step);
       if (!el) continue;   // gone since the tour started
       reveal(el);
@@ -174,7 +183,7 @@
       if (await wait() === 'skip') break;
     }
     current = null;
-    await panel(wasOpen);
+    await panel(wasOpen, wasView);
     markSeen(id);
     if (id === 'shell') markSeen('trackerNews');   // it showed the tracker
   }
@@ -197,7 +206,9 @@
   }
 
   // ---------- Triggers ----------
-  // The footer's Help link: asks for the tour of the whole app (the top bar) or of the open tab.
+  // A new user (theme.js) finds the tracker there: no news of it at the next launch.
+  if (window.newUser) markSeen('trackerNews');
+  // The footer's Help link: asks which tour.
   document.getElementById('helpBtn').addEventListener('click', () => run(null, { force: true, ask: true }));
   // First launch: only the mini-tour pointing at Help. A later one, once: the news of the practice tracker. The
   // changelog waits for a later load than either (app.js).

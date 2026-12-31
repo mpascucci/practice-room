@@ -61,8 +61,12 @@
   }
 
   // For the guided tour (tour.js): shows or hides the panel without changing what is remembered.
-  // Its steps are in the tracker view.
-  window.Tracker = { get open() { return open; }, show: (value) => { if (value) setView('tracker', false); set(value, false, false); } };
+  // `view`: 'tracker' or 'playlists'.
+  window.Tracker = {
+    get open() { return open; },
+    get view() { return view; },
+    show: (value, v) => { if (v !== view) setView(v, false); set(value, false, false); },
+  };
 
   // A double click on the way in opens the other view, as on the tabs: counted by hand (DBL_MS, app.js), since some
   // touch browsers send no `dblclick` for a double tap. The first click acts at once (no waiting for a second one).

@@ -632,3 +632,12 @@ body {
   @container thead (max-width: 279px) { .tracker-title > svg { display: none; } }
 }
 @media (prefers-reduced-motion: reduce) { .tracker.ready, .tracker-panel, .tracker.open .tracker-panel, .tracker-scrim, .tracker-scrim.shown { transition: none; } }
+
+/* "App updated" toast (app.js): fades in, stays a few seconds, fades out; never in the way of a press */
+.update-toast {
+  position: fixed; z-index: 30; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); translate: -50% 0; margin: 0;
+  padding: 9px 14px; border-radius: 10px; background: var(--text); color: var(--bg); box-shadow: 0 6px 20px var(--shadow);
+  font-size: .9rem; white-space: nowrap; pointer-events: none; opacity: 0;
+}
+.update-toast.show { animation: update-toast 4s ease; }
+@keyframes update-toast { 0%, 100% { opacity: 0; } 8%, 85% { opacity: 1; } }
