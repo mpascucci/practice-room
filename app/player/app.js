@@ -1244,6 +1244,7 @@ function engineHandoff() {
   if (metroLink) toShell('stop');   // the first pass played with the metronome app; from here its clicks are in the loop
   audio.pause();
   mediaState();
+  report();   // `webAudio`: the shell's silent track (screen off)
   return true;
 }
 // Stop (or pause) the engine; its position goes to the <audio> unless Stop is about to put it on the start mark.
@@ -1252,6 +1253,7 @@ function engineStop(toMark = false) {
   const p = LoopEngine.stop();
   eng = false;
   if (p != null && !(toMark && startMark != null)) audio.currentTime = p;
+  report();
 }
 // The engine no longer suits (loop off, pause set, seek outside the loop...): the <audio> goes on from t (default: where the engine was).
 function engineLeave(t) {
@@ -1260,6 +1262,7 @@ function engineLeave(t) {
   eng = false;
   audio.currentTime = t ?? p ?? audio.currentTime;
   ppSync = true; ppRunning = false;
+  report();
   if (playing) (state.transpose !== 0 ? ensurePitch() : Promise.resolve()).then(() => { if (playing && !eng) return audio.play(); }).then(() => {
     if (!(playing && !eng && metroLink)) return;   // the loop's clicks are gone: the metronome app plays again, on the grid
     if (beatGrid) metroOnGrid('play', playPos(), performance.timeOrigin + performance.now());
@@ -3221,7 +3224,7 @@ if (EMBEDDED) document.documentElement.classList.add('embedded');
 function report() {
   if (!EMBEDDED) return;
   const info = loaded || trackName ? `${trackName}${state.speed !== 100 ? ` · ${state.speed}%` : ''}${state.transpose ? ` · ${state.transpose > 0 ? '+' : '−'}${Math.abs(state.transpose)} ${t('stShort')}` : ''}` : t('noFile');
-  parent.postMessage({ type: 'status', app: 'player', key: trackKey, playing, busy: playing || recording || !!recStream || saving > 0, info: recording ? `● rec · ${info}` : info }, '*');
+  parent.postMessage({ type: 'status', app: 'player', key: trackKey, playing, busy: playing || recording || !!recStream || saving > 0, info: recording ? `● rec · ${info}` : info, webAudio: eng, link: metroLink }, '*');
 }
 function blocked() {
   if (EMBEDDED) parent.postMessage({ type: 'blocked', app: 'player' }, '*');
@@ -3233,6 +3236,7 @@ window.addEventListener('message', (e) => {
   if (a === 'toggle') toggle();
   else if (a === 'play') start();
   else if (a === 'stop') stop();
+  else if (a === 'pause') stop(true);
   else if (a === 'ping') report();
   else if (a === 'snapshot') {   // Playlists: the settings, for a song; the file by reference (its fingerprint), never the audio
     const file = trackKey ? { key: trackKey, name: trackName, duration: Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) / 1000 : null } : null;

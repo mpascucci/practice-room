@@ -132,6 +132,97 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && popApp) 
 window.addEventListener('blur', closePop);     // focus moved into an app iframe
 window.addEventListener('resize', closePop);
 
+// ---------- Screen off (Android) ----------
+// Some Android phones suspend a page that sounds through Web Audio alone (metronome, drone, the player's loop engine)
+// soon after the screen goes off; an <audio> element is treated as media playback and keeps going. So while such a
+// sound plays, the shell loops a silent track. Its lock screen controls pause every app that plays and start the same
+// ones again.
+const KEEP_AWAKE = /Android/.test(navigator.userAgent) && 'mediaSession' in navigator;
+let silence = null;      // the silent <audio>, while something needs it or the lock screen has paused it
+let pausedApps = null;   // the apps the lock screen paused, for its Play
+let playerWeb = false;   // the player sounds through Web Audio (its loop engine)
+let playerLink = false;  // its metronome link: the player starts the metronome itself, in time
+const needsSilence = () => APPS.some((a) => playing[a] && (a !== 'player' || playerWeb));
+const command = (app, action) => pane(app).contentWindow?.postMessage({ type: 'cmd', action }, '*');
+
+// 10 s of silence (8 bit mono WAV): Chrome shows media controls only for audio over 5 s.
+function silentWav() {
+  const rate = 8000, n = rate * 10;
+  const bytes = new Uint8Array(44 + n).fill(128, 44);
+  const view = new DataView(bytes.buffer);
+  const text = (at, s) => [...s].forEach((c, i) => { bytes[at + i] = c.charCodeAt(0); });
+  text(0, 'RIFF'); view.setUint32(4, 36 + n, true); text(8, 'WAVEfmt '); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true); view.setUint32(28, rate, true);
+  view.setUint16(32, 1, true); view.setUint16(34, 8, true); text(36, 'data'); view.setUint32(40, n, true);
+  return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+}
+let silentUrl = null;
+
+function startSilence() {
+  if (!silence) {
+    const el = silence = new Audio(silentUrl ??= silentWav());
+    el.loop = true;
+    // Paused by the system (headphones unplugged, a call), not by us: the apps pause too.
+    el.addEventListener('pause', () => { if (el === silence && el.paused && !pausedApps) pauseAll(); });
+    navigator.mediaSession.setActionHandler('play', resumeAll);
+    navigator.mediaSession.setActionHandler('pause', pauseAll);
+  }
+  silence.play().catch(() => {});
+  navigator.mediaSession.playbackState = 'playing';
+}
+
+// The notification's title: the apps playing now.
+function nameSilence() {
+  navigator.mediaSession.metadata = new MediaMetadata({ title: 'One Practice Room', artist: APPS.filter((a) => playing[a]).map(appName).join(' · ') });
+}
+
+function stopSilence() {
+  if (!silence) return;
+  const el = silence;
+  silence = null;   // first: its `pause` event is ours
+  el.pause();
+  el.removeAttribute('src');
+  el.load();   // drops the notification
+  navigator.mediaSession.setActionHandler('play', null);
+  navigator.mediaSession.setActionHandler('pause', null);
+  navigator.mediaSession.metadata = null;
+  navigator.mediaSession.playbackState = 'none';
+}
+
+function pauseAll() {
+  const on = APPS.filter((a) => playing[a]);
+  if (!on.length) return;
+  pausedApps = on;
+  silence?.pause();
+  navigator.mediaSession.playbackState = 'paused';
+  for (const a of on) command(a, a === 'player' ? 'pause' : 'stop');
+}
+
+function resumeAll() {
+  if (!pausedApps) return;
+  // Not ear training: its toggle can mean the microphone. Not a linked metronome: the player starts it.
+  const linked = playerLink && pausedApps.includes('player');
+  const again = pausedApps.filter((a) => a !== 'ear' && !(a === 'metronome' && linked));
+  pausedApps = null;
+  if (!again.length) return stopSilence();
+  silence?.play().catch(() => {});
+  navigator.mediaSession.playbackState = 'playing';
+  for (const a of again) command(a, ['rhythm', 'patterns'].includes(a) ? 'toggle' : 'play');
+}
+
+// On each status message. `started`: this app has just begun to play or to need the silent track (stops arriving one
+// by one after pauseAll must not restart it).
+function keepAwake(started) {
+  if (!KEEP_AWAKE) return;
+  if (started) pausedApps = null;
+  if (pausedApps) return;
+  if (!needsSilence()) stopSilence();
+  else {
+    if (started) startSilence();
+    if (silence) nameSilence();
+  }
+}
+
 // ---------- Status from the apps ----------
 const warnTimers = {};
 const backToPlayer = () => { if (pane('metronome').classList.contains('active')) select('player'); };   // unless the user went elsewhere
@@ -146,11 +237,14 @@ window.addEventListener('message', (e) => {
   const info = s.querySelector('[data-info]');
   if (d.type === 'status') {
     busy[d.app] = d.busy ?? d.playing;
+    const started = d.playing && (!playing[d.app] || (d.app === 'player' && d.webAudio && !playerWeb));
+    if (d.app === 'player') { playerWeb = !!d.webAudio; playerLink = !!d.link; }
     s.classList.toggle('playing', d.playing);
     const btn = s.querySelector('.play');
     btn.setAttribute('aria-pressed', d.playing);
     playing[d.app] = d.playing;
     renderPlay(d.app);
+    keepAwake(started);
     if (!warnTimers[d.app]) info.textContent = d.info;
     info.dataset.last = d.info;
   } else if (d.type === 'intro' && d.app === 'player') {
@@ -469,7 +563,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const UPDATE_CHECK_MS = 30 * 60 * 1000;
   const hadController = !!navigator.serviceWorker.controller;   // false on first install: not an update
   let updateReady = false;
-  const idle = () => !APPS.some((a) => busy[a]) && !window.Playlist?.busy?.() && !window.Learn2learn?.timing();   // nor while the tracker times an activity
+  const idle = () => !APPS.some((a) => busy[a]) && !pausedApps && !window.Playlist?.busy?.() && !window.Learn2learn?.timing();   // nor while the tracker times an activity
   const reloadIfReady = () => { if (updateReady && idle()) location.reload(); };
 
   navigator.serviceWorker.register('sw.js').then((reg) => {
