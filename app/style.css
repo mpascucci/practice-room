@@ -485,7 +485,7 @@ body {
 
 /* ---------- Guided tour (tour.js) ----------
    The dialog covers the window and is transparent; the dimming is the huge shadow of .tour-hole, a box around the
-   target. tour.js positions the hole and the bubble;
+   target. Its spread (200vmax) is more than the window's diagonal: some browsers round it into a disk. tour.js positions the hole and the bubble;
    data-arrow (up / down / none) and --ax (its x in the bubble) place the bubble's arrow. */
 .tour {
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
@@ -494,7 +494,7 @@ body {
 .tour::backdrop { background: transparent; }
 .tour-hole {
   position: fixed; border-radius: 10px; pointer-events: none;
-  box-shadow: 0 0 0 100vmax rgb(0 0 0 / .6), 0 0 0 2px var(--focus) inset;
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / .6), 0 0 0 2px var(--focus) inset;
   transition: left .25s, top .25s, width .25s, height .25s;
 }
 .tour-bubble {
