@@ -1,6 +1,7 @@
 // Metronome strings. English for text written in index.html comes from the HTML itself (see ../i18n.js).
 I18N.add({
   en: {
+    community: 'Community', wikiSearch: 'Search', wikiShare: 'Share', wikiTitle: 'Community pieces', wikiPlaceholder: 'Title or interpreter', wikiSearching: 'Searching…', wikiNone: 'No piece found.', wikiError: 'Music Grid library could not be reached.', wikiReplace: 'Replace the current structure?',
     percMachine: 'Drum machine', percBass: 'Bass drum', percSnare: 'Snare', hitLow: '{name} (low)', hitHigh: '{name} (high)',
     tipPct: 'Repeat the last bar', tipMute: 'A silent beat', tipHold: 'Hold the chord for one more beat', tipPause: 'Pause of several bars: type how many', tipFill: 'Silence to the end of the bar (break)', tipText: 'Text above the bar', tipSlash: 'Bass note (C/E), or hold the chord for one more beat', tipParen: 'Extensions, as in C7(b9); elsewhere, a remark that is not played',
     partsAria: 'divided in {n}: {list}', groupNoParts: 'Not available while a beat is divided',
@@ -31,6 +32,7 @@ I18N.add({
     presetEmpty: 'No presets yet. Set up the metronome and press Save current.',
   },
   it: {
+    community: 'Comunità', wikiSearch: 'Cerca', wikiShare: 'Condividi', wikiTitle: 'Brani della comunità', wikiPlaceholder: 'Titolo o interprete', wikiSearching: 'Ricerca in corso…', wikiNone: 'Nessun brano trovato.', wikiError: 'Impossibile raggiungere Music Grid library.', wikiReplace: 'Sostituire la struttura attuale?',
     subTitle: 'Parti del battito', subDivisions: 'Suddivisioni', subPieAria: 'Parti', fewerParts: 'Meno parti', moreParts: 'Più parti',
     partsAria: 'diviso in {n}: {list}', groupNoParts: 'Non disponibile mentre un battito è suddiviso',
     keyDim: 'Diminuito', keyHalfDim: 'Semidiminuito',
@@ -160,6 +162,7 @@ I18N.add({
     tooManyPresets: 'Troppi preset (max {max}): eliminane uno prima.',
   },
   fr: {
+    community: 'Communauté', wikiSearch: 'Rechercher', wikiShare: 'Partager', wikiTitle: 'Morceaux de la communauté', wikiPlaceholder: 'Titre ou interprète', wikiSearching: 'Recherche…', wikiNone: 'Aucun morceau trouvé.', wikiError: 'Music Grid library est injoignable.', wikiReplace: 'Remplacer la structure actuelle ?',
     subTitle: 'Parties du temps', subDivisions: 'Subdivisions', subPieAria: 'Parties', fewerParts: 'Moins de parties', moreParts: 'Plus de parties',
     partsAria: 'divisé en {n} : {list}', groupNoParts: 'Indisponible tant qu\'un temps est subdivisé',
     keyDim: 'Diminué', keyHalfDim: 'Demi-diminué',
@@ -289,6 +292,7 @@ I18N.add({
     tooManyPresets: 'Trop de préréglages (max {max}) : supprimez-en un d\'abord.',
   },
   es: {
+    community: 'Comunidad', wikiSearch: 'Buscar', wikiShare: 'Compartir', wikiTitle: 'Piezas de la comunidad', wikiPlaceholder: 'Título o intérprete', wikiSearching: 'Buscando…', wikiNone: 'No se encontró ninguna pieza.', wikiError: 'No se pudo conectar con Music Grid library.', wikiReplace: '¿Reemplazar la estructura actual?',
     subTitle: 'Partes del tiempo', subDivisions: 'Subdivisiones', subPieAria: 'Partes', fewerParts: 'Menos partes', moreParts: 'Más partes',
     partsAria: 'dividido en {n}: {list}', groupNoParts: 'No disponible mientras un tiempo está subdividido',
     keyDim: 'Disminuido', keyHalfDim: 'Semidisminuido',
@@ -418,6 +422,7 @@ I18N.add({
     tooManyPresets: 'Demasiados preajustes (máx. {max}): elimina uno primero.',
   },
   de: {
+    community: 'Community', wikiSearch: 'Suchen', wikiShare: 'Teilen', wikiTitle: 'Stücke der Community', wikiPlaceholder: 'Titel oder Interpret', wikiSearching: 'Suche…', wikiNone: 'Kein Stück gefunden.', wikiError: 'Music Grid library ist nicht erreichbar.', wikiReplace: 'Die aktuelle Struktur ersetzen?',
     subTitle: 'Teile des Schlags', subDivisions: 'Unterteilungen', subPieAria: 'Teile', fewerParts: 'Weniger Teile', moreParts: 'Mehr Teile',
     partsAria: 'geteilt in {n}: {list}', groupNoParts: 'Nicht verfügbar, solange ein Schlag unterteilt ist',
     keyDim: 'Vermindert', keyHalfDim: 'Halbvermindert',
@@ -547,6 +552,7 @@ I18N.add({
     tooManyPresets: 'Zu viele Presets (max. {max}): lösche zuerst eins.',
   },
   pt: {
+    community: 'Comunidade', wikiSearch: 'Pesquisar', wikiShare: 'Compartilhar', wikiTitle: 'Músicas da comunidade', wikiPlaceholder: 'Título ou intérprete', wikiSearching: 'Pesquisando…', wikiNone: 'Nenhuma música encontrada.', wikiError: 'Não foi possível acessar a Music Grid library.', wikiReplace: 'Substituir a estrutura atual?',
     subTitle: 'Partes do tempo', subDivisions: 'Subdivisões', subPieAria: 'Partes', fewerParts: 'Menos partes', moreParts: 'Mais partes',
     partsAria: 'dividido em {n}: {list}', groupNoParts: 'Indisponível enquanto um tempo está subdividido',
     keyDim: 'Diminuto', keyHalfDim: 'Meio diminuto',
@@ -676,6 +682,7 @@ I18N.add({
     tooManyPresets: 'Predefinições demais (máx. {max}): exclua uma antes.',
   },
   tr: {
+    community: 'Topluluk', wikiSearch: 'Ara', wikiShare: 'Paylaş', wikiTitle: 'Topluluk parçaları', wikiPlaceholder: 'Başlık veya yorumcu', wikiSearching: 'Aranıyor…', wikiNone: 'Parça bulunamadı.', wikiError: 'Music Grid library’ye ulaşılamadı.', wikiReplace: 'Mevcut yapı değiştirilsin mi?',
     subTitle: 'Vuruşun parçaları', subDivisions: 'Alt bölümler', subPieAria: 'Parçalar', fewerParts: 'Daha az parça', moreParts: 'Daha fazla parça',
     partsAria: '{n} parçaya bölünmüş: {list}', groupNoParts: 'Bir vuruş bölünmüşken kullanılamaz',
     keyDim: 'Eksik', keyHalfDim: 'Yarı eksik',

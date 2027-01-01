@@ -1916,6 +1916,56 @@ $('saveTuneForm').addEventListener('submit', (e) => {
 // The structure as a preset file: the current settings and the structure text, whether or not |A7| is on.
 const structFile = (base) => new File([presetHtml(currentPreset(base.slice(0, MAX_LABEL), true))], `${base}.html`, { type: 'text/html' });
 $('tuneLoad').addEventListener('click', () => $('tuneFile').click());
+// Community (Structure dialog, left of Done): search the piece wiki's public pieces, or share the current structure
+// there. WIKI_URL (Music Grid library) ends with a slash; if empty, the buttons stay hidden.
+const WIKI_URL = 'https://makeitaflair.altervista.org/';
+const wikiDialog = $('wikiDialog'), wikiList = $('wikiList'), wikiStatus = $('wikiStatus'), wikiQuery = $('wikiQuery');
+$('community').hidden = !WIKI_URL;
+let wikiLoaded = '';   // the last structure taken from the wiki: replaced without asking, as the default one
+let wikiAsked = 0;     // only the latest search is shown
+async function wikiFind() {
+  const asked = ++wikiAsked;
+  wikiList.replaceChildren();
+  wikiStatus.textContent = t('wikiSearching');
+  let pieces;
+  try {
+    const res = await fetch(`${WIKI_URL}api.php?q=${encodeURIComponent(wikiQuery.value.trim())}`, { credentials: 'omit' });
+    if (!res.ok) throw new Error(res.status);
+    pieces = (await res.json()).pieces.filter((p) => typeof p.title === 'string' && typeof p.grid === 'string');
+  } catch {
+    if (asked === wikiAsked) wikiStatus.textContent = t('wikiError');
+    return;
+  }
+  if (asked !== wikiAsked) return;
+  wikiStatus.textContent = pieces.length ? '' : t('wikiNone');
+  for (const p of pieces) {
+    const b = Object.assign(document.createElement('button'), { type: 'button' });
+    b.append(Object.assign(document.createElement('strong'), { textContent: p.title }),
+      Object.assign(document.createElement('span'), { textContent: [p.artist, p.tonality, p.stars > 0 ? `★ ${p.stars}` : ''].filter(Boolean).join(' · ') }));
+    b.addEventListener('click', () => {
+      if (![DEFAULT_TUNE, wikiLoaded, ''].includes(state.tune) && !confirm(t('wikiReplace'))) return;
+      wikiLoaded = p.grid.slice(0, 20000);
+      setTune(wikiLoaded);
+      syncTuneText();
+      saveTuneName.value = p.title;
+      wikiDialog.close();
+    });
+    wikiList.appendChild(document.createElement('li')).append(b);
+  }
+}
+$('wikiSearchBtn').addEventListener('click', () => { wikiDialog.showModal(); wikiQuery.select(); wikiFind(); });
+$('wikiForm').addEventListener('submit', (e) => { e.preventDefault(); wikiFind(); });
+$('wikiClose').addEventListener('click', () => wikiDialog.close());
+wikiDialog.addEventListener('click', (e) => { if (e.target === wikiDialog) wikiDialog.close(); });
+// Share: the wiki opens in a new tab with the structure and its settings after "#" (the fragment is not sent to the
+// server), asks to log in and fills its new-piece editor; nothing is published until it is saved there.
+$('wikiShareBtn').addEventListener('click', () => {
+  const bytes = new TextEncoder().encode(JSON.stringify(currentPreset(tuneDoc.title.trim().slice(0, MAX_LABEL), true)));
+  let b = '';
+  for (let i = 0; i < bytes.length; i += 8192) b += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  window.open(`${WIKI_URL}share.php#data=${btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`, '_blank', 'noopener');
+});
+
 // Copy (after Preview): the text to the clipboard; the icon turns into a ✓ for a moment. Fallback for browsers without
 // the Clipboard API (or a refused permission): select the text and execCommand('copy').
 const tuneCopy = $('tuneCopy');

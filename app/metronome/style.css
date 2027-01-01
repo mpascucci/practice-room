@@ -672,6 +672,19 @@ input[type="range"] {
 .bar-demo { width: 100%; height: auto; max-height: 90px; }
 .help-text { margin: 0; font-size: .9rem; line-height: 1.4; color: var(--muted); }
 .seq-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.seq-actions .community { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-right: auto; }   /* left of Done */
+.community-label svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.community-label { display: flex; align-items: center; gap: 5px; flex-basis: 100%; font-size: .85rem; color: var(--text); opacity: .7; }
+.struct-dialog .seq-actions { align-items: flex-end; }   /* Done level with the buttons, not as tall as label + buttons */
+.seq-actions .community[hidden] { display: none; }
+.wiki-dialog[open] { padding: 16px; }
+.wiki-dialog .dlg-title { margin: 0 0 12px; }
+.seq-dialog .wiki-form { display: flex; flex-direction: row; gap: 8px; padding: 0; }
+.wiki-form .btn { flex: none; width: auto; }
+.wiki-form input { flex: 1; min-width: 0; padding: 8px; font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 8px; }
+.wiki-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; }
+.wiki-list button { display: block; width: 100%; padding: 8px 4px; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); cursor: pointer; }
+.wiki-list span { display: block; font-size: .85em; opacity: .7; }
 .btn {
   height: 40px;
   padding: 0 18px;
