@@ -1576,13 +1576,14 @@ window.addEventListener('message', (e) => {
     const file = presetFile(currentPreset(name, state.structOn));
     parent.postMessage({ type: 'exportPreset', app: 'metronome', id: e.data.id, blob: file, name: file.name }, '*');
   }
-  else if (a === 'importPreset' && typeof e.data.payload === 'string') {   // a link made by an exported preset: added to the list, which is shown
+  else if ((a === 'importPreset' || a === 'openPreset') && typeof e.data.payload === 'string') {   // a preset in a link (#preset=, #open=)
     let p = null;
     try {
       const b = atob(e.data.payload.slice(1).replace(/-/g, '+').replace(/_/g, '/'));
       p = e.data.payload[0] === 'j' ? normPreset(JSON.parse(new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0))))) : null;
     } catch {}
-    if (p) askImportPreset(p);   // anyone can send a link: asks first
+    if (p && a === 'openPreset') applyPreset(p);   // a piece opened from Music Grid library: loaded, not added to the list
+    else if (p) askImportPreset(p);   // anyone can send a link: asks first
     else { renderPresets(); if (!presetsDialog.open) presetsDialog.showModal(); addImportedPreset(null); }
   }
   else if (a === 'apply') parent.postMessage({ type: 'applied', app: 'metronome', id: e.data.id, status: applySong(e.data.data) ? 'ok' : 'error' }, '*');
@@ -2521,6 +2522,8 @@ function askImportPreset(p) {
   $('presetImportOk').focus();
 }
 $('presetImportCancel').addEventListener('click', () => presetImportDialog.close());
+// Open only: loaded into the metronome, the list stays as it is.
+$('presetImportOpen').addEventListener('click', () => { presetImportDialog.close(); applyPreset(presetToImport); });
 $('presetImportForm').addEventListener('submit', (e) => {
   e.preventDefault();
   presetImportDialog.close();

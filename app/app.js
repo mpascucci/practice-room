@@ -29,8 +29,8 @@ function select(app, focus = false) {
     pane(a).inert = !on;   // hidden panes take no taps or focus (iPad Safari, see .panes iframe in style.css)
     if (on && focus) tab.focus();
   }
-  // a link to act on (#preset=…, #import=…, #playlists, #tracker) stays until its own code has read and dropped it
-  if (!/^#(preset=|import=|playlists$|tracker$)/.test(location.hash)) history.replaceState(null, '', `#${app}`);
+  // a link to act on (#preset=…, #open=…, #import=…, #playlists, #tracker) stays until its own code has read and dropped it
+  if (!/^#(preset=|open=|import=|playlists$|tracker$)/.test(location.hash)) history.replaceState(null, '', `#${app}`);
   if (!EXERCISES.includes(app)) { try { localStorage.setItem(TAB_KEY, app); } catch {} }   // the app never reopens on a hidden app
 }
 
@@ -326,15 +326,17 @@ let initial = location.hash.slice(1);
 if (!APPS.includes(initial)) { try { initial = localStorage.getItem(TAB_KEY); } catch {} }
 select(APPS.includes(initial) ? initial : 'metronome');
 // A link made by an exported metronome preset (#preset=…): the metronome opens and adds it; the fragment is dropped.
+// #open=… (Music Grid library's "Open in One Practice Room") loads it at once instead, without asking or adding it.
 // Sent when the metronome has loaded (at once if it already has).
-let pendingPreset = null, metroLoaded = false;
+let pendingPreset = null, pendingAction = '', metroLoaded = false;
 pane('metronome').addEventListener('load', () => { metroLoaded = true; if (pendingPreset) { sendPreset(); } });
-function sendPreset() { pane('metronome').contentWindow?.postMessage({ type: 'cmd', action: 'importPreset', payload: pendingPreset }, '*'); pendingPreset = null; }
+function sendPreset() { pane('metronome').contentWindow?.postMessage({ type: 'cmd', action: pendingAction, payload: pendingPreset }, '*'); pendingPreset = null; }
 function fromPresetLink() {
-  const m = /^#preset=(j[\w-]+)$/.exec(location.hash);
+  const m = /^#(preset|open)=(j[\w-]+)$/.exec(location.hash);
   if (!m) return false;
   history.replaceState(null, '', location.pathname + location.search);
-  pendingPreset = m[1];
+  pendingAction = m[1] === 'open' ? 'openPreset' : 'importPreset';
+  pendingPreset = m[2];
   select('metronome');
   if (metroLoaded) sendPreset();
   return true;
